@@ -65,6 +65,14 @@ class RegisterAllocator:
 
         return register
 
+    def mark_used(self, register):
+        """Track a register used directly by code generation."""
+        if register not in self.GENERAL_REGISTERS:
+            raise RegisterAllocationError(
+                f"Register {register} is not a general-purpose register"
+            )
+        self.used.add(register)
+
     def release(self, register):
         """
         Release a previously allocated register.

@@ -1732,78 +1732,52 @@ multiply_and_add:
 0x00044076       PUSH R5                          ; preserve caller's R5
 0x0004407A       PUSH R6                          ; preserve caller's R6
 0x0004407E       PUSH R7                          ; preserve caller's R7
-0x00044082       PUSH R8                          ; preserve caller's R8
-0x00044086       PUSH R9                          ; preserve caller's R9
-0x0004408A       PUSH R10                         ; preserve caller's R10
-0x0004408E       PUSH R11                         ; preserve caller's R11
-0x00044092       PUSH R12                         ; preserve caller's R12
-0x00044096       MOV FP SP                        ; set this function's frame pointer
-0x0004409A       SUB SP SP 4                      ; reserve 4 bytes for function frame
-0x0004409E       STW R1 [FP -4]                   ; store parameter 'value'
-0x000440A2       LI R7 2                          ; load integer literal 2
-0x000440AA       LI R1 3                          ; load integer literal 3
-0x000440B2       ADD R7 R7 R1                     ; calculate + expression
-0x000440B6       MOV R6 R7                        ; move result to target register
-0x000440BA       LI R7 4                          ; load integer literal 4
-0x000440C2       LI R1 5                          ; load integer literal 5
-0x000440CA       ADD R7 R7 R1                     ; calculate + expression
-0x000440CE       MOV R1 R7                        ; move result to target register
-0x000440D2       MUL R6 R6 R1                     ; calculate * expression
-0x000440D6       MOV R5 R6                        ; move result to target register
-0x000440DA       LDW R1 [FP -4]                   ; load local variable 'value'
-0x000440DE       ADD R5 R5 R1                     ; calculate + expression
-0x000440E2       MOV R1 R5                        ; move result to target register
-0x000440E6       MOV SP FP                        ; discard local stack frame
-0x000440EA       POP R12                          ; restore caller's R12
-0x000440EE       POP R11                          ; restore caller's R11
-0x000440F2       POP R10                          ; restore caller's R10
-0x000440F6       POP R9                           ; restore caller's R9
-0x000440FA       POP R8                           ; restore caller's R8
-0x000440FE       POP R7                           ; restore caller's R7
-0x00044102       POP R6                           ; restore caller's R6
-0x00044106       POP R5                           ; restore caller's R5
-0x0004410A       POP FP                           ; restore caller's frame pointer
-0x0004410E       POP LR                           ; restore return address
-0x00044112       RET                              ; return to caller
+0x00044082       MOV FP SP                        ; set this function's frame pointer
+0x00044086       SUB SP SP 4                      ; reserve 4 bytes for function frame
+0x0004408A       STW R1 [FP -4]                   ; store parameter 'value'
+0x0004408E       LI R7 2                          ; load integer literal 2
+0x00044096       LI R1 3                          ; load integer literal 3
+0x0004409E       ADD R7 R7 R1                     ; calculate + expression
+0x000440A2       MOV R6 R7                        ; move result to target register
+0x000440A6       LI R7 4                          ; load integer literal 4
+0x000440AE       LI R1 5                          ; load integer literal 5
+0x000440B6       ADD R7 R7 R1                     ; calculate + expression
+0x000440BA       MOV R1 R7                        ; move result to target register
+0x000440BE       MUL R6 R6 R1                     ; calculate * expression
+0x000440C2       MOV R5 R6                        ; move result to target register
+0x000440C6       LDW R1 [FP -4]                   ; load local variable 'value'
+0x000440CA       ADD R5 R5 R1                     ; calculate + expression
+0x000440CE       MOV R1 R5                        ; move result to target register
+0x000440D2       MOV SP FP                        ; discard local stack frame
+0x000440D6       POP R7                           ; restore caller's R7
+0x000440DA       POP R6                           ; restore caller's R6
+0x000440DE       POP R5                           ; restore caller's R5
+0x000440E2       POP FP                           ; restore caller's frame pointer
+0x000440E6       POP LR                           ; restore return address
+0x000440EA       RET                              ; return to caller
 
 main:
-0x00044116       PUSH LR                          ; save return address
-0x0004411A       PUSH FP                          ; save caller's frame pointer
-0x0004411E       PUSH R5                          ; preserve caller's R5
-0x00044122       PUSH R6                          ; preserve caller's R6
-0x00044126       PUSH R7                          ; preserve caller's R7
-0x0004412A       PUSH R8                          ; preserve caller's R8
-0x0004412E       PUSH R9                          ; preserve caller's R9
-0x00044132       PUSH R10                         ; preserve caller's R10
-0x00044136       PUSH R11                         ; preserve caller's R11
-0x0004413A       PUSH R12                         ; preserve caller's R12
-0x0004413E       MOV FP SP                        ; set this function's frame pointer
-0x00044142       SUB SP SP 4                      ; reserve 4 bytes for function frame
-0x00044146       LI R1 10                         ; load integer literal 10
-0x0004414E       PUSH R1                          ; save function argument on stack
-0x00044152       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00044156       BL multiply_and_add              ; call function 'multiply_and_add'
-0x0004415E       ADD SP SP 4                      ; release temporary function arguments
-0x00044162       STW R1 [FP -4]                   ; store value in local variable 'result'
-0x00044166       LDW R1 [FP -4]                   ; load local variable 'result'
-0x0004416A       PUSH R1                          ; save printf argument on stack
-0x0004416E       LDW R2 [SP + 0]                  ; pass printf argument in R2
-0x00044172       LI R1 printf_string_0            ; pass printf format string
-0x0004417A       BL printf                        ; call runtime printf
-0x00044182       ADD SP SP 4                      ; release temporary printf arguments
-0x00044186       LDW R1 [FP -4]                   ; load local variable 'result'
-0x0004418A       MOV SP FP                        ; discard local stack frame
-0x0004418E       POP R12                          ; restore caller's R12
-0x00044192       POP R11                          ; restore caller's R11
-0x00044196       POP R10                          ; restore caller's R10
-0x0004419A       POP R9                           ; restore caller's R9
-0x0004419E       POP R8                           ; restore caller's R8
-0x000441A2       POP R7                           ; restore caller's R7
-0x000441A6       POP R6                           ; restore caller's R6
-0x000441AA       POP R5                           ; restore caller's R5
-0x000441AE       POP FP                           ; restore caller's frame pointer
-0x000441B2       POP LR                           ; restore return address
-0x000441B6       RET                              ; return to caller
+0x000440EE       PUSH LR                          ; save return address
+0x000440F2       PUSH FP                          ; save caller's frame pointer
+0x000440F6       MOV FP SP                        ; set this function's frame pointer
+0x000440FA       SUB SP SP 4                      ; reserve 4 bytes for function frame
+0x000440FE       LI R1 10                         ; load integer literal 10
+0x00044106       PUSH R1                          ; save function argument IntLiteral(value=10) on stack
+0x0004410A       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x0004410E       BL multiply_and_add              ; call function 'multiply_and_add'
+0x00044116       ADD SP SP 4                      ; release temporary function arguments
+0x0004411A       STW R1 [FP -4]                   ; store value in local variable 'result'
+0x0004411E       LDW R1 [FP -4]                   ; load local variable 'result'
+0x00044122       PUSH R1                          ; save printf argument on stack
+0x00044126       LDW R2 [SP + 0]                  ; pass printf argument in R2
+0x0004412A       LI R1 printf_string_0            ; pass printf format string
+0x00044132       BL printf                        ; call runtime printf
+0x0004413A       ADD SP SP 4                      ; release temporary printf arguments
+0x0004413E       LDW R1 [FP -4]                   ; load local variable 'result'
+0x00044142       MOV SP FP                        ; discard local stack frame
+0x00044146       POP FP                           ; restore caller's frame pointer
+0x0004414A       POP LR                           ; restore return address
+0x0004414E       RET                              ; return to caller
 
 ; printf format string
 printf_string_0:

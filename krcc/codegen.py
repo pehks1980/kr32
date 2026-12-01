@@ -93,12 +93,12 @@ class CodeGenerator:
         self.label_counter += 1
         return label
 
-    
+    # main entry point for code generation, takes the AST and generates assembly code
     def generate(self, ast):
         self.output = []
         self.string_data = []
         self.label_counter = 0
-
+        #check if we have program code
         if not isinstance(ast, TranslationUnit):
             raise CodegenError("Expected a TranslationUnit AST")
         # Check that the program defines a main() function 
@@ -118,7 +118,7 @@ class CodeGenerator:
         self.emit(".ORG 0x00043000")
         self.emit('#include "tarfs/lib/libc.inc"')
         self.emit("")
-
+        # Generate code for each function in the translation unit.
         for function in ast.functions:
             self.generate_function(function)
             self.emit("")
@@ -162,15 +162,15 @@ class CodeGenerator:
 
         Frame:
             Saved LR and FP
-            Saved R5-R12
-            FP points to the saved R12 slot
+            Saved working registers used by this function
+            FP points to the last saved register, or saved FP if none
             [FP - 4] = local variable 1
             [FP - 8] = local variable 2
         """
 
         # Reset register allocation for this function.
         self.registers.reset()
-
+        # Track the current function for error reporting.
         self.current_function = function
 
         self.emit(f"{function.name}:")
@@ -179,15 +179,10 @@ class CodeGenerator:
         self.emit("    PUSH LR", "save return address")
         self.emit("    PUSH FP", "save caller's frame pointer")
 
-        # Preserve all callee-saved working registers.
-        #
-        # We initially save all R5-R12.
-        # Later we can optimise this to save only used registers.
-        for register in self.registers.GENERAL_REGISTERS:
-            self.emit(
-                f"    PUSH {register}",
-                f"preserve caller's {register}"
-            )
+        # Defer saving working registers until code generation has found
+        # the complete set used by this function.
+        prologue_save_index = len(self.output)
+        self.epilogue_restore_indices = []
 
         # Establish frame pointer after saving registers.
         self.emit("    MOV FP SP", "set this function's frame pointer")
@@ -199,45 +194,67 @@ class CodeGenerator:
 
         # Store incoming parameters in their stack-frame slots.
         self.generate_parameters(function)
-
+        # set a flag to track whether a return statement has been generated
         self.return_generated = False
-
+        # Generate code for each statement in the function body.
         for statement in function.body:
             self.generate_statement(statement)
-
+        # If no return statement was generated, we need to generate a default return.
         if not self.return_generated:
             self.emit("    LI R1 0", "default return value")
             self.generate_epilogue()
 
+        used_registers = self.registers.get_used_registers()
+        insertions = [
+            (
+                prologue_save_index,
+                [
+                    f"    PUSH {register:<27} ; preserve caller's {register}"
+                    for register in used_registers
+                ],
+            ),
+            *[
+                (
+                    index,
+                    [
+                        f"    POP {register:<28} ; restore caller's {register}"
+                        for register in reversed(used_registers)
+                    ],
+                )
+                for index in self.epilogue_restore_indices
+            ],
+        ]
+        for index, instructions in sorted(insertions, reverse=True):
+            self.output[index:index] = instructions
 
     def generate_epilogue(self):
 
         # Discard local variables and temporary stack allocations.
         self.emit("    MOV SP FP", "discard local stack frame")
 
-        # Restore callee-saved registers in reverse order.
-        for register in reversed(self.registers.GENERAL_REGISTERS):
-            self.emit(
-                f"    POP {register}",
-                f"restore caller's {register}"
-            )
+        self.epilogue_restore_indices.append(len(self.output))
 
         # Restore caller's frame pointer and return address.
         self.emit("    POP FP", "restore caller's frame pointer")
         self.emit("    POP LR", "restore return address")
         self.emit("    RET", "return to caller")
 
+    # statement can be 
+    # a variable declaration, assignment, return, print, 
+    # while, do-while, or other statement types
     def generate_statement(self, statement):
 
         if isinstance(statement, VariableDeclaration):
             # Storage was allocated in the function frame.
             # No runtime instruction is required here.
             return
-
+        # assignments, return statements can be like "x = 5;" or "return x + 1;" and so on
+        # also like x = function_call() 
         if isinstance(statement, Assignment):
             self.generate_assignment(statement)
             return
-
+        # gen return statement, which may have an optional value expression
+        # like "return x + 1;" or "return;" and so on
         if isinstance(statement, Return):
             self.generate_return(statement)
             return
@@ -263,7 +280,8 @@ class CodeGenerator:
             raise CodegenError(
                 f"Assignment '{statement.name}' has no semantic symbol"
             )
-
+        # symbol is the semantic symbol for the variable being assigned to, 
+        # and it contains the stack offset where the variable is stored
         symbol = statement.symbol
         offset = symbol.stack_offset
 
@@ -282,20 +300,24 @@ class CodeGenerator:
         #     isinstance(expression, Variable),
         #     isinstance(expression, IntLiteral)
         # )
-
+        # for generate expressions with intliterals like "42"
         if isinstance(expression, IntLiteral):
             self.emit(
                 f"    LI {target} {expression.value}",
                 f"load integer literal {expression.value}",
             )
             return
-
+        # for generate expressions with variables like "x" or "y"
+        # which are essentially references to local variables, 
+        # saved on the stack when function is called, we need to 
+        # load their values from the stack frame
         if isinstance(expression, Variable):
             if not hasattr(expression, "symbol"):
                 raise CodegenError(
                     f"Variable '{expression.name}' has no semantic symbol"
                 )
-
+            # each local variable has a place in the stack frame, 
+            # and its offset is stored in the symbol 
             offset = expression.symbol.stack_offset
             self.emit(
                 f"    LDW {target} [FP {offset:+d}]",
@@ -303,7 +325,15 @@ class CodeGenerator:
             )
             return
 
-
+        # the most intetesting part of expression generation is the binary expressions, 
+        # like "a + b" or "x * y" and so on
+        # to parse and generate code for them, we need to evaluate the left and right operands,
+        # use recursion to generate code for them, 
+        # by calling left and right expressions 
+        # then perform the operation and store the result in the target register
+        
+        # its based on reading ast generated by the parser, and traversing 
+        # it recursively to generate code for each node
         if isinstance(expression, BinaryExpression):
 
             # Map C operators to KR32 instructions.
@@ -326,6 +356,9 @@ class CodeGenerator:
             # -------------------------------------------------
 
             try:
+                # at each recursion level, we allocate a temporary 
+                # register like R5, R6, R7, R8, R9, R10, R11, R12 
+                # as left_register for left operand
                 left_register = self.registers.allocate()
 
             except RegisterAllocationError as error:
@@ -334,6 +367,10 @@ class CodeGenerator:
             try:
 
                 # Evaluate left operand into our temporary register.
+                # this recusion does this 
+                # lets say we have expression like "a + b * c", 
+                # then left operand is "a" and right operand is "b * c"
+                # so a is evaluated into left_register, and b * c is evaluated into R1
                 self.generate_expression(
                     expression.left,
                     left_register
@@ -345,7 +382,11 @@ class CodeGenerator:
                 # R1 is used as the result register.
                 # The left operand remains safe in left_register.
                 # -------------------------------------------------
-
+                # recursion evaluates the right part of expression into R1,
+                # in this case, it will evaluate "b * c" into R1
+                # in second recursion, it will evaluate "b" into left_register and "c" into R1,
+                # so we will have left_register = b and R1 = c, then 
+                # we will perform the operation "b * c" and store the result in left_register
                 self.generate_expression(
                     expression.right,
                     "R1"
@@ -356,17 +397,32 @@ class CodeGenerator:
                 #
                 # left_register = left_register OP R1
                 # -------------------------------------------------
-
+                # emit happens on lowest recursion level first, so we will have 
+                # left_register = b and R1 = c,
+                # then we will perform the MUL operation "b * c" and store the result 
+                # in left_register, then we will return to the first recursion level, 
+                # where left_register = a and R1 and we will perform the operation 
+                # "a + (b * c)" and store the result in left_register
+                # ! note :
+                # so temporary register left_register is used to hold the 
+                # intermediate results of the expression evaluation on each recursion level, 
+                # and R1 is used to hold the result of the right operand evaluation
                 self.emit(
                     f"    {instruction} {left_register} "
                     f"{left_register} R1",
                     f"calculate {expression.operator} expression"
                 )
 
-                # -------------------------------------------------
+                # –-------------------------------------------------
                 # Step 4: Move the result to the requested target.
                 # -------------------------------------------------
-
+                # target is the register where the final result of the expression should be stored,
+                # if target is not the same as left_register, we need to move the result from
+                # left_register to target register, otherwise 
+                # we can just leave the result in left_register
+                # in other words we provide link between the recursion levels, 
+                # so that the final result of the expression evaluation 
+                # is stored in the target register
                 if target != left_register:
                     self.emit(
                         f"    MOV {target} {left_register}",
@@ -398,13 +454,13 @@ class CodeGenerator:
             f"Unsupported expression: {type(expression).__name__}"
         )
 
-
+    # generate code for a return statement, which may have an optional value expression
     def generate_return(self, statement):
-
+        # if the return statement has a value, (or value expression too) generate code for it
         self.generate_expression(statement.value)
-
+        # add epilogue code to restore registers and return to caller
         self.generate_epilogue()
-
+        # set the flag to indicate that a return statement has been generated
         self.return_generated = True
 
 
@@ -456,7 +512,7 @@ class CodeGenerator:
 
             self.emit(
                 "    PUSH R1",
-                "save function argument on stack"
+                f"save function argument {argument} on stack"
             )
 
         # -------------------------------------------------
@@ -554,6 +610,8 @@ class CodeGenerator:
         for i in range(count):
             register = f"R{i + 2}"
             offset = (count - 1 - i) * 4
+            if register in self.registers.GENERAL_REGISTERS:
+                self.registers.mark_used(register)
             self.emit(
                 f"    LDW {register} [SP + {offset}]",
                 f"pass printf argument in {register}",
