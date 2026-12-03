@@ -7,11 +7,16 @@ from nodes import (
     Return,
     VariableDeclaration,
     Variable,
+    AddressOf,
+    Dereference,
     BinaryExpression,
     Assignment,
+    PointerAssignment,
+    IfStatement,
     While,
     DoWhile,
     CallExpression,
+    CallStatement,
 )
 
 from symbols import SymbolTable, SymbolError
@@ -29,6 +34,7 @@ class SemanticAnalyzer:
         self.symbols = SymbolTable()
         # Function namespace.
         self.functions = {}
+        self.current_return_type = None
 
     def register_functions(self, translation_unit):
         """
@@ -53,8 +59,7 @@ class SemanticAnalyzer:
                     f"function '{function.name}' is already defined"
                 )
 
-            # Currently only int return types are supported.
-            if function.return_type != "int":
+            if function.return_type not in ("int", "void"):
                 raise SemanticError(
                     f"unsupported return type '{function.return_type}' "
                     f"for function '{function.name}'"
@@ -93,12 +98,14 @@ class SemanticAnalyzer:
         for function in translation_unit.functions:
 
             self.symbols.enter_scope()
+            previous_return_type = self.current_return_type
+            self.current_return_type = function.return_type
 
             try:
                 # Register function parameters as local symbols.
                 for parameter in function.parameters:
 
-                    if parameter.var_type != "int":
+                    if parameter.var_type not in ("int", "int *"):
                         raise SemanticError(
                             f"unsupported parameter type "
                             f"'{parameter.var_type}' in function "
@@ -121,6 +128,7 @@ class SemanticAnalyzer:
                 self.analyze_block(function.body)
 
             finally:
+                self.current_return_type = previous_return_type
                 self.symbols.leave_scope()
 
         return translation_unit
@@ -150,10 +158,23 @@ class SemanticAnalyzer:
 
         if isinstance(statement, VariableDeclaration):
             statement.symbols = []
+            pointer_declarators = (
+                statement.pointer_declarators
+                if statement.pointer_declarators is not None
+                else [False] * len(statement.names)
+            )
 
-            for name in statement.names:
+            if len(pointer_declarators) != len(statement.names):
+                raise SemanticError(
+                    "variable declaration has inconsistent pointer declarators"
+                )
+
+            for name, is_pointer in zip(
+                statement.names, pointer_declarators
+            ):
                 try:
-                    symbol = self.symbols.declare(name, statement.var_type)
+                    var_type = "int *" if is_pointer else statement.var_type
+                    symbol = self.symbols.declare(name, var_type)
                     statement.symbols.append(symbol)
                 except SymbolError as error:
                     raise SemanticError(str(error)) from error
@@ -175,7 +196,45 @@ class SemanticAnalyzer:
             # Retain the symbol for the destination variable in the assignment statement.
             statement.symbol = symbol
             # Check all variables used in the expression.
-            self.analyze_expression(statement.value)
+            value_type = self.analyze_expression(statement.value)
+            if value_type != symbol.var_type:
+                raise SemanticError(
+                    f"cannot assign '{value_type}' to variable "
+                    f"'{statement.name}' of type '{symbol.var_type}'"
+                )
+
+            return
+
+        if isinstance(statement, PointerAssignment):
+            pointer_type = self.analyze_expression(statement.pointer)
+            if pointer_type != "int *":
+                raise SemanticError(
+                    f"cannot dereference expression of type '{pointer_type}'"
+                )
+
+            value_type = self.analyze_expression(statement.value)
+            if value_type != "int":
+                raise SemanticError(
+                    f"cannot store value of type '{value_type}' through "
+                    "an int pointer"
+                )
+
+            return
+
+        # -------------------------------------------------
+        # If statement
+        # -------------------------------------------------
+        if isinstance(statement, IfStatement):
+            self.analyze_expression(statement.condition)
+
+            for body in (statement.then_body, statement.else_body):
+                if body is None:
+                    continue
+                self.symbols.enter_scope()
+                try:
+                    self.analyze_block(body)
+                finally:
+                    self.symbols.leave_scope()
 
             return
 
@@ -227,11 +286,31 @@ class SemanticAnalyzer:
 
             return
 
+        if isinstance(statement, CallStatement):
+            self.analyze_expression(statement.expression)
+            return
+
         # -------------------------------------------------
         # Return statement
         # -------------------------------------------------
         if isinstance(statement, Return):
-            self.analyze_expression(statement.value)
+            if self.current_return_type == "void":
+                if statement.value is not None:
+                    raise SemanticError(
+                        "void function cannot return a value"
+                    )
+                return
+
+            if statement.value is None:
+                raise SemanticError(
+                    "int function return requires a value"
+                )
+
+            value_type = self.analyze_expression(statement.value)
+            if value_type != "int":
+                raise SemanticError(
+                    f"function return requires 'int', got '{value_type}'"
+                )
             return
 
         raise SemanticError(
@@ -247,11 +326,11 @@ class SemanticAnalyzer:
 
         # Integer constants do not reference symbols.
         if isinstance(expression, IntLiteral):
-            return
+            return "int"
 
         # String literals do not reference symbols.
         if isinstance(expression, StringLiteral):
-            return
+            return "string"
 
         # Variable reference.
         if isinstance(expression, Variable):
@@ -264,15 +343,40 @@ class SemanticAnalyzer:
                 )
             # Retain the symbol for the variable reference in the AST node.
             expression.symbol = symbol
-            return
+            return symbol.var_type
+
+        if isinstance(expression, AddressOf):
+            if not isinstance(expression.operand, Variable):
+                raise SemanticError(
+                    "address-of currently requires an int variable"
+                )
+            operand_type = self.analyze_expression(expression.operand)
+            if operand_type != "int":
+                raise SemanticError(
+                    "pointers to pointer variables are not supported"
+                )
+            return "int *"
+
+        if isinstance(expression, Dereference):
+            operand_type = self.analyze_expression(expression.operand)
+            if operand_type != "int *":
+                raise SemanticError(
+                    f"cannot dereference expression of type '{operand_type}'"
+                )
+            return "int"
 
         # Binary expression.
         if isinstance(expression, BinaryExpression):
 
-            self.analyze_expression(expression.left)
-            self.analyze_expression(expression.right)
+            left_type = self.analyze_expression(expression.left)
+            right_type = self.analyze_expression(expression.right)
+            if left_type != "int" or right_type != "int":
+                raise SemanticError(
+                    "pointer arithmetic and mixed-type expressions "
+                    "are not supported"
+                )
 
-            return
+            return "int"
 
         # -------------------------------------------------
         # Function call
@@ -312,14 +416,20 @@ class SemanticAnalyzer:
             #
             # This is important because arguments can themselves
             # contain variables, binary expressions or function calls.
-            for argument in expression.arguments:
-                self.analyze_expression(argument)
+            for argument, parameter in zip(expression.arguments, parameters):
+                argument_type = self.analyze_expression(argument)
+                if argument_type != parameter.var_type:
+                    raise SemanticError(
+                        f"argument for parameter '{parameter.name}' of "
+                        f"function '{expression.name}' must have type "
+                        f"'{parameter.var_type}', got '{argument_type}'"
+                    )
 
             # Attach the function definition to the AST node.
             # Code generation can use this information later.
             expression.function = function["definition"]
 
-            return
+            return function["return_type"]
 
 
         

@@ -1,13 +1,14 @@
-int multiply_and_add(int value)
+void multiply_and_add(int *value)
 {
-    return (2 + 3) * (4 + 5) + value;
+    *value = (2 + 3) * (4 + 5) + *value;
 }
 
 
 int main(void)
 {
     int result;
-    result = multiply_and_add(10);
+    result = 10;
+    multiply_and_add(&result);
 
     printf("Result: %d\n", result); // Output: Result: 55
 

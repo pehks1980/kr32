@@ -8,6 +8,12 @@ from nodes import (
     Return,
     BinaryExpression,
     Variable,
+    AddressOf,
+    Dereference,
+    PointerAssignment,
+    IfStatement,
+    CallExpression,
+    CallStatement,
 )
 
 
@@ -31,6 +37,7 @@ class StorageLayout:
 
     TYPE_SIZES = {
         "int": 4,
+        "int *": 4,
     }
 
     def __init__(self):
@@ -105,6 +112,12 @@ class StorageLayout:
             self.layout_declaration(statement)
             return
 
+        if isinstance(statement, IfStatement):
+            self.layout_block(statement.then_body)
+            if statement.else_body is not None:
+                self.layout_block(statement.else_body)
+            return
+
         if isinstance(statement, While):
             self.layout_block(statement.body)
             return
@@ -117,13 +130,23 @@ class StorageLayout:
             self.layout_expression(statement.value)
             return
 
+        if isinstance(statement, PointerAssignment):
+            self.layout_expression(statement.pointer)
+            self.layout_expression(statement.value)
+            return
+
         if isinstance(statement, Print):
             for argument in statement.arguments:
                 self.layout_expression(argument)
             return
 
         if isinstance(statement, Return):
-            self.layout_expression(statement.value)
+            if statement.value is not None:
+                self.layout_expression(statement.value)
+            return
+
+        if isinstance(statement, CallStatement):
+            self.layout_expression(statement.expression)
             return
 
         raise LayoutError(
@@ -165,7 +188,16 @@ class StorageLayout:
         if isinstance(expression, (Variable,)):
             return
 
+        if isinstance(expression, (AddressOf, Dereference)):
+            self.layout_expression(expression.operand)
+            return
+
         if isinstance(expression, BinaryExpression):
             self.layout_expression(expression.left)
             self.layout_expression(expression.right)
+            return
+
+        if isinstance(expression, CallExpression):
+            for argument in expression.arguments:
+                self.layout_expression(argument)
             return

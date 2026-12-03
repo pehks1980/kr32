@@ -8,11 +8,16 @@ from nodes import (
     TranslationUnit,
     VariableDeclaration,
     Variable,
+    AddressOf,  # &
+    Dereference, # *
     Assignment,
+    PointerAssignment, # =
     BinaryExpression,
+    IfStatement,
     While,
     DoWhile,
     CallExpression,
+    CallStatement,
 )
 
 
@@ -124,7 +129,7 @@ class Parser:
         Grammar:
 
             function :=
-                "int" IDENT "(" parameter_list ")" block
+                ("int" | "void") IDENT "(" parameter_list ")" block
 
             parameter_list :=
                 "void"
@@ -135,7 +140,13 @@ class Parser:
         """
 
         # Function return type.
-        return_type = self.expect("KEYWORD", "int").value
+        return_type = self.current()
+        if return_type.kind != "KEYWORD" or return_type.value not in ("int", "void"):
+            raise ParserError(
+                f"{return_type.line}:{return_type.column}: "
+                f"expected 'int' or 'void', got {return_type.value!r}"
+            )
+        return_type = self.advance().value
 
         # Function name.
         name = self.expect("IDENT").value
@@ -155,10 +166,19 @@ class Parser:
         else:
             # Parse one or more typed parameters.
             while True:
-
+                # param_type is either "int" or "int *" for pointer parameters.
                 param_type = self.expect("KEYWORD", "int").value
-                param_name = self.expect("IDENT").value
+                if (
+                    self.current().kind == "OP" 
+                    and self.current().value == "*" #if we have pointer parameter, we will have * after int
+                ):
+                    self.advance()
+                    # it means the parameter is a pointer, so we update the param_type to "int *"
+                    param_type = "int *"
 
+                #param_name is the name of the parameter, which is an identifier.
+                param_name = self.expect("IDENT").value
+                # add the parameter to the list of parameters, with its type and name.
                 parameters.append(
                     Parameter(
                         var_type=param_type,
@@ -172,7 +192,7 @@ class Parser:
                     and self.current().value == ","
                 ):
                     break
-
+                # to next parameter, we consume the comma and continue parsing the next parameter.
                 self.advance()
 
         # Closing parenthesis.
@@ -180,7 +200,8 @@ class Parser:
 
         # Function body.
         body = self.parse_block()
-
+        # at the end we construct and return a Function AST node 
+        # with the parsed return type, name, parameters, and body.
         return Function(
             return_type=return_type,
             name=name,
@@ -224,6 +245,10 @@ class Parser:
         if token.kind == "KEYWORD" and token.value == "return":
             return self.parse_return_statement()
 
+        # If statement
+        if token.kind == "KEYWORD" and token.value == "if":
+            return self.parse_if_statement()
+
          # Normal while loop.
         if token.kind == "KEYWORD" and token.value == "while":
             return self.parse_while_statement()
@@ -246,13 +271,58 @@ class Parser:
         #     x = 100;
         # -------------------------------------------------
         if token.kind == "IDENT":
+            if (
+                self.pos + 1 < len(self.tokens)
+                and self.tokens[self.pos + 1].kind == "PUNCT"
+                and self.tokens[self.pos + 1].value == "("
+            ):
+                return self.parse_call_statement()
             return self.parse_assignment()
+        # for pointer assignment, we check if the current token is an operator 
+        # and its value is "*", which indicates a pointer assignment.
+        if token.kind == "OP" and token.value == "*":
+            return self.parse_pointer_assignment()
         
         # error in statement
         raise ParserError(
             f"{token.line}:{token.column}: unsupported statement "
             f"starting with {token.value!r}"
         )
+
+    def parse_call_statement(self):
+        expression = self.parse_primary()
+        if not isinstance(expression, CallExpression):
+            token = self.current()
+            raise ParserError(
+                f"{token.line}:{token.column}: expected function call"
+            )
+        self.expect("PUNCT", ";")
+        return CallStatement(expression=expression)
+    # for if statement parse
+    def parse_if_statement(self):
+        """Parse an if statement with an optional else branch."""
+        self.expect("KEYWORD", "if")
+        self.expect("PUNCT", "(")
+        condition = self.parse_expression()
+        self.expect("PUNCT", ")")
+
+        then_body = self.parse_statement_body()
+        else_body = None
+        if self.current().kind == "KEYWORD" and self.current().value == "else":
+            self.advance()
+            else_body = self.parse_statement_body()
+        # Construct and return the IfStatement AST node with 
+        # the parsed condition, then_body, and else_body.
+        return IfStatement(
+            condition=condition,
+            then_body=then_body,
+            else_body=else_body,
+        )
+
+    def parse_statement_body(self):
+        if self.current().kind == "PUNCT" and self.current().value == "{":
+            return self.parse_block()
+        return [self.parse_statement()]
 
     def parse_printf_statement(self):
         """
@@ -346,13 +416,12 @@ class Parser:
 
         self.expect("KEYWORD", "return")
 
-        # Read the integer token.
-        #token = self.expect("INT")
-         # Parse a complete expression.
-        value = self.parse_expression()
-
-        # Convert its textual representation into a number.
-        #value = self.parse_integer(token)
+        value = None
+        if not (
+            self.current().kind == "PUNCT"
+            and self.current().value == ";"
+        ):
+            value = self.parse_expression()
 
         # Every return statement must end with a semicolon.
         self.expect("PUNCT", ";")
@@ -373,23 +442,33 @@ class Parser:
         var_type = self.expect("KEYWORD", "int").value
 
         names = []
+        pointer_declarators = []
 
-        # First variable is mandatory.
-        names.append(self.expect("IDENT").value)
+        while True:
+            is_pointer = (
+                self.current().kind == "OP"
+                and self.current().value == "*"
+            )
+            if is_pointer:
+                self.advance()
 
-        # Additional variables are optional.
-        while (
-            self.current().kind == "PUNCT"
-            and self.current().value == ","
-        ):
-            self.advance()
             names.append(self.expect("IDENT").value)
+            pointer_declarators.append(is_pointer)
+
+            if not (
+                self.current().kind == "PUNCT"
+                and self.current().value == ","
+            ):
+                break
+
+            self.advance()
 
         self.expect("PUNCT", ";")
-
+        # constructing
         return VariableDeclaration(
             var_type=var_type,
             names=names,
+            pointer_declarators=pointer_declarators,
         )
 
 
@@ -672,7 +751,7 @@ class Parser:
         # It may be an integer, variable or parenthesized
         # expression.
         # -------------------------------------------------
-        left = self.parse_primary()
+        left = self.parse_unary_expression()
 
         # -------------------------------------------------
         # Continue while the next token is a supported
@@ -728,6 +807,30 @@ class Parser:
 
         # Return the complete expression tree.
         return left
+
+    def parse_unary_expression(self):
+        token = self.current()
+        if token.kind == "OP" and token.value in ("&", "*"):
+            operator = self.advance().value
+            operand = self.parse_unary_expression()
+            if operator == "&":
+                return AddressOf(operand=operand)
+            return Dereference(operand=operand)
+
+        return self.parse_primary()
+
+    def parse_pointer_assignment(self):
+        target = self.parse_unary_expression()
+        if not isinstance(target, Dereference):
+            token = self.current()
+            raise ParserError(
+                f"{token.line}:{token.column}: expected dereference assignment"
+            )
+
+        self.expect("OP", "=")
+        value = self.parse_expression()
+        self.expect("PUNCT", ";")
+        return PointerAssignment(pointer=target.operand, value=value)
 
     def parse_while_statement(self):
         """
