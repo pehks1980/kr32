@@ -6,7 +6,7 @@ from dataclasses import dataclass
 # For example, "int", "main", "42", and ";" are tokens.
 @dataclass(frozen=True)
 class Token:
-    kind: str       # Token category: KEYWORD, IDENT, INT, PUNCT, or EOF
+    kind: str       # Token category: KEYWORD, IDENT, INT, CHAR, STRING, OP, PUNCT, or EOF
     value: str      # Original text, such as "return" or "42"
     line: int       # Source line number, used in error messages
     column: int     # Column number, used in error messages
@@ -17,6 +17,7 @@ class Token:
 
 KEYWORDS = {
     "int",
+    "char",
     "void",
     "return",
     "if",
@@ -201,12 +202,58 @@ class Lexer:
                 tokens.append(Token("INT", value, line, column))
                 continue
 
+            if ch == "'":
+                self.advance()
+                escapes = {
+                    "'": "'",
+                    '"': '"',
+                    "\\": "\\",
+                    "0": "\0",
+                    "n": "\n",
+                    "r": "\r",
+                    "t": "\t",
+                }
+
+                if not self.peek() or self.peek() == "\n" or self.peek() == "'":
+                    raise LexerError(
+                        f"{line}:{column}: character literal must contain one character"
+                    )
+
+                if self.peek() == "\\":
+                    self.advance()
+                    escaped = self.peek()
+                    if not escaped or escaped not in escapes:
+                        raise LexerError(
+                            f"{self.line}:{self.column}: "
+                            f"unsupported character escape \\{escaped}"
+                        )
+                    value = escapes[escaped]
+                    self.advance()
+                else:
+                    value = self.advance()
+
+                if self.peek() != "'":
+                    raise LexerError(
+                        f"{line}:{column}: character literal must contain one character"
+                    )
+                self.advance()
+
+                if ord(value) > 0xFF:
+                    raise LexerError(
+                        f"{line}:{column}: character literal exceeds one byte"
+                    )
+
+                tokens.append(Token("CHAR", value, line, column))
+                continue
+
             if ch == '"':
                 self.advance()
                 value = []
                 escapes = {
                     '"': '"',
+                    "'": "'",
                     "\\": "\\",
+                    "0": "\0",
                     "n": "\n",
                     "r": "\r",
                     "t": "\t",

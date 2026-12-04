@@ -11,6 +11,11 @@ class IntLiteral:
 
 
 @dataclass
+class CharLiteral:
+    value: int
+
+
+@dataclass
 class StringLiteral:
     value: str
 
@@ -53,7 +58,7 @@ class TranslationUnit:
 class VariableDeclaration:
     var_type: str
     names: list
-    pointer_declarators: list[bool] | None = None
+    pointer_declarators: list[int] | None = None
 
 
 @dataclass

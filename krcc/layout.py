@@ -15,6 +15,7 @@ from nodes import (
     CallExpression,
     CallStatement,
 )
+from c_types import alignment_of, size_of
 
 
 class LayoutError(Exception):
@@ -32,13 +33,9 @@ class StorageLayout:
         - Local variables use negative FP-relative offsets.
 
     Current supported types:
-        int = 4 bytes
+        char = 1 byte
+        int and pointers = 4 bytes
     """
-
-    TYPE_SIZES = {
-        "int": 4,
-        "int *": 4,
-    }
 
     def __init__(self):
         self.offset = 0
@@ -62,21 +59,16 @@ class StorageLayout:
             # If the symbol has already been allocated, we skip it.
             if symbol_id in self.allocated_symbols:
                 continue
-            # Get the size of the parameter type from TYPE_SIZES dictionary. 
+            # Get the size of the parameter type.
             # If the type is not supported, raise a LayoutError.
-            size = self.TYPE_SIZES.get(symbol.var_type)
+            size = size_of(symbol.var_type)
 
             if size is None:
                 raise LayoutError(
                     f"Unsupported parameter type: {symbol.var_type}"
                 )
             # Update the offset by adding the size of the parameter.
-            self.offset += size
-
-            # Stack grows downward.
-            symbol.stack_offset = -self.offset
-            # Add the symbol ID to the allocated_symbols set to avoid double allocation.
-            self.allocated_symbols.add(symbol_id)
+            self.allocate_symbol(symbol, size)
 
 
     def layout(self, translation_unit):
@@ -169,19 +161,28 @@ class StorageLayout:
             if symbol_id in self.allocated_symbols:
                 continue
 
-            size = self.TYPE_SIZES.get(symbol.var_type)
+            size = size_of(symbol.var_type)
 
             if size is None:
                 raise LayoutError(
                     f"Unsupported variable type: {symbol.var_type}"
                 )
 
-            self.offset += size
+            self.allocate_symbol(symbol, size)
 
-            # Stack grows downward.
-            symbol.stack_offset = -self.offset
+    def allocate_symbol(self, symbol, size):
+        alignment = alignment_of(symbol.var_type)
+        if alignment is None:
+            raise LayoutError(
+                f"Unsupported variable type: {symbol.var_type}"
+            )
 
-            self.allocated_symbols.add(symbol_id)
+        self.offset = (
+            self.offset + alignment - 1
+        ) & ~(alignment - 1)
+        self.offset += size
+        symbol.stack_offset = -self.offset
+        self.allocated_symbols.add(id(symbol))
 
     def layout_expression(self, expression):
 

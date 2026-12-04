@@ -2,6 +2,7 @@
 
 from nodes import (
     IntLiteral,
+    CharLiteral,
     StringLiteral,
     Print,
     Return,
@@ -20,6 +21,13 @@ from nodes import (
 )
 
 from symbols import SymbolTable, SymbolError
+from c_types import (
+    can_assign,
+    is_pointer_type,
+    is_supported_type,
+    pointee_type,
+    pointer_to,
+)
 
 
 class SemanticError(Exception):
@@ -105,7 +113,7 @@ class SemanticAnalyzer:
                 # Register function parameters as local symbols.
                 for parameter in function.parameters:
 
-                    if parameter.var_type not in ("int", "int *"):
+                    if not is_supported_type(parameter.var_type):
                         raise SemanticError(
                             f"unsupported parameter type "
                             f"'{parameter.var_type}' in function "
@@ -169,11 +177,13 @@ class SemanticAnalyzer:
                     "variable declaration has inconsistent pointer declarators"
                 )
 
-            for name, is_pointer in zip(
+            for name, pointer_depth in zip(
                 statement.names, pointer_declarators
             ):
                 try:
-                    var_type = "int *" if is_pointer else statement.var_type
+                    var_type = statement.var_type
+                    for _ in range(pointer_depth):
+                        var_type = pointer_to(var_type)
                     symbol = self.symbols.declare(name, var_type)
                     statement.symbols.append(symbol)
                 except SymbolError as error:
@@ -197,7 +207,15 @@ class SemanticAnalyzer:
             statement.symbol = symbol
             # Check all variables used in the expression.
             value_type = self.analyze_expression(statement.value)
-            if value_type != symbol.var_type:
+            null_pointer_constant = (
+                isinstance(statement.value, IntLiteral)
+                and statement.value.value == 0
+            )
+            if not can_assign(
+                symbol.var_type,
+                value_type,
+                null_pointer_constant=null_pointer_constant,
+            ):
                 raise SemanticError(
                     f"cannot assign '{value_type}' to variable "
                     f"'{statement.name}' of type '{symbol.var_type}'"
@@ -207,18 +225,28 @@ class SemanticAnalyzer:
 
         if isinstance(statement, PointerAssignment):
             pointer_type = self.analyze_expression(statement.pointer)
-            if pointer_type != "int *":
+            target_type = pointee_type(pointer_type)
+            if target_type is None:
                 raise SemanticError(
                     f"cannot dereference expression of type '{pointer_type}'"
                 )
 
             value_type = self.analyze_expression(statement.value)
-            if value_type != "int":
+            null_pointer_constant = (
+                isinstance(statement.value, IntLiteral)
+                and statement.value.value == 0
+            )
+            if not can_assign(
+                target_type,
+                value_type,
+                null_pointer_constant=null_pointer_constant,
+            ):
                 raise SemanticError(
                     f"cannot store value of type '{value_type}' through "
-                    "an int pointer"
+                    f"a '{pointer_type}'"
                 )
 
+            statement.pointee_type = target_type
             return
 
         # -------------------------------------------------
@@ -307,7 +335,7 @@ class SemanticAnalyzer:
                 )
 
             value_type = self.analyze_expression(statement.value)
-            if value_type != "int":
+            if not can_assign("int", value_type):
                 raise SemanticError(
                     f"function return requires 'int', got '{value_type}'"
                 )
@@ -326,6 +354,9 @@ class SemanticAnalyzer:
 
         # Integer constants do not reference symbols.
         if isinstance(expression, IntLiteral):
+            return "int"
+
+        if isinstance(expression, CharLiteral):
             return "int"
 
         # String literals do not reference symbols.
@@ -347,30 +378,54 @@ class SemanticAnalyzer:
 
         if isinstance(expression, AddressOf):
             if not isinstance(expression.operand, Variable):
-                raise SemanticError(
-                    "address-of currently requires an int variable"
-                )
+                raise SemanticError("address-of currently requires a variable")
             operand_type = self.analyze_expression(expression.operand)
-            if operand_type != "int":
+            if not is_supported_type(operand_type):
                 raise SemanticError(
-                    "pointers to pointer variables are not supported"
+                    f"address-of is not supported for type '{operand_type}'"
                 )
-            return "int *"
+            return pointer_to(operand_type)
 
         if isinstance(expression, Dereference):
             operand_type = self.analyze_expression(expression.operand)
-            if operand_type != "int *":
+            target_type = pointee_type(operand_type)
+            if target_type is None:
                 raise SemanticError(
                     f"cannot dereference expression of type '{operand_type}'"
                 )
-            return "int"
+            expression.result_type = target_type
+            return target_type
 
         # Binary expression.
         if isinstance(expression, BinaryExpression):
 
             left_type = self.analyze_expression(expression.left)
             right_type = self.analyze_expression(expression.right)
-            if left_type != "int" or right_type != "int":
+
+            if expression.operator in ("==", "!="):
+                compatible_types = left_type == right_type and (
+                    left_type in ("int", "char")
+                    or is_pointer_type(left_type)
+                )
+                left_is_null = (
+                    is_pointer_type(left_type)
+                    and isinstance(expression.right, IntLiteral)
+                    and expression.right.value == 0
+                )
+                right_is_null = (
+                    is_pointer_type(right_type)
+                    and isinstance(expression.left, IntLiteral)
+                    and expression.left.value == 0
+                )
+                if compatible_types or left_is_null or right_is_null:
+                    return "int"
+                raise SemanticError(
+                    f"cannot compare '{left_type}' and '{right_type}'"
+                )
+
+            if left_type not in ("int", "char") or right_type not in (
+                "int", "char"
+            ):
                 raise SemanticError(
                     "pointer arithmetic and mixed-type expressions "
                     "are not supported"
@@ -418,7 +473,15 @@ class SemanticAnalyzer:
             # contain variables, binary expressions or function calls.
             for argument, parameter in zip(expression.arguments, parameters):
                 argument_type = self.analyze_expression(argument)
-                if argument_type != parameter.var_type:
+                null_pointer_constant = (
+                    isinstance(argument, IntLiteral)
+                    and argument.value == 0
+                )
+                if not can_assign(
+                    parameter.var_type,
+                    argument_type,
+                    null_pointer_constant=null_pointer_constant,
+                ):
                     raise SemanticError(
                         f"argument for parameter '{parameter.name}' of "
                         f"function '{expression.name}' must have type "

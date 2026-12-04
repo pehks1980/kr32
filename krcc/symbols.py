@@ -13,7 +13,7 @@ class Symbol:
     # Identifier name, for example "counter".
     name: str
 
-    # Declared C type, initially only "int".
+    # Declared C type, such as "int", "char", or "char *".
     var_type: str
 
     # Nesting depth of the scope containing this symbol.

@@ -1,5 +1,6 @@
 from nodes import (
     IntLiteral,
+    CharLiteral,
     Print,
     Return,
     StringLiteral,
@@ -19,6 +20,7 @@ from nodes import (
     CallExpression,
     CallStatement,
 )
+from c_types import pointer_to
 
 
 # Parser-specific exception.
@@ -136,7 +138,7 @@ class Parser:
                 | parameter ("," parameter)*
 
             parameter :=
-                "int" IDENT
+                ("int" | "char") "*"* IDENT
         """
 
         # Function return type.
@@ -166,15 +168,13 @@ class Parser:
         else:
             # Parse one or more typed parameters.
             while True:
-                # param_type is either "int" or "int *" for pointer parameters.
-                param_type = self.expect("KEYWORD", "int").value
-                if (
-                    self.current().kind == "OP" 
-                    and self.current().value == "*" #if we have pointer parameter, we will have * after int
+                param_type = self.parse_scalar_type()
+                while (
+                    self.current().kind == "OP"
+                    and self.current().value == "*"
                 ):
                     self.advance()
-                    # it means the parameter is a pointer, so we update the param_type to "int *"
-                    param_type = "int *"
+                    param_type = pointer_to(param_type)
 
                 #param_name is the name of the parameter, which is an identifier.
                 param_name = self.expect("IDENT").value
@@ -238,7 +238,7 @@ class Parser:
         token = self.current()
 
         # Variable declaration: int x, y, z;
-        if token.kind == "KEYWORD" and token.value == "int":
+        if token.kind == "KEYWORD" and token.value in ("int", "char"):
             return self.parse_variable_declaration()
         
         # Return statement
@@ -432,28 +432,32 @@ class Parser:
     def parse_variable_declaration(self):
         """
         Grammar:
-            variable_declaration := "int" IDENT ("," IDENT)* ";"
+            variable_declaration :=
+                ("int" | "char") declarator ("," declarator)* ";"
+            declarator := "*"* IDENT
 
         Examples:
             int x;
+            char c, *pointer;
             int x, y, z;
         """
 
-        var_type = self.expect("KEYWORD", "int").value
+        var_type = self.parse_scalar_type()
 
         names = []
         pointer_declarators = []
 
         while True:
-            is_pointer = (
+            pointer_depth = 0
+            while (
                 self.current().kind == "OP"
                 and self.current().value == "*"
-            )
-            if is_pointer:
+            ):
                 self.advance()
+                pointer_depth += 1
 
             names.append(self.expect("IDENT").value)
-            pointer_declarators.append(is_pointer)
+            pointer_declarators.append(pointer_depth)
 
             if not (
                 self.current().kind == "PUNCT"
@@ -470,6 +474,15 @@ class Parser:
             names=names,
             pointer_declarators=pointer_declarators,
         )
+
+    def parse_scalar_type(self):
+        token = self.current()
+        if token.kind != "KEYWORD" or token.value not in ("int", "char"):
+            raise ParserError(
+                f"{token.line}:{token.column}: expected 'int' or 'char', "
+                f"got {token.value!r}"
+            )
+        return self.advance().value
 
 
     # parse variable assignment statement and function call statement
@@ -519,6 +532,10 @@ class Parser:
             return IntLiteral(
                 value=self.parse_integer(token)
             )
+
+        if token.kind == "CHAR":
+            self.advance()
+            return CharLiteral(value=ord(token.value))
 
         # -------------------------------------------------
         # Variable reference OR function call

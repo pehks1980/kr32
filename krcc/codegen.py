@@ -7,6 +7,7 @@ from nodes import (
     Print,
     Return,
     IntLiteral,
+    CharLiteral,
     VariableDeclaration,
     Variable,
     AddressOf,
@@ -20,6 +21,7 @@ from nodes import (
     CallExpression,
     CallStatement,
 )
+from c_types import load_instruction, store_instruction
 
 
 # ================================================================
@@ -149,10 +151,9 @@ class CodeGenerator:
 
             register = f"R{index + 1}"
             offset = parameter.symbol.stack_offset
-            # generate code like "STW R1 [FP -4]" and so on
-            # to store the parameter in the stack frame
+            instruction = store_instruction(parameter.var_type)
             self.emit(
-                f"    STW {register} [FP {offset:+d}]",
+                f"    {instruction} {register} [FP {offset:+d}]",
                 f"store parameter '{parameter.name}'"
             )
 
@@ -301,10 +302,11 @@ class CodeGenerator:
         # and it contains the stack offset where the variable is stored
         symbol = statement.symbol
         offset = symbol.stack_offset
+        instruction = store_instruction(symbol.var_type)
 
         self.generate_expression(statement.value, "R1")
         self.emit(
-            f"    STW R1 [FP {offset:+d}]",
+            f"    {instruction} R1 [FP {offset:+d}]",
             f"store value in local variable '{statement.name}'",
         )
 
@@ -317,8 +319,9 @@ class CodeGenerator:
         try:
             self.generate_expression(statement.pointer, address_register)
             self.generate_expression(statement.value, "R1")
+            instruction = store_instruction(statement.pointee_type)
             self.emit(
-                f"    STW R1 [{address_register}]",
+                f"    {instruction} R1 [{address_register}]",
                 "store value through pointer",
             )
         finally:
@@ -340,6 +343,12 @@ class CodeGenerator:
                 f"load integer literal {expression.value}",
             )
             return
+        if isinstance(expression, CharLiteral):
+            self.emit(
+                f"    LI {target} {expression.value}",
+                f"load character literal {expression.value}",
+            )
+            return
         # for generate expressions with variables like "x" or "y"
         # which are essentially references to local variables, 
         # saved on the stack when function is called, we need to 
@@ -352,8 +361,9 @@ class CodeGenerator:
             # each local variable has a place in the stack frame, 
             # and its offset is stored in the symbol 
             offset = expression.symbol.stack_offset
+            instruction = load_instruction(expression.symbol.var_type)
             self.emit(
-                f"    LDW {target} [FP {offset:+d}]",
+                f"    {instruction} {target} [FP {offset:+d}]",
                 f"load local variable '{expression.name}'",
             )
             return
@@ -390,8 +400,9 @@ class CodeGenerator:
                     expression.operand,
                     address_register,
                 )
+                instruction = load_instruction(expression.result_type)
                 self.emit(
-                    f"    LDW {target} [{address_register}]",
+                    f"    {instruction} {target} [{address_register}]",
                     "load value through pointer",
                 )
             finally:
