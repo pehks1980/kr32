@@ -1,5 +1,9 @@
 from pathlib import Path
+import sys
 import unittest
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from codegen import CodeGenerator
 from layout import StorageLayout
@@ -9,9 +13,6 @@ from semantic import SemanticAnalyzer, SemanticError
 from tools.assembler import Assembler
 from tools.preprocess_cmacros import Preprocessor
 from vmp import CPU
-
-
-PROJECT_ROOT = Path(__file__).parent.parent
 
 
 def compile_source(source):

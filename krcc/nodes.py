@@ -1,6 +1,8 @@
+# for compatibility with Python 3.7, which does not support postponed evaluation of annotations
+# used in class VariableDeclaration
+from __future__ import annotations
 
 from dataclasses import dataclass
-
 
 # Represents an integer constant in the source, such as 42.
 @dataclass
@@ -47,7 +49,6 @@ class Function:
 class TranslationUnit:
     functions: list
 
-# 
 @dataclass
 class VariableDeclaration:
     var_type: str

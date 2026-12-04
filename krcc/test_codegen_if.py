@@ -2,6 +2,11 @@ from pathlib import Path
 import re
 import unittest
 
+import sys
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
 from codegen import CodeGenerator
 from layout import StorageLayout
 from lexer import Lexer
@@ -100,6 +105,7 @@ class IfCodegenTests(unittest.TestCase):
             }
             """
         )
+        print(assembly)
         assembler = assemble(assembly)
         cpu = run_main(assembler)
 
