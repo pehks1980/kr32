@@ -11,6 +11,7 @@ from parser import Parser
 
 from semantic import SemanticAnalyzer
 from layout import StorageLayout
+from source_preprocessor import preprocess_source
 
 from tools.assembler import Assembler
 from tools.preprocess_cmacros import Preprocessor
@@ -18,6 +19,7 @@ from tools.preprocess_cmacros import Preprocessor
 
 def compile_source(source_path, output_path):
     source = source_path.read_text(encoding="utf-8")
+    source = preprocess_source(source, source_path)
 
     tokens = Lexer(source).tokenize()
     ast = Parser(tokens).parse_translation_unit()

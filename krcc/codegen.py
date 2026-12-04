@@ -12,8 +12,10 @@ from nodes import (
     Variable,
     AddressOf,
     Dereference,
+    ArraySubscript,
     Assignment,
     PointerAssignment,
+    ArrayAssignment,
     BinaryExpression,
     IfStatement,
     While,
@@ -21,7 +23,12 @@ from nodes import (
     CallExpression,
     CallStatement,
 )
-from c_types import load_instruction, store_instruction
+from c_types import (
+    is_supported_type,
+    load_instruction,
+    size_of,
+    store_instruction,
+)
 
 
 # ================================================================
@@ -110,12 +117,18 @@ class CodeGenerator:
             raise CodegenError("Expected a TranslationUnit AST")
         # Check that the program defines a main() function 
         # and that it has the correct signature.
-        if not any(f.name == "main" for f in ast.functions):
+        if not any(
+            f.name == "main" and not f.is_prototype
+            for f in ast.functions
+        ):
             raise CodegenError("Program must define main()")
 
         # Check that all functions have a supported return type.
         for function in ast.functions:
-            if function.return_type not in ("int", "void"):
+            if (
+                function.return_type != "void"
+                and not is_supported_type(function.return_type)
+            ):
                 raise CodegenError(
                     f"Unsupported return type for function: {function.name}"
                 )
@@ -127,6 +140,8 @@ class CodeGenerator:
         self.emit("")
         # Generate code for each function in the translation unit.
         for function in ast.functions:
+            if function.is_prototype:
+                continue
             self.generate_function(function)
             self.emit("")
 
@@ -193,10 +208,21 @@ class CodeGenerator:
         # Establish frame pointer after saving registers.
         self.emit("    MOV FP SP", "set this function's frame pointer")
 
-        self.emit(
-            f"    SUB SP SP {function.frame_size}",
-            f"reserve {function.frame_size} bytes for function frame"
-        )
+        if function.frame_size <= 127:
+            self.emit(
+                f"    SUB SP SP {function.frame_size}",
+                f"reserve {function.frame_size} bytes for function frame"
+            )
+        else:
+            self.registers.mark_used("R12")
+            self.emit(
+                f"    LI R12 {function.frame_size}",
+                "load function frame size",
+            )
+            self.emit(
+                "    SUB SP SP R12",
+                f"reserve {function.frame_size} bytes for function frame",
+            )
 
         # Store incoming parameters in their stack-frame slots.
         self.generate_parameters(function)
@@ -207,7 +233,7 @@ class CodeGenerator:
             self.generate_statement(statement)
         # If no return statement was generated, we need to generate a default return.
         if not self.return_generated:
-            if function.return_type == "int":
+            if function.return_type != "void":
                 self.emit("    LI R1 0", "default return value")
             self.generate_epilogue()
 
@@ -262,6 +288,9 @@ class CodeGenerator:
             return
         if isinstance(statement, PointerAssignment):
             self.generate_pointer_assignment(statement)
+            return
+        if isinstance(statement, ArrayAssignment):
+            self.generate_array_assignment(statement)
             return
         # gen return statement, which may have an optional value expression
         # like "return x + 1;" or "return;" and so on
@@ -327,6 +356,76 @@ class CodeGenerator:
         finally:
             self.registers.release(address_register)
 
+    def generate_array_assignment(self, statement):
+        try:
+            address_register = self.registers.allocate()
+        except RegisterAllocationError as error:
+            raise CodegenError(str(error)) from error
+
+        try:
+            self.generate_array_element_address(
+                statement.target,
+                address_register,
+            )
+            self.generate_expression(statement.value, "R1")
+            instruction = store_instruction(statement.element_type)
+            self.emit(
+                f"    {instruction} R1 [{address_register}]",
+                "store value in array element",
+            )
+        finally:
+            self.registers.release(address_register)
+
+    def generate_array_element_address(self, expression, target):
+        base_register = self.registers.allocate()
+        try:
+            index_register = self.registers.allocate()
+        except RegisterAllocationError as error:
+            self.registers.release(base_register)
+            raise CodegenError(str(error)) from error
+
+        try:
+            self.generate_expression(expression.index, index_register)
+            self.generate_expression(expression.base, base_register)
+
+            element_size = size_of(expression.result_type)
+            if element_size is None:
+                raise CodegenError(
+                    f"Unsupported array element type: "
+                    f"{expression.result_type}"
+                )
+            if element_size != 1:
+                try:
+                    scale_register = self.registers.allocate()
+                except RegisterAllocationError as error:
+                    raise CodegenError(str(error)) from error
+                try:
+                    self.emit(
+                        f"    LI {scale_register} {element_size}",
+                        "load array element size",
+                    )
+                    self.emit(
+                        f"    MUL {index_register} "
+                        f"{index_register} {scale_register}",
+                        "scale array index",
+                    )
+                finally:
+                    self.registers.release(scale_register)
+
+            self.emit(
+                f"    ADD {base_register} "
+                f"{base_register} {index_register}",
+                "calculate array element address",
+            )
+            if target != base_register:
+                self.emit(
+                    f"    MOV {target} {base_register}",
+                    "move array element address",
+                )
+        finally:
+            self.registers.release(index_register)
+            self.registers.release(base_register)
+
     def generate_expression(self, expression, target="R1"):
 
         # print(
@@ -361,6 +460,16 @@ class CodeGenerator:
             # each local variable has a place in the stack frame, 
             # and its offset is stored in the symbol 
             offset = expression.symbol.stack_offset
+            if expression.symbol.array_length is not None:
+                self.emit(
+                    f"    LI {target} {offset}",
+                    "load local array frame offset",
+                )
+                self.emit(
+                    f"    ADD {target} FP {target}",
+                    "calculate local array address",
+                )
+                return
             instruction = load_instruction(expression.symbol.var_type)
             self.emit(
                 f"    {instruction} {target} [FP {offset:+d}]",
@@ -368,25 +477,51 @@ class CodeGenerator:
             )
             return
 
-        if isinstance(expression, AddressOf):
-            if not isinstance(expression.operand, Variable):
-                raise CodegenError(
-                    "Address-of currently requires a variable"
+        if isinstance(expression, ArraySubscript):
+            try:
+                address_register = self.registers.allocate()
+            except RegisterAllocationError as error:
+                raise CodegenError(str(error)) from error
+            try:
+                self.generate_array_element_address(
+                    expression,
+                    address_register,
                 )
-            if not hasattr(expression.operand, "symbol"):
-                raise CodegenError(
-                    f"Variable '{expression.operand.name}' has no semantic symbol"
+                instruction = load_instruction(expression.result_type)
+                self.emit(
+                    f"    {instruction} {target} [{address_register}]",
+                    "load array element",
                 )
+            finally:
+                self.registers.release(address_register)
+            return
 
-            offset = expression.operand.symbol.stack_offset
-            self.emit(
-                f"    LI {target} {offset}",
-                "load local variable frame offset",
-            )
-            self.emit(
-                f"    ADD {target} FP {target}",
-                "calculate local variable address",
-            )
+        if isinstance(expression, AddressOf):
+            if isinstance(expression.operand, Variable):
+                if not hasattr(expression.operand, "symbol"):
+                    raise CodegenError(
+                        f"Variable '{expression.operand.name}' has no "
+                        "semantic symbol"
+                    )
+
+                offset = expression.operand.symbol.stack_offset
+                self.emit(
+                    f"    LI {target} {offset}",
+                    "load local variable frame offset",
+                )
+                self.emit(
+                    f"    ADD {target} FP {target}",
+                    "calculate local variable address",
+                )
+            elif isinstance(expression.operand, ArraySubscript):
+                self.generate_array_element_address(
+                    expression.operand,
+                    target,
+                )
+            else:
+                raise CodegenError(
+                    "Address-of requires a variable or array element"
+                )
             return
 
         if isinstance(expression, Dereference):

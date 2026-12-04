@@ -10,7 +10,9 @@ from nodes import (
     Variable,
     AddressOf,
     Dereference,
+    ArraySubscript,
     PointerAssignment,
+    ArrayAssignment,
     IfStatement,
     CallExpression,
     CallStatement,
@@ -77,6 +79,9 @@ class StorageLayout:
         """
 
         for function in translation_unit.functions:
+            if function.is_prototype:
+                continue
+
             self.offset = 0
             self.allocated_symbols = set()
 
@@ -127,6 +132,11 @@ class StorageLayout:
             self.layout_expression(statement.value)
             return
 
+        if isinstance(statement, ArrayAssignment):
+            self.layout_expression(statement.target)
+            self.layout_expression(statement.value)
+            return
+
         if isinstance(statement, Print):
             for argument in statement.arguments:
                 self.layout_expression(argument)
@@ -161,12 +171,16 @@ class StorageLayout:
             if symbol_id in self.allocated_symbols:
                 continue
 
-            size = size_of(symbol.var_type)
+            element_size = size_of(symbol.var_type)
 
-            if size is None:
+            if element_size is None:
                 raise LayoutError(
                     f"Unsupported variable type: {symbol.var_type}"
                 )
+
+            size = element_size
+            if symbol.array_length is not None:
+                size *= symbol.array_length
 
             self.allocate_symbol(symbol, size)
 
@@ -189,8 +203,15 @@ class StorageLayout:
         if isinstance(expression, (Variable,)):
             return
 
-        if isinstance(expression, (AddressOf, Dereference)):
+        if isinstance(
+            expression, (AddressOf, Dereference)
+        ):
             self.layout_expression(expression.operand)
+            return
+
+        if isinstance(expression, ArraySubscript):
+            self.layout_expression(expression.base)
+            self.layout_expression(expression.index)
             return
 
         if isinstance(expression, BinaryExpression):

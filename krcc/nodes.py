@@ -41,10 +41,11 @@ class Return:
 #     int main(void) { return 42; }
 @dataclass
 class Function:
-    return_type: str   # Initially, "int"
+    return_type: str   # Function return type
     name: str          # Function name, e.g. "main"
     parameters: list   # Empty for the initial main(void) grammar
     body: list         # Statements inside the function
+    is_prototype: bool = False
 
 
 # Represents a complete C source file.
@@ -59,6 +60,7 @@ class VariableDeclaration:
     var_type: str
     names: list
     pointer_declarators: list[int] | None = None
+    array_sizes: list[int | None] | None = None
 
 
 @dataclass
@@ -77,6 +79,12 @@ class Dereference:
 
 
 @dataclass
+class ArraySubscript:
+    base: object
+    index: object
+
+
+@dataclass
 class BinaryExpression:
     left: object
     operator: str
@@ -92,6 +100,12 @@ class Assignment:
 @dataclass
 class PointerAssignment:
     pointer: object
+    value: object
+
+
+@dataclass
+class ArrayAssignment:
+    target: ArraySubscript
     value: object
 
 

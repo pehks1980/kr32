@@ -1,5 +1,7 @@
 # symbols.py
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 
@@ -18,6 +20,9 @@ class Symbol:
 
     # Nesting depth of the scope containing this symbol.
     scope_level: int
+
+    # Number of array elements, or None for a scalar variable.
+    array_length: int | None = None
 
     # Storage information will be assigned later.
     # Example: -4 means FP - 4.
@@ -54,7 +59,7 @@ class SymbolTable:
 
         self.scopes.pop()
 
-    def declare(self, name, var_type):
+    def declare(self, name, var_type, array_length=None):
         """
         Declare a symbol in the current scope.
 
@@ -73,6 +78,7 @@ class SymbolTable:
             name=name,
             var_type=var_type,
             scope_level=len(self.scopes) - 1,
+            array_length=array_length,
         )
 
         current_scope[name] = symbol

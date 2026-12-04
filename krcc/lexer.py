@@ -37,7 +37,7 @@ OPERATORS = {
 
 # Punctuation recognized by the first version of the lexer.
 # We will add operators such as +, -, and = when needed.
-PUNCTUATION = set("(){};,")
+PUNCTUATION = set("(){};,[]")
 
 
 # A dedicated exception makes lexical errors easy to distinguish

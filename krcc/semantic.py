@@ -13,6 +13,8 @@ from nodes import (
     BinaryExpression,
     Assignment,
     PointerAssignment,
+    ArrayAssignment,
+    ArraySubscript,
     IfStatement,
     While,
     DoWhile,
@@ -46,8 +48,7 @@ class SemanticAnalyzer:
 
     def register_functions(self, translation_unit):
         """
-        Register all function definitions before analysing
-        their bodies.
+        Register function declarations before analysing any bodies.
         """
 
         self.functions = {}
@@ -55,34 +56,59 @@ class SemanticAnalyzer:
         #if there are no functions defined in the translation unit, we raise an error
         if not translation_unit.functions:
             raise SemanticError(
-                "translation unit contains no function definitions"
+                "translation unit contains no function declarations or definitions"
             )
-        # check for duplicate function definitions and unsupported return types
+        # Check declarations for supported signatures and consistency.
 
         for function in translation_unit.functions:
-
-            # Reject duplicate definitions.
-            if function.name in self.functions:
-                raise SemanticError(
-                    f"function '{function.name}' is already defined"
-                )
-
-            if function.return_type not in ("int", "void"):
+            if (
+                function.return_type != "void"
+                and not is_supported_type(function.return_type)
+            ):
                 raise SemanticError(
                     f"unsupported return type '{function.return_type}' "
                     f"for function '{function.name}'"
                 )
-            #save the function return type, parameters and definition 
-            # in the functions dictionary 
-            # so that we can look it up later
-            self.functions[function.name] = {
-                "return_type": function.return_type,
-                "parameters": function.parameters,
-                "definition": function,
-            }
+
+            for parameter in function.parameters:
+                if not is_supported_type(parameter.var_type):
+                    raise SemanticError(
+                        f"unsupported parameter type '{parameter.var_type}' "
+                        f"in declaration of function '{function.name}'"
+                    )
+
+            signature = (
+                function.return_type,
+                tuple(parameter.var_type for parameter in function.parameters),
+            )
+            registered = self.functions.get(function.name)
+            if registered is None:
+                registered = {
+                    "signature": signature,
+                    "return_type": function.return_type,
+                    "parameters": function.parameters,
+                    "definition": None,
+                }
+                self.functions[function.name] = registered
+            elif registered["signature"] != signature:
+                raise SemanticError(
+                    f"conflicting declarations for function "
+                    f"'{function.name}'"
+                )
+
+            if not function.is_prototype:
+                if registered["definition"] is not None:
+                    raise SemanticError(
+                        f"function '{function.name}' is already defined"
+                    )
+                registered["definition"] = function
+                registered["parameters"] = function.parameters
 
         # Every executable must have main().
-        if "main" not in self.functions:
+        if (
+            "main" not in self.functions
+            or self.functions["main"]["definition"] is None
+        ):
             raise SemanticError(
                 "program must define a 'main' function"
             )
@@ -104,6 +130,8 @@ class SemanticAnalyzer:
         # PASS 2: Analyze each function independently.
         # we also process the function parameters and add them to the symbol table        
         for function in translation_unit.functions:
+            if function.is_prototype:
+                continue
 
             self.symbols.enter_scope()
             previous_return_type = self.current_return_type
@@ -171,20 +199,34 @@ class SemanticAnalyzer:
                 if statement.pointer_declarators is not None
                 else [False] * len(statement.names)
             )
+            array_sizes = (
+                statement.array_sizes
+                if statement.array_sizes is not None
+                else [None] * len(statement.names)
+            )
 
-            if len(pointer_declarators) != len(statement.names):
+            if (
+                len(pointer_declarators) != len(statement.names)
+                or len(array_sizes) != len(statement.names)
+            ):
                 raise SemanticError(
-                    "variable declaration has inconsistent pointer declarators"
+                    "variable declaration has inconsistent declarators"
                 )
 
-            for name, pointer_depth in zip(
-                statement.names, pointer_declarators
+            for name, pointer_depth, array_size in zip(
+                statement.names, pointer_declarators, array_sizes
             ):
                 try:
                     var_type = statement.var_type
                     for _ in range(pointer_depth):
                         var_type = pointer_to(var_type)
-                    symbol = self.symbols.declare(name, var_type)
+                    if array_size is not None and array_size <= 0:
+                        raise SemanticError(
+                            f"array '{name}' must have a positive size"
+                        )
+                    symbol = self.symbols.declare(
+                        name, var_type, array_length=array_size
+                    )
                     statement.symbols.append(symbol)
                 except SymbolError as error:
                     raise SemanticError(str(error)) from error
@@ -202,6 +244,10 @@ class SemanticAnalyzer:
             if symbol is None:
                 raise SemanticError(
                     f"variable '{statement.name}' is not declared"
+                )
+            if symbol.array_length is not None:
+                raise SemanticError(
+                    f"array '{statement.name}' is not assignable"
                 )
             # Retain the symbol for the destination variable in the assignment statement.
             statement.symbol = symbol
@@ -247,6 +293,25 @@ class SemanticAnalyzer:
                 )
 
             statement.pointee_type = target_type
+            return
+
+        if isinstance(statement, ArrayAssignment):
+            target_type = self.analyze_expression(statement.target)
+            value_type = self.analyze_expression(statement.value)
+            null_pointer_constant = (
+                isinstance(statement.value, IntLiteral)
+                and statement.value.value == 0
+            )
+            if not can_assign(
+                target_type,
+                value_type,
+                null_pointer_constant=null_pointer_constant,
+            ):
+                raise SemanticError(
+                    f"cannot assign '{value_type}' to array element of "
+                    f"type '{target_type}'"
+                )
+            statement.element_type = target_type
             return
 
         # -------------------------------------------------
@@ -331,13 +396,23 @@ class SemanticAnalyzer:
 
             if statement.value is None:
                 raise SemanticError(
-                    "int function return requires a value"
+                    f"function returning '{self.current_return_type}' "
+                    "requires a value"
                 )
 
             value_type = self.analyze_expression(statement.value)
-            if not can_assign("int", value_type):
+            null_pointer_constant = (
+                isinstance(statement.value, IntLiteral)
+                and statement.value.value == 0
+            )
+            if not can_assign(
+                self.current_return_type,
+                value_type,
+                null_pointer_constant=null_pointer_constant,
+            ):
                 raise SemanticError(
-                    f"function return requires 'int', got '{value_type}'"
+                    f"function return requires '{self.current_return_type}', "
+                    f"got '{value_type}'"
                 )
             return
 
@@ -374,12 +449,19 @@ class SemanticAnalyzer:
                 )
             # Retain the symbol for the variable reference in the AST node.
             expression.symbol = symbol
+            if symbol.array_length is not None:
+                return pointer_to(symbol.var_type)
             return symbol.var_type
 
         if isinstance(expression, AddressOf):
-            if not isinstance(expression.operand, Variable):
-                raise SemanticError("address-of currently requires a variable")
             operand_type = self.analyze_expression(expression.operand)
+            if isinstance(expression.operand, Variable):
+                if expression.operand.symbol.array_length is not None:
+                    raise SemanticError("address-of an array is not supported")
+            elif not isinstance(expression.operand, ArraySubscript):
+                raise SemanticError(
+                    "address-of requires a variable or array element"
+                )
             if not is_supported_type(operand_type):
                 raise SemanticError(
                     f"address-of is not supported for type '{operand_type}'"
@@ -396,6 +478,21 @@ class SemanticAnalyzer:
             expression.result_type = target_type
             return target_type
 
+        if isinstance(expression, ArraySubscript):
+            base_type = self.analyze_expression(expression.base)
+            index_type = self.analyze_expression(expression.index)
+            target_type = pointee_type(base_type)
+            if target_type is None:
+                raise SemanticError(
+                    f"cannot subscript expression of type '{base_type}'"
+                )
+            if index_type not in ("int", "char"):
+                raise SemanticError(
+                    f"array index must be an integer, got '{index_type}'"
+                )
+            expression.result_type = target_type
+            return target_type
+
         # Binary expression.
         if isinstance(expression, BinaryExpression):
 
@@ -403,9 +500,12 @@ class SemanticAnalyzer:
             right_type = self.analyze_expression(expression.right)
 
             if expression.operator in ("==", "!="):
-                compatible_types = left_type == right_type and (
+                compatible_types = (
                     left_type in ("int", "char")
-                    or is_pointer_type(left_type)
+                    and right_type in ("int", "char")
+                ) or (
+                    left_type == right_type
+                    and is_pointer_type(left_type)
                 )
                 left_is_null = (
                     is_pointer_type(left_type)
@@ -471,7 +571,9 @@ class SemanticAnalyzer:
             #
             # This is important because arguments can themselves
             # contain variables, binary expressions or function calls.
-            for argument, parameter in zip(expression.arguments, parameters):
+            for index, (argument, parameter) in enumerate(
+                zip(expression.arguments, parameters), start=1
+            ):
                 argument_type = self.analyze_expression(argument)
                 null_pointer_constant = (
                     isinstance(argument, IntLiteral)
@@ -483,7 +585,8 @@ class SemanticAnalyzer:
                     null_pointer_constant=null_pointer_constant,
                 ):
                     raise SemanticError(
-                        f"argument for parameter '{parameter.name}' of "
+                        f"argument for parameter "
+                        f"'{parameter.name or index}' of "
                         f"function '{expression.name}' must have type "
                         f"'{parameter.var_type}', got '{argument_type}'"
                     )

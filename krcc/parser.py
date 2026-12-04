@@ -13,6 +13,8 @@ from nodes import (
     Dereference, # *
     Assignment,
     PointerAssignment, # =
+    ArrayAssignment,
+    ArraySubscript,
     BinaryExpression,
     IfStatement,
     While,
@@ -100,10 +102,9 @@ class Parser:
         Parse the complete source file.
 
         Grammar:
-            translation_unit := function+
+            translation_unit := function_declaration+
 
-        A translation unit contains one or more
-        function definitions.
+        A translation unit contains function declarations and definitions.
         """
 
         functions = []
@@ -119,7 +120,7 @@ class Parser:
             token = self.current()
             raise ParserError(
                 f"{token.line}:{token.column}: "
-                "expected at least one function definition"
+                "expected at least one function declaration or definition"
             )
 
         self.expect("EOF")
@@ -131,24 +132,32 @@ class Parser:
         Grammar:
 
             function :=
-                ("int" | "void") IDENT "(" parameter_list ")" block
+                ("void" | ("int" | "char") "*"*) IDENT
+                "(" parameter_list ")"
+                (";" | block)
 
             parameter_list :=
                 "void"
                 | parameter ("," parameter)*
 
             parameter :=
-                ("int" | "char") "*"* IDENT
+                ("int" | "char") "*"* [IDENT]
         """
 
         # Function return type.
-        return_type = self.current()
-        if return_type.kind != "KEYWORD" or return_type.value not in ("int", "void"):
-            raise ParserError(
-                f"{return_type.line}:{return_type.column}: "
-                f"expected 'int' or 'void', got {return_type.value!r}"
-            )
-        return_type = self.advance().value
+        if (
+            self.current().kind == "KEYWORD"
+            and self.current().value == "void"
+        ):
+            return_type = self.advance().value
+        else:
+            return_type = self.parse_scalar_type()
+            while (
+                self.current().kind == "OP"
+                and self.current().value == "*"
+            ):
+                self.advance()
+                return_type = pointer_to(return_type)
 
         # Function name.
         name = self.expect("IDENT").value
@@ -176,8 +185,9 @@ class Parser:
                     self.advance()
                     param_type = pointer_to(param_type)
 
-                #param_name is the name of the parameter, which is an identifier.
-                param_name = self.expect("IDENT").value
+                param_name = None
+                if self.current().kind == "IDENT":
+                    param_name = self.advance().value
                 # add the parameter to the list of parameters, with its type and name.
                 parameters.append(
                     Parameter(
@@ -198,8 +208,27 @@ class Parser:
         # Closing parenthesis.
         self.expect("PUNCT", ")")
 
-        # Function body.
-        body = self.parse_block()
+        is_prototype = (
+            self.current().kind == "PUNCT"
+            and self.current().value == ";"
+        )
+        if is_prototype:
+            self.advance()
+            body = []
+        else:
+            unnamed = [
+                parameter
+                for parameter in parameters
+                if parameter.name is None
+            ]
+            if unnamed:
+                token = self.current()
+                raise ParserError(
+                    f"{token.line}:{token.column}: function definition "
+                    "parameters must have names"
+                )
+            body = self.parse_block()
+
         # at the end we construct and return a Function AST node 
         # with the parsed return type, name, parameters, and body.
         return Function(
@@ -207,6 +236,7 @@ class Parser:
             name=name,
             parameters=parameters,
             body=body,
+            is_prototype=is_prototype,
         )
 
 
@@ -277,6 +307,12 @@ class Parser:
                 and self.tokens[self.pos + 1].value == "("
             ):
                 return self.parse_call_statement()
+            if (
+                self.pos + 1 < len(self.tokens)
+                and self.tokens[self.pos + 1].kind == "PUNCT"
+                and self.tokens[self.pos + 1].value == "["
+            ):
+                return self.parse_array_assignment()
             return self.parse_assignment()
         # for pointer assignment, we check if the current token is an operator 
         # and its value is "*", which indicates a pointer assignment.
@@ -434,18 +470,21 @@ class Parser:
         Grammar:
             variable_declaration :=
                 ("int" | "char") declarator ("," declarator)* ";"
-            declarator := "*"* IDENT
+            declarator := "*"* IDENT ["[" INT "]"]
 
         Examples:
             int x;
             char c, *pointer;
             int x, y, z;
+            char line[128];
+            char *arguments[8];
         """
 
         var_type = self.parse_scalar_type()
 
         names = []
         pointer_declarators = []
+        array_sizes = []
 
         while True:
             pointer_depth = 0
@@ -458,6 +497,21 @@ class Parser:
 
             names.append(self.expect("IDENT").value)
             pointer_declarators.append(pointer_depth)
+            array_size = None
+            if (
+                self.current().kind == "PUNCT"
+                and self.current().value == "["
+            ):
+                self.advance()
+                size_token = self.expect("INT")
+                array_size = self.parse_integer(size_token)
+                if array_size <= 0:
+                    raise ParserError(
+                        f"{size_token.line}:{size_token.column}: "
+                        "array size must be a positive integer literal"
+                    )
+                self.expect("PUNCT", "]")
+            array_sizes.append(array_size)
 
             if not (
                 self.current().kind == "PUNCT"
@@ -473,6 +527,7 @@ class Parser:
             var_type=var_type,
             names=names,
             pointer_declarators=pointer_declarators,
+            array_sizes=array_sizes,
         )
 
     def parse_scalar_type(self):
@@ -834,7 +889,32 @@ class Parser:
                 return AddressOf(operand=operand)
             return Dereference(operand=operand)
 
-        return self.parse_primary()
+        return self.parse_postfix_expression()
+
+    def parse_postfix_expression(self):
+        expression = self.parse_primary()
+        while (
+            self.current().kind == "PUNCT"
+            and self.current().value == "["
+        ):
+            self.advance()
+            index = self.parse_expression()
+            self.expect("PUNCT", "]")
+            expression = ArraySubscript(base=expression, index=index)
+        return expression
+
+    def parse_array_assignment(self):
+        target = self.parse_postfix_expression()
+        if not isinstance(target, ArraySubscript):
+            token = self.current()
+            raise ParserError(
+                f"{token.line}:{token.column}: expected array subscript"
+            )
+
+        self.expect("OP", "=")
+        value = self.parse_expression()
+        self.expect("PUNCT", ";")
+        return ArrayAssignment(target=target, value=value)
 
     def parse_pointer_assignment(self):
         target = self.parse_unary_expression()

@@ -8,14 +8,16 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from codegen import CodeGenerator
 from layout import StorageLayout
 from lexer import Lexer
-from parser import Parser
+from parser import Parser, ParserError
 from semantic import SemanticAnalyzer, SemanticError
+from source_preprocessor import preprocess_source
 from tools.assembler import Assembler
 from tools.preprocess_cmacros import Preprocessor
 from vmp import CPU
 
 
-def compile_source(source):
+def compile_source(source, source_path=None):
+    source = preprocess_source(source, source_path)
     ast = Parser(Lexer(source).tokenize()).parse_translation_unit()
     ast = SemanticAnalyzer().analyze(ast)
     ast = StorageLayout().layout(ast)
@@ -38,6 +40,183 @@ def run_main(assembly):
 
 
 class PointerCodegenTests(unittest.TestCase):
+    def test_prototype_can_precede_a_function_definition(self):
+        assembly = compile_source(
+            """
+            int multiply(int, int);
+
+            int main(void) {
+                return multiply(3, 4);
+            }
+
+            int multiply(int left, int right) {
+                return left * right;
+            }
+            """
+        )
+
+        self.assertIn("BL multiply", assembly)
+        self.assertEqual(assembly.count("multiply:"), 1)
+        cpu = run_main(assembly)
+        self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
+        self.assertEqual(cpu.reg[1], 12)
+
+    def test_kr32_header_declares_external_calls_without_emitting_bodies(self):
+        assembly = compile_source(
+            """
+            #include "kr32.h"
+
+            int main(void) {
+                char *buffer;
+                buffer = malloc(12);
+                free(buffer);
+                return 0;
+            }
+            """,
+            PROJECT_ROOT / "krcc" / "examples" / "header_test.c",
+        )
+
+        self.assertIn("BL malloc", assembly)
+        self.assertIn("BL free", assembly)
+        self.assertNotRegex(assembly, r"(?m)^(malloc|free):$")
+        expanded = Preprocessor(PROJECT_ROOT).process(assembly.splitlines())
+        assembler = Assembler()
+        assembler.build(expanded, write_output=False)
+        self.assertIn("MALLOC", assembler.labels)
+        self.assertIn("FREE", assembler.labels)
+
+    def test_conflicting_function_prototypes_are_rejected(self):
+        source = """
+            int convert(int value);
+            int convert(char value);
+
+            int main(void) {
+                return 0;
+            }
+        """
+        source = preprocess_source(source)
+        ast = Parser(Lexer(source).tokenize()).parse_translation_unit()
+
+        with self.assertRaisesRegex(
+            SemanticError,
+            "conflicting declarations for function 'convert'",
+        ):
+            SemanticAnalyzer().analyze(ast)
+
+    def test_prototype_checks_call_argument_types(self):
+        source = preprocess_source(
+            """
+            #include "kr32.h"
+
+            int main(void) {
+                char *buffer;
+                return malloc(buffer);
+            }
+            """
+        )
+        ast = Parser(Lexer(source).tokenize()).parse_translation_unit()
+
+        with self.assertRaisesRegex(
+            SemanticError,
+            "argument for parameter 'size' of function 'malloc'",
+        ):
+            SemanticAnalyzer().analyze(ast)
+
+    def test_fixed_char_and_int_arrays_are_indexed_and_decay_to_pointers(self):
+        assembly = compile_source(
+            """
+            int combine(char *text, int *values) {
+                return text[1] + values[2];
+            }
+
+            int main(void) {
+                char text[3];
+                int values[3];
+
+                text[0] = 'A';
+                text[1] = 'B';
+                text[2] = 0;
+                values[0] = 1;
+                values[1] = 2;
+                values[2] = 3;
+                return combine(text, values);
+            }
+            """
+        )
+
+        self.assertIn("scale array index", assembly)
+        cpu = run_main(assembly)
+        self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
+        self.assertEqual(cpu.reg[1], ord("B") + 3)
+
+    def test_arrays_of_pointers_support_argv_style_subscripts(self):
+        assembly = compile_source(
+            """
+            int main(void) {
+                char first;
+                char second;
+                char *arguments[2];
+                char **items;
+
+                first = 'A';
+                second = 'B';
+                arguments[0] = &first;
+                arguments[1] = &second;
+                items = arguments;
+                return items[1][0];
+            }
+            """
+        )
+
+        cpu = run_main(assembly)
+        self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
+        self.assertEqual(cpu.reg[1], ord("B"))
+
+    def test_array_size_must_be_a_positive_integer_literal(self):
+        source = """
+            int main(void) {
+                char buffer[0];
+                return 0;
+            }
+        """
+
+        with self.assertRaisesRegex(
+            ParserError,
+            "array size must be a positive integer literal",
+        ):
+            Parser(Lexer(source).tokenize()).parse_translation_unit()
+
+    def test_array_index_must_be_integer_typed(self):
+        source = """
+            int main(void) {
+                char buffer[2];
+                return buffer[buffer];
+            }
+        """
+        ast = Parser(Lexer(source).tokenize()).parse_translation_unit()
+
+        with self.assertRaisesRegex(
+            SemanticError,
+            "array index must be an integer",
+        ):
+            SemanticAnalyzer().analyze(ast)
+
+    def test_large_array_frame_uses_register_sized_stack_reservation(self):
+        assembly = compile_source(
+            """
+            int main(void) {
+                char buffer[128];
+                buffer[0] = 'Z';
+                return buffer[0];
+            }
+            """
+        )
+
+        self.assertIn("SUB SP SP R12", assembly)
+        cpu = run_main(assembly)
+        self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
+        self.assertEqual(cpu.reg[1], ord("Z"))
+
     def test_nested_char_pointer_read_and_write(self):
         assembly = compile_source(
             """
