@@ -138,9 +138,11 @@ def main():
         assert store.handle_packet({
             "opcode": DIR_CREATE,
             "namespace": 0,
-            "payload": b"/live",
+            "payload": b"/live/",
             "flags": 0,
         }) == (NSFS_OK, b"")
+        assert store._path_key(0, "/live") in store.data["kv"]
+        assert store._path_key(0, "/live/") not in store.data["kv"]
         assert store.handle_packet({
             "opcode": FILE_CREATE,
             "namespace": 0,

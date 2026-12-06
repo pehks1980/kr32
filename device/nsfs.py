@@ -106,6 +106,8 @@ class NSFSStore:        # class NSFSStore: deal with KV store for NSFS
             return None
         if not path.startswith("/"):
             path = "/" + path
+        while len(path) > 1 and path.endswith("/"):
+            path = path[:-1]
         return path
     # generate a key for a path in a given namespace
     #

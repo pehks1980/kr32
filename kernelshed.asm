@@ -2890,8 +2890,13 @@ nsfs_lookup_loop:
 
     MOV R1 R8
     LDW R2 [R9 + NSFS_INDEX_PATH]
-    BL strcmp                      ; compare pathname with index entry path
+    BL path_match                  ; accept directory paths with/without final slash
     CMP R1 1
+    BNE nsfs_lookup_next
+    CMP R2 0
+    BEQ nsfs_lookup_found
+    LDW R1 [R9 + NSFS_INDEX_TYPE]
+    CMP R1 NSFS_TYPE_DIR
     BEQ nsfs_lookup_found
 
 nsfs_lookup_next:
@@ -4284,6 +4289,94 @@ str_equal:
 
 str_not_equal:
     LI R1 0
+    RET
+
+; --------------------------------------------------
+; path_match
+;
+; R1 = requested path
+; R2 = indexed path
+;
+; Returns R1 = 1 when paths match exactly or differ only by a final slash.
+; Returns R2 = 1 when the requested path has a final slash (except "/").
+; The caller uses that flag to require a directory for slash-terminated paths.
+; --------------------------------------------------
+path_match:
+    PUSH LR
+    PUSH R3
+    PUSH R4
+    PUSH R5
+    PUSH R8
+    PUSH R9
+    PUSH R10
+    PUSH R11
+
+    MOV R8 R1
+    MOV R9 R2
+    LI R10 0
+
+    MOV R1 R8
+    BL get_path_len
+    CMP R1 1
+    BLE path_match_compare
+    SUB R1 R1 1
+    LDB R1 [R8 + R1]
+    LI R11 47
+    CMP R1 R11
+    BNE path_match_compare
+    LI R10 1
+
+path_match_compare:
+    LDB R3 [R8]
+    LDB R4 [R9]
+    CMP R3 R4
+    BNE path_match_mismatch
+    CMP R3 0
+    BEQ path_match_equal
+    ADD R8 R8 1
+    ADD R9 R9 1
+    B path_match_compare
+
+path_match_mismatch:
+    LI R5 47
+    CMP R3 R5
+    BNE path_match_second_slash
+    CMP R4 0
+    BNE path_match_not_equal
+    ADD R5 R8 1
+    LDB R5 [R5]
+    CMP R5 0
+    BNE path_match_not_equal
+    B path_match_equal
+
+path_match_second_slash:
+    CMP R4 R5
+    BNE path_match_not_equal
+    CMP R3 0
+    BNE path_match_not_equal
+    ADD R5 R9 1
+    LDB R5 [R5]
+    CMP R5 0
+    BNE path_match_not_equal
+    B path_match_equal
+
+path_match_equal:
+    LI R1 1
+    B path_match_done
+
+path_match_not_equal:
+    LI R1 0
+
+path_match_done:
+    MOV R2 R10
+    POP R11
+    POP R10
+    POP R9
+    POP R8
+    POP R5
+    POP R4
+    POP R3
+    POP LR
     RET
 
 ; --------------------------------------------------
@@ -6995,17 +7088,24 @@ tar_lookup_loop:
     MUL R3 R9 R2
     ADD R1 R1 R3            ; 
 
-    ; compare names
+    ; compare names, allowing the tar index's directory slash to be omitted
+    ; by the caller while preserving the original index path for readdir.
 
-    MOV R2 R8
+    LDW R3 [R1 + TAR_IDX_TYPE]
+    LDW R2 [R1 + TAR_IDX_NAME]
+    MOV R1 R8
 
-    LDW R1 [R1 + TAR_IDX_NAME]
-
-    BL strcmp   ;R1 is tar name, R2 is pathname, returns 1 if match
+    BL path_match
 
     CMP R1 1
+    BNE tar_lookup_next
+    CMP R2 0
+    BEQ tar_lookup_found
+    LI R1 INODE_DIR
+    CMP R3 R1
     BEQ tar_lookup_found
 
+tar_lookup_next:
     ADD R9 R9 1
     B tar_lookup_loop
 
@@ -9053,6 +9153,12 @@ vfs_nsfs_create_file:
     ; so path name valid, and not found in dev nsfs tarfs
     ; so its brand new
     ; try to create file in nsfs
+    ; A terminal slash requires an existing directory; do not create a file.
+    MOV R1 R8
+    MOV R2 R8
+    BL path_match
+    CMP R2 0
+    BNE vfs_fail_access
     MOV R1 R8 
     MOV R2 R9 
     ; this is a valid pathname, check flags if need to create file or not
