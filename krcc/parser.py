@@ -132,7 +132,7 @@ class Parser:
         Grammar:
 
             function :=
-                ("void" | ("int" | "char") "*"*) IDENT
+                ("void" | scalar_type "*"*) IDENT
                 "(" parameter_list ")"
                 (";" | block)
 
@@ -141,7 +141,9 @@ class Parser:
                 | parameter ("," parameter)*
 
             parameter :=
-                ("int" | "char") "*"* [IDENT]
+                scalar_type "*"* [IDENT]
+
+            scalar_type := ["const"] ("int" | "char")
         """
 
         # Function return type.
@@ -268,7 +270,11 @@ class Parser:
         token = self.current()
 
         # Variable declaration: int x, y, z;
-        if token.kind == "KEYWORD" and token.value in ("int", "char"):
+        if token.kind == "KEYWORD" and token.value in (
+            "int",
+            "char",
+            "const",
+        ):
             return self.parse_variable_declaration()
         
         # Return statement
@@ -469,8 +475,9 @@ class Parser:
         """
         Grammar:
             variable_declaration :=
-                ("int" | "char") declarator ("," declarator)* ";"
-            declarator := "*"* IDENT ["[" INT "]"]
+                scalar_type declarator ("," declarator)* ";"
+            declarator := "*"* IDENT ["[" INT "]"] ["=" expression]
+            scalar_type := ["const"] ("int" | "char")
 
         Examples:
             int x;
@@ -478,6 +485,7 @@ class Parser:
             int x, y, z;
             char line[128];
             char *arguments[8];
+            const char *command = "quit";
         """
 
         var_type = self.parse_scalar_type()
@@ -485,6 +493,7 @@ class Parser:
         names = []
         pointer_declarators = []
         array_sizes = []
+        initializers = []
 
         while True:
             pointer_depth = 0
@@ -513,6 +522,18 @@ class Parser:
                 self.expect("PUNCT", "]")
             array_sizes.append(array_size)
 
+            initializer = None
+            if self.current().kind == "OP" and self.current().value == "=":
+                self.advance()
+                if array_size is not None:
+                    token = self.current()
+                    raise ParserError(
+                        f"{token.line}:{token.column}: "
+                        "array initializers are not supported"
+                    )
+                initializer = self.parse_expression()
+            initializers.append(initializer)
+
             if not (
                 self.current().kind == "PUNCT"
                 and self.current().value == ","
@@ -528,16 +549,27 @@ class Parser:
             names=names,
             pointer_declarators=pointer_declarators,
             array_sizes=array_sizes,
+            initializers=initializers,
         )
 
     def parse_scalar_type(self):
+        is_const = (
+            self.current().kind == "KEYWORD"
+            and self.current().value == "const"
+        )
+        if is_const:
+            self.advance()
+
         token = self.current()
         if token.kind != "KEYWORD" or token.value not in ("int", "char"):
             raise ParserError(
                 f"{token.line}:{token.column}: expected 'int' or 'char', "
                 f"got {token.value!r}"
             )
-        return self.advance().value
+        scalar_type = self.advance().value
+        if is_const:
+            return f"const {scalar_type}"
+        return scalar_type
 
 
     # parse variable assignment statement and function call statement
@@ -547,6 +579,8 @@ class Parser:
 
         Grammar:
             primary := INT
+                    | CHAR
+                    | STRING
                     | IDENT
                     | IDENT "(" arguments ")"
                     | "(" expression ")"
@@ -558,12 +592,14 @@ class Parser:
 
         Examples:
             42
+            "quit"
             x
             (x + y)
             calculate(10, 20)
             get_value()
 
         Integer literals become IntLiteral AST nodes.
+        String literals become StringLiteral AST nodes.
         Variable names become Variable AST nodes.
         Function calls become CallExpression AST nodes.
         Parentheses contain another complete expression.
@@ -591,6 +627,10 @@ class Parser:
         if token.kind == "CHAR":
             self.advance()
             return CharLiteral(value=ord(token.value))
+
+        if token.kind == "STRING":
+            self.advance()
+            return StringLiteral(value=token.value)
 
         # -------------------------------------------------
         # Variable reference OR function call

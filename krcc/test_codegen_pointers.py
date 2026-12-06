@@ -302,6 +302,21 @@ class PointerCodegenTests(unittest.TestCase):
         ):
             SemanticAnalyzer().analyze(ast)
 
+    def test_const_char_pointer_rejects_writes(self):
+        source = """
+            int main(void) {
+                const char *text = "quit";
+                text[0] = 'Q';
+                return 0;
+            }
+        """
+
+        with self.assertRaisesRegex(
+            SemanticError,
+            "cannot assign to a const array element",
+        ):
+            compile_source(source)
+
     def test_signed_char_uses_byte_loads_and_stores(self):
         assembly = compile_source(
             """

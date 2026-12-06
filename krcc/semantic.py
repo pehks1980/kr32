@@ -24,6 +24,7 @@ from nodes import (
 
 from symbols import SymbolTable, SymbolError
 from c_types import (
+    SCALAR_TYPES,
     can_assign,
     is_pointer_type,
     is_supported_type,
@@ -204,10 +205,16 @@ class SemanticAnalyzer:
                 if statement.array_sizes is not None
                 else [None] * len(statement.names)
             )
+            initializers = (
+                statement.initializers
+                if statement.initializers is not None
+                else [None] * len(statement.names)
+            )
 
             if (
                 len(pointer_declarators) != len(statement.names)
                 or len(array_sizes) != len(statement.names)
+                or len(initializers) != len(statement.names)
             ):
                 raise SemanticError(
                     "variable declaration has inconsistent declarators"
@@ -231,6 +238,29 @@ class SemanticAnalyzer:
                 except SymbolError as error:
                     raise SemanticError(str(error)) from error
 
+            for symbol, initializer in zip(statement.symbols, initializers):
+                if initializer is None:
+                    if symbol.var_type in ("const int", "const char"):
+                        raise SemanticError(
+                            f"const variable '{symbol.name}' must be initialized"
+                        )
+                    continue
+
+                value_type = self.analyze_expression(initializer)
+                null_pointer_constant = (
+                    isinstance(initializer, IntLiteral)
+                    and initializer.value == 0
+                )
+                if not can_assign(
+                    symbol.var_type,
+                    value_type,
+                    null_pointer_constant=null_pointer_constant,
+                ):
+                    raise SemanticError(
+                        f"cannot initialize '{symbol.name}' of type "
+                        f"'{symbol.var_type}' with '{value_type}'"
+                    )
+
             return
 
         # -------------------------------------------------
@@ -248,6 +278,10 @@ class SemanticAnalyzer:
             if symbol.array_length is not None:
                 raise SemanticError(
                     f"array '{statement.name}' is not assignable"
+                )
+            if symbol.var_type in ("const int", "const char"):
+                raise SemanticError(
+                    f"cannot assign to const variable '{statement.name}'"
                 )
             # Retain the symbol for the destination variable in the assignment statement.
             statement.symbol = symbol
@@ -276,6 +310,10 @@ class SemanticAnalyzer:
                 raise SemanticError(
                     f"cannot dereference expression of type '{pointer_type}'"
                 )
+            if target_type in ("const int", "const char"):
+                raise SemanticError(
+                    "cannot assign through a pointer to const data"
+                )
 
             value_type = self.analyze_expression(statement.value)
             null_pointer_constant = (
@@ -297,6 +335,10 @@ class SemanticAnalyzer:
 
         if isinstance(statement, ArrayAssignment):
             target_type = self.analyze_expression(statement.target)
+            if target_type in ("const int", "const char"):
+                raise SemanticError(
+                    "cannot assign to a const array element"
+                )
             value_type = self.analyze_expression(statement.value)
             null_pointer_constant = (
                 isinstance(statement.value, IntLiteral)
@@ -436,7 +478,7 @@ class SemanticAnalyzer:
 
         # String literals do not reference symbols.
         if isinstance(expression, StringLiteral):
-            return "string"
+            return "const char *"
 
         # Variable reference.
         if isinstance(expression, Variable):
@@ -486,7 +528,7 @@ class SemanticAnalyzer:
                 raise SemanticError(
                     f"cannot subscript expression of type '{base_type}'"
                 )
-            if index_type not in ("int", "char"):
+            if index_type not in SCALAR_TYPES:
                 raise SemanticError(
                     f"array index must be an integer, got '{index_type}'"
                 )
@@ -501,8 +543,8 @@ class SemanticAnalyzer:
 
             if expression.operator in ("==", "!="):
                 compatible_types = (
-                    left_type in ("int", "char")
-                    and right_type in ("int", "char")
+                    left_type in SCALAR_TYPES
+                    and right_type in SCALAR_TYPES
                 ) or (
                     left_type == right_type
                     and is_pointer_type(left_type)
@@ -523,9 +565,7 @@ class SemanticAnalyzer:
                     f"cannot compare '{left_type}' and '{right_type}'"
                 )
 
-            if left_type not in ("int", "char") or right_type not in (
-                "int", "char"
-            ):
+            if left_type not in SCALAR_TYPES or right_type not in SCALAR_TYPES:
                 raise SemanticError(
                     "pointer arithmetic and mixed-type expressions "
                     "are not supported"

@@ -61,6 +61,7 @@ class VariableDeclaration:
     names: list
     pointer_declarators: list[int] | None = None
     array_sizes: list[int | None] | None = None
+    initializers: list | None = None
 
 
 @dataclass

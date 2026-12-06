@@ -8,6 +8,7 @@ from nodes import (
     Return,
     IntLiteral,
     CharLiteral,
+    StringLiteral,
     VariableDeclaration,
     Variable,
     AddressOf,
@@ -278,8 +279,18 @@ class CodeGenerator:
     def generate_statement(self, statement):
 
         if isinstance(statement, VariableDeclaration):
-            # Storage was allocated in the function frame.
-            # No runtime instruction is required here.
+            for symbol, initializer in zip(
+                statement.symbols,
+                statement.initializers or [],
+            ):
+                if initializer is None:
+                    continue
+                self.generate_expression(initializer, "R1")
+                instruction = store_instruction(symbol.var_type)
+                self.emit(
+                    f"    {instruction} R1 [FP {symbol.stack_offset:+d}]",
+                    f"initialize local variable '{symbol.name}'",
+                )
             return
         # assignments, return statements can be like "x = 5;" or "return x + 1;" and so on
         # also like x = function_call() 
@@ -447,6 +458,22 @@ class CodeGenerator:
                 f"    LI {target} {expression.value}",
                 f"load character literal {expression.value}",
             )
+            return
+        if isinstance(expression, StringLiteral):
+            if not expression.value.isascii():
+                raise CodegenError(
+                    "string literals must contain ASCII text"
+                )
+            label = f"string_literal_{len(self.string_data)}"
+            self.emit(
+                f"    LI {target} {label}",
+                "load string literal address",
+            )
+            self.string_data.extend([
+                "; string literal",
+                f"{label}:",
+                f"    .ASCIIZ {expression.value!r}",
+            ])
             return
         # for generate expressions with variables like "x" or "y"
         # which are essentially references to local variables, 

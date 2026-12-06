@@ -80,7 +80,7 @@ normalize_input_done:
     LI R1 input_buf
     LI R2 quit_cmd
     CALL strcmp
-    CMP R1 1
+    CMP R1 0
     BEQ exit_shell  ;if type "quit" exit shell
     
     ; ---- Fork ----

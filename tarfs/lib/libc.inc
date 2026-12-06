@@ -155,7 +155,7 @@ strlen_done:
 ;==============================================================================
 ; strcmp - Compare two strings
 ; IN:  R1 = string1, R2 = string2
-; OUT: R1 = 1 if equal, 0 if different
+; OUT: R1 = 0 if equal, negative if string1 < string2, positive if greater
 ;==============================================================================
 strcmp:
     PUSH LR
@@ -170,15 +170,12 @@ strcmp_loop:
     CMP R10 R1
     BNE strcmp_ne        ; Mismatch found
     CMP R10 0
-    BEQ strcmp_eq        ; Both strings ended at same time
+    BEQ strcmp_done      ; Both strings ended at the same time: return zero
     ADD R8 R8 1          ; Advance both pointers
     ADD R9 R9 1
     B strcmp_loop
-strcmp_eq:
-    LI R1 1
-    B strcmp_done
 strcmp_ne:
-    LI R1 0
+    SUB R1 R10 R1        ; Unsigned bytes: sign gives lexical ordering
 strcmp_done:
     POP R10
     POP R9

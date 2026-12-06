@@ -2,7 +2,7 @@
 int puts(char *string);
 int putchar(int character);
 int strlen(char *string);
-int strcmp(char *left, char *right);
+int strcmp(const char *left, const char *right);
 int write(int descriptor, char *buffer, int length);
 int read(int descriptor, char *buffer, int length);
 int open(char *path, int flags);

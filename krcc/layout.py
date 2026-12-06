@@ -107,6 +107,9 @@ class StorageLayout:
 
         if isinstance(statement, VariableDeclaration):
             self.layout_declaration(statement)
+            for initializer in statement.initializers or []:
+                if initializer is not None:
+                    self.layout_expression(initializer)
             return
 
         if isinstance(statement, IfStatement):
