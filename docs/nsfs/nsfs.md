@@ -271,3 +271,16 @@ nsfs_unlink(path)       -> FILE_DELETE
 nsfs_mkdir(path, mode)  -> DIR_CREATE
 nsfs_rmdir(path)        -> DIR_DELETE
 ```
+
+### Path lookup behavior
+
+The kernel accepts directory paths with or without one trailing slash in both
+tarfs and NSFS. For example, `/c` and `/c/` resolve to the same tarfs
+directory, and `/tmp` and `/tmp/` resolve to the same NSFS directory. The root
+path remains `/`.
+
+A trailing slash requires the resolved entry to be a directory: `/file/` does
+not open a regular file, and a missing slash-terminated path is not created as
+a file. NSFS canonicalizes stored paths by removing trailing slashes except
+for `/`. Tarfs keeps its indexed directory names unchanged because directory
+iteration uses those stored names.

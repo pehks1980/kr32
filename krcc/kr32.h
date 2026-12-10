@@ -7,6 +7,7 @@ int write(int descriptor, char *buffer, int length);
 int read(int descriptor, char *buffer, int length);
 int open(char *path, int flags);
 int close(int descriptor);
+int dup2(int old_descriptor, int new_descriptor);
 int mkdir(char *path);
 int rmdir(char *path);
 int unlink(char *path);

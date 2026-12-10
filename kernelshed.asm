@@ -721,6 +721,7 @@ syscall_table:
     .WORD syscall_mkdir         ; SVC 17
     .WORD syscall_rmdir         ; SVC 18
     .WORD syscall_unlink        ; SVC 19
+    .WORD syscall_dup2          ; SVC 20
     
     
 
@@ -4803,17 +4804,17 @@ syscall_dup:
 
     LI R2 ERR_MFILE
     CMP R1 R2
-    BEQ dup_fail_fd
+    BEQ dup_fail_fd         ; if no new fd available, rollback refcnt
 
-    STW R1 [SP + TF_R1] ;R1 - new fd
+    STW R1 [SP + TF_R1]     ; R1 - new fd
     B trap_restore
 
 dup_fail_fd:
 
     MOV R1 R8
-    BL file_put
+    BL file_put             ; rollback refcnt
 
-    LI R1 ERR_MFILE     ;R1 -err + rollback
+    LI R1 ERR_MFILE         ; R1 -err + rollback
     STW R1 [SP + TF_R1]
     B trap_restore    
 
@@ -4824,6 +4825,72 @@ dup_badfd:
 
     B trap_restore
     
+;===========================================================
+; syscall_dup2 - replace newfd with a reference to oldfd
+;
+; R1 = oldfd
+; R2 = newfd
+;
+; this call differs from dup in that it allows the caller to specify the new fd number, 
+; and if that fd is already open, it will be closed first. 
+; If oldfd == newfd, dup2 does nothing and returns newfd.
+;
+; returns:
+;   R1 = newfd
+;   or R1 = ERR_BADF
+;===========================================================
+
+syscall_dup2:
+
+    LDW R8 [SP + TF_R1]
+    LDW R9 [SP + TF_R2]
+
+    CMP R8 0
+    BLT dup2_badfd          ; oldfd < 0
+    CMP R8 MAX_FDS
+    BGE dup2_badfd          ; oldfd >= MAX_FDS
+    CMP R9 0
+    BLT dup2_badfd          ; newfd < 0
+    CMP R9 MAX_FDS
+    BGE dup2_badfd          ; newfd >= MAX_FDS
+
+    GET_CURR_TASK_IDX R4
+    GET_TASK_PTR R4, R4
+    TASK_GET_FD_TABLE R4, R4    ;get fd_table ptr in R4 and R12
+    MOV R12 R4
+
+    SHL R5 R8 2
+    ADD R5 R12 R5
+    LDW R11 [R5]                ; get oldfd file ptr (r5 = &fd_table[oldfd] )
+    CMP R11 0
+    BEQ dup2_badfd              ; oldfd not open
+
+    CMP R8 R9
+    BEQ dup2_success            ;if oldfd == newfd, nothing to do. why we check it here? 
+    ;because we don't want to close newfd if it is the same as oldfd
+
+    SHL R5 R9 2                 
+    ADD R10 R12 R5
+    LDW R6 [R10]                ; get newfd file ptr (r10 = &fd_table[newfd] )
+
+    MOV R1 R11  
+    BL file_get                 ; increase refcnt of oldfd file R1 is file* of oldfd 
+    STW R11 [R10]               ; store oldfd file ptr to newfd fd_table[newfd] = oldfd file*
+
+    CMP R6 0                    ; if newfd was open (R6 != 0), close it
+    BEQ dup2_success            ; if newfd was not open, done
+    MOV R1 R6
+    BL file_put                 ; decrease refcnt of newfd file (close it)
+
+dup2_success:
+    STW R9 [SP + TF_R1]         ; save newfd to return value it is now the new (specified)fd for the oldfd file*
+    B trap_restore
+
+dup2_badfd:
+    LI R1 ERR_BADF              ; R1 -err + file not found
+    STW R1 [SP + TF_R1]
+    B trap_restore
+
 ;===============================================================
 ; syscall_gettime
 ;
@@ -6467,7 +6534,8 @@ trap_restore:
 .EQU SYS_MKDIR,     17      ; mkdir in overlay fsys
 .EQU SYS_RMDIR,     18      ; rmdir in overlay fsys
 .EQU SYS_UNLINK,     19     ; unlink in overlay fsys
-.EQU SYS_COUNT,     20      ; update count
+.EQU SYS_DUP2,      20
+.EQU SYS_COUNT,     21      ; update count
 
 
 ;=============================================================
@@ -9062,15 +9130,35 @@ inode_put_done:
 ; in R1-file*
 ; ----------------------------------
 file_get:
+    LI R2 file_stdin
+    CMP R1 R2
+    BEQ file_get_static
+    LI R2 file_stdout
+    CMP R1 R2
+    BEQ file_get_static
+    LI R2 file_stderr
+    CMP R1 R2
+    BEQ file_get_static
     LDW R2 [R1 + FILE_REFCNT]
     ADD R2 R2 1
     STW R2 [R1 + FILE_REFCNT]
+    RET
+file_get_static:
     RET
 ; ----------------------------------
 ; file_put - decrease file refcnt--
 ; in R1-file*. (if file.refcnt=0 - free_file and its inode (if inode.refcnt also =0))
 ; ----------------------------------
 file_put:
+    LI R2 file_stdin
+    CMP R1 R2
+    BEQ file_put_static
+    LI R2 file_stdout
+    CMP R1 R2
+    BEQ file_put_static
+    LI R2 file_stderr
+    CMP R1 R2
+    BEQ file_put_static
     PUSH LR
     LDW R2 [R1 + FILE_REFCNT]
     SUB R2 R2 1
@@ -9083,6 +9171,8 @@ file_put:
     
 file_put_done:
     POP LR
+    RET
+file_put_static:
     RET
 
 
@@ -10913,7 +11003,7 @@ skip_code_get:
     LI R3 PAGE_SIZE
     BL page_copy
 
-    LI R4 3                      ; fd index loop + 3 stdin/out/err refcount=1, so start at 3
+    LI R4 0                      ; include stdio slots in case dup2 replaced them
 
 clone_fd_loop:
     CMP R4 MAX_FDS
@@ -11050,6 +11140,11 @@ td_skip_kstack:
     TASK_GET_FD_TABLE R2, R12
     CMP R2 0
     BEQ td_skip_fd    ; if task has no fd table page, it also has no user buffers or kernel buffers to free, so skip to those and move to clearing slot and returning   
+    MOV R1 R12
+    BL task_close_fds
+    TASK_GET_FD_TABLE R2, R12
+    CMP R2 0
+    BEQ td_skip_fd
     MOV R1 R2
     BL page_put        ; put-free fd table page
 
@@ -11103,7 +11198,7 @@ td_done:
     RET
 
 ;================================================================
-; Closes all open file descriptors of a task by calling file_free on each of them.
+; Closes all open file descriptors of a task and releases their references.
 ; in R1 = task*
 ; output none    
 ;================================================================
@@ -11120,7 +11215,9 @@ task_close_fds:
     TASK_GET_FD_TABLE R4, R1
     MOV R12 R4
 
-    LI R5 3              ; skip stdin/out/err
+    CMP R12 0
+    BEQ fd_done
+    LI R5 0
     MOV R11 R5
 
 fd_loop:
@@ -11136,7 +11233,7 @@ fd_loop:
     BEQ fd_next         ; if fd slot is empty, skip to next
 
     MOV R1 R8
-    BL file_free
+    BL file_put
     LI R9 0
     STW R9 [R10]        ; mark fd slot as free in task's fd table
 
