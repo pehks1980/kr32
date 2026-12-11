@@ -477,6 +477,68 @@ void execute_pipeline(
     }
 }
 
+int parse_kill_pid(char *text)
+{
+    int position;
+    int value;
+    int digit;
+
+    position = 0;
+    value = 0;
+    if (text[0] == 0) {
+        return 0 - 1;
+    }
+
+    while (text[position] != 0) {
+        if (text[position] < '0') {
+            return 0 - 1;
+        }
+        if (text[position] > '9') {
+            return 0 - 1;
+        }
+        digit = text[position] - '0';
+        if (value > 214748364) {
+            return 0 - 1;
+        }
+        if (value == 214748364) {
+            if (digit > 7) {
+                return 0 - 1;
+            }
+        }
+        value = value * 10 + digit;
+        position = position + 1;
+    }
+
+    if (value == 0) {
+        return 0 - 1;
+    }
+    return value;
+}
+
+int run_kill_command(char **arguments)
+{
+    int process_id;
+
+    if (arguments[1] == 0) {
+        return 0 - 1;
+    }
+    if (arguments[2] == 0) {
+        return 0 - 1;
+    }
+    if (arguments[3] != 0) {
+        return 0 - 1;
+    }
+    if (strcmp(arguments[1], "-9") != 0) {
+        return 0 - 1;
+    }
+
+    process_id = parse_kill_pid(arguments[2]);
+    if (process_id < 0) {
+        return 0 - 1;
+    }
+    return kill(process_id, 9);
+}
+
 int main(void)
 {
     char input[128];
@@ -488,6 +550,7 @@ int main(void)
     int pipeline_status;
     int redirect_status;
     int append;
+    int kill_result;
     int running;
 
     running = 1;
@@ -528,6 +591,13 @@ int main(void)
                             if (redirect_path == 0) {
                                 if (is_quit(input) == 1) {
                                     running = 0;
+                                } else if (strcmp(arguments[0], "kill") == 0) {
+                                    kill_result = run_kill_command(arguments);
+                                    if (kill_result < 0) {
+                                        printf(
+                                            "kill: usage: kill -9 PID or no such process\n"
+                                        );
+                                    }
                                 } else {
                                     execute_command(
                                         arguments,

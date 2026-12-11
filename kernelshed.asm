@@ -722,6 +722,8 @@ syscall_table:
     .WORD syscall_rmdir         ; SVC 18
     .WORD syscall_unlink        ; SVC 19
     .WORD syscall_dup2          ; SVC 20
+    .WORD syscall_kill          ; SVC 21
+    .WORD syscall_getprocs      ; SVC 22
     
     
 
@@ -1802,60 +1804,71 @@ syscall_yield:
 ;12. Parent reaps the child and returns
 ;================================================================
 syscall_exit:
-    ; Get exit code from R1
-    LDW R8 [SP + TF_R1]        ; R8 = exit code
-
+    LDW R8 [SP + TF_R1]
     GET_CURR_TASK_IDX R2
-    GET_TASK_PTR R5, R2
+    GET_TASK_PTR R1, R2
+    MOV R2 R8
+    BL task_terminate
+    B schedule_and_switch
 
-    ; Store exit code in child task struct for parent to collect in waitforpid
-    TASK_SET_EXIT_CODE R5, R8  ; Save exit code
+; R1 = task pointer, R2 = exit status
+task_terminate:
+    PUSH LR
+    PUSH R6
+    PUSH R7
+    PUSH R8
+    PUSH R9
+    PUSH R10
+    PUSH R11
+    PUSH R12
 
-    PUSH R5
-    MOV R1 R5
-    BL task_close_fds          ; close all open file descriptors of this task (if any) to free file_pool resources
-    POP R5
+    MOV R8 R1
+    MOV R9 R2
+    TASK_SET_EXIT_CODE R8, R9
 
-    ; Mark this child as zombie (still exists but not runnable)
-    TASK_SET_STATE R5, TASK_ZOMBIE
-    TASK_SET_WAIT R5, WAIT_NONE
-    
-    ; Wake parent if it's waiting
-    TASK_GET_PPID R6, R5       ; R6 = parent PID 
-    
-    ; find parent task by PPID
+    MOV R1 R8
+    BL waitq_remove_task
+    MOV R1 R8
+    BL task_close_fds
+    TASK_SET_STATE R8, TASK_ZOMBIE
+    TASK_SET_WAIT R8, WAIT_NONE
+    LI R1 0
+    TASK_SET_WAIT_CHILD R8, R1
+
+    TASK_GET_PPID R6, R8
     MOV R1 R6
-    LI R2 0                    ; Search by PID (parent's PID)
-    BL task_find               ; R1 = found parent task*
+    LI R2 0
+    BL task_find
     CMP R1 0
-    BEQ no_parent_waiting
-    MOV R7 R1                  ; R7 = parent task*
-    MOV R11 R2                 ; save parent task index for bitmask
+    BEQ task_terminate_done
 
-    ;Check if parent is waiting for this child
-    TASK_GET_WAIT_CHILD R8, R7 ; Child PID that parent R7 ptr is waiting for
-    TASK_GET_PID R9, R5        ; This child's R5 ptr PID
-    
-    LI R10 -1
-    CMP R8 R10                 ; if parent is waiting for any child (-1), then wake it up
-    BEQ wake_parent            ; 
-    
-    CMP R8 R9
-    BNE no_parent_waiting      ; parent is waiting for a different child, do not wake it up
+    MOV R7 R1
+    MOV R11 R2
+    TASK_GET_WAIT_CHILD R6, R7
+    LI R1 -1
+    CMP R6 R1
+    BEQ task_terminate_wake_parent
+    TASK_GET_PID R9, R8
+    CMP R6 R9
+    BNE task_terminate_done
 
-wake_parent:
-    ; Find parent's task index for bitmask
-    ; we already have parent task in R11
-    
+task_terminate_wake_parent:
     LI R9 1
-    SHL R9 R9 R11               ; bit for parent task
-    
+    SHL R9 R9 R11
     LI R1 child_waitq
     MOV R2 R9
-    BL waitq_wake_bitmask       ;unblock parent task waiting for this child
+    BL waitq_wake_bitmask
 
-no_parent_waiting:
-    B schedule_and_switch
+task_terminate_done:
+    POP R12
+    POP R11
+    POP R10
+    POP R9
+    POP R8
+    POP R7
+    POP R6
+    POP LR
+    RET
 
 ;=================================================================
 ; syscall_waitpid - wait for a child process
@@ -2316,6 +2329,143 @@ syscall_getpid:
     STW R1 [SP + TF_R1]           ; save it to its trapframe which goes back when it s next time this task resumes
                                   ; on resume r1 will have pid read after svc call
     B trap_restore
+
+; getprocs(buffer, capacity): copy active non-idle PIDs and return total count.
+syscall_getprocs:
+    LDW R8 [SP + TF_R1]
+    LDW R9 [SP + TF_R2]
+
+    CMP R9 0
+    BLT getprocs_invalid
+    CMP R9 MAX_TASKS
+    BGT getprocs_invalid
+    CMP R9 0
+    BEQ getprocs_scan_init
+
+    MOV R1 R8
+    MOV R2 R9
+    SHL R2 R2 2
+    LI R3 1
+    BL user_buffer_valid_range
+    CMP R1 1
+    BNE getprocs_fault
+
+getprocs_scan_init:
+    LI R10 0
+    LI R11 0
+
+getprocs_scan:
+    CMP R10 MAX_TASKS
+    BGE getprocs_done
+    GET_TASK_PTR R12, R10
+    TASK_GET_STATE R1, R12
+    CMP R1 TASK_DEAD
+    BEQ getprocs_next
+    CMP R1 TASK_ZOMBIE
+    BEQ getprocs_next
+    TASK_GET_PID R1, R12
+    CMP R1 0
+    BEQ getprocs_next
+
+    CMP R11 R9
+    BGE getprocs_count_only
+    MOV R1 R11
+    SHL R1 R1 2
+    ADD R1 R8 R1
+    LI R2 4
+    MOV R4 R12
+    ADD R4 R4 TASK_PID
+    BL copy_to_user
+    CMP R1 4
+    BNE getprocs_fault
+
+getprocs_count_only:
+    ADD R11 R11 1
+
+getprocs_next:
+    ADD R10 R10 1
+    B getprocs_scan
+
+getprocs_done:
+    MOV R1 R11
+    B getprocs_return
+
+getprocs_invalid:
+    LI R1 ERR_INVAL
+    B getprocs_return
+
+getprocs_fault:
+    LI R1 ERR_FAULT
+
+getprocs_return:
+    STW R1 [SP + TF_R1]
+    B trap_restore
+
+;+=====================================================================+
+; kill(pid, sig): first version supports sig 0 and uncatchable SIGKILL only.
+; in R1 = pid, R2 = sig, sig 0 = check existence, sig SIGKILL = terminate
+; out R1 = 0 success, or error
+;+=====================================================================+
+
+syscall_kill:
+    LDW R8 [SP + TF_R1]
+    LDW R9 [SP + TF_R2]
+
+    CMP R8 0
+    BLE kill_invalid        ; if pid <= 0, invalid
+    CMP R9 0
+    BEQ kill_find_target    ; if sig == 0, just check existence
+    LI R1 SIGKILL
+    CMP R9 R1
+    BNE kill_invalid        ; if sig != SIGKILL, invalid
+
+kill_find_target:           ; when sig == 0 or sig == SIGKILL, find the target task
+    MOV R1 R8
+    LI R2 0
+    BL task_find
+    CMP R1 0
+    BEQ kill_noent          ; if not found, return error
+    MOV R10 R1
+    MOV R11 R2
+
+    TASK_GET_STATE R1, R10  ; check if target task is ZOMBIE
+    CMP R1 TASK_ZOMBIE
+    BEQ kill_noent          ; if target is ZOMBIE, return error
+    CMP R9 0
+    BEQ kill_success        ; if sig == 0, return success (target exists)
+
+    TASK_GET_PID R1, R10    ; check if target task is the current task
+    CMP R1 1
+    BEQ kill_access         ; if target is PID 1 (init), return access error
+
+    MOV R1 R10
+    LI R2 137
+    BL task_terminate       ; terminate the target task with exit code 137 (SIGKILL)
+    GET_CURR_TASK_IDX R1    ; get current task index
+    CMP R1 R11
+    BEQ kill_current_task   ; if the current task is the one being killed, switch to scheduler
+
+kill_success:               ; in this case, the target task exists and is not the current task, return success
+    LI R1 0
+    B kill_return
+
+kill_noent:                 ; in this case, the target task does not exist or is a ZOMBIE, return error
+    LI R1 ERR_NOENT
+    B kill_return
+
+kill_invalid:         ; in this case, the input parameters are invalid (pid <= 0 or sig not 0 or SIGKILL), return error 
+    LI R1 ERR_INVAL
+    B kill_return
+
+kill_access:            ; in this case, the target task is PID 1 (init), which cannot be killed, return access error    
+    LI R1 ERR_ACCES
+
+kill_return:                   ; in this case, return the result of the kill operation (success or error) to the caller
+    STW R1 [SP + TF_R1]
+    B trap_restore
+
+kill_current_task:          ; in this case, the current task is being killed, so we need to switch to the scheduler to pick the next task to run
+    B schedule_and_switch
 
 syscall_debug:
     ;================================================================
@@ -6584,7 +6734,11 @@ trap_restore:
 .EQU SYS_RMDIR,     18      ; rmdir in overlay fsys
 .EQU SYS_UNLINK,     19     ; unlink in overlay fsys
 .EQU SYS_DUP2,      20
-.EQU SYS_COUNT,     21      ; update count
+.EQU SYS_KILL,      21
+.EQU SYS_GETPROCS,  22
+.EQU SYS_COUNT,     23
+
+.EQU SIGKILL,        9
 
 
 ;=============================================================
@@ -6655,7 +6809,8 @@ trap_restore:
 .EQU TASK_WAKE_TIME,  68     ; absolute time when sleep expires
 .EQU TASK_EXIT_CODE,  72     ; exit code of terminated task
 .EQU TASK_WAIT_CHILD, 76     ; PID of child being waited for
-.EQU TASK_SIZE,       80     ; current task struc size
+.EQU TASK_WAITQ_PTR,  80     ; wait queue this task is blocked on, or NULL
+.EQU TASK_SIZE,       84     ; current task struc size
 
 
 
@@ -8848,6 +9003,7 @@ waitq_prepare_sleep:
     STW R5 [R9 + WQ_MASK]
 
     GET_TASK_PTR R5, R2
+    STW R9 [R5 + TASK_WAITQ_PTR]
     TASK_SET_STATE R5, TASK_BLOCKED_IO
     TASK_SET_WAIT R5, R10
 
@@ -8892,8 +9048,47 @@ waitq_cancel_sleep_current:
 
     TASK_SET_STATE R5, TASK_READY   ;update task state to ready
     TASK_SET_WAIT  R5, WAIT_NONE    ;clear wait reason
+    LI R4 0
+    STW R4 [R5 + TASK_WAITQ_PTR]
 
     POP R9
+    RET
+
+; Remove a task from the wait queue it is blocked on.
+; R1 = task pointer
+waitq_remove_task:
+    PUSH R5
+    PUSH R6
+    PUSH R7
+    PUSH R8
+    PUSH R9
+
+    MOV R8 R1
+    LDW R9 [R8 + TASK_WAITQ_PTR]
+    CMP R9 0
+    BEQ waitq_remove_task_done
+
+    LI R5 tasks
+    MOV R6 R8
+    SUB R6 R6 R5
+    LI R5 TASK_SIZE
+    DIV R6 R6 R5
+    LI R7 1
+    SHL R7 R7 R6
+    NOT R7 R7
+    LDW R6 [R9 + WQ_MASK]
+    AND R6 R6 R7
+    STW R6 [R9 + WQ_MASK]
+
+    LI R6 0
+    STW R6 [R8 + TASK_WAITQ_PTR]
+
+waitq_remove_task_done:
+    POP R9
+    POP R8
+    POP R7
+    POP R6
+    POP R5
     RET
 
 waitq_sleep_current:
@@ -8939,6 +9134,8 @@ wq_wake_loop:
     GET_TASK_PTR R5, R2
     TASK_SET_STATE R5, TASK_READY
     TASK_SET_WAIT R5, WAIT_NONE
+    LI R3 0
+    STW R3 [R5 + TASK_WAITQ_PTR]
 
 wq_wake_next:
     ADD R2 R2 1
@@ -8980,6 +9177,8 @@ wq_wake_b_loop:
     GET_TASK_PTR R5, R2        ; wake task R2 if its in the bitmask
     TASK_SET_STATE R5, TASK_READY
     TASK_SET_WAIT R5, WAIT_NONE
+    LI R3 0
+    STW R3 [R5 + TASK_WAITQ_PTR]
 
 wq_wake_b_next:
     ADD R2 R2 1

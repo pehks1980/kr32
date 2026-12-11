@@ -418,12 +418,50 @@ class CShell2Tests(CShellTestHarness):
                 _, result, _, _, _ = self.parse_redirection(command)
                 self.assertEqual(result, 0xFFFFFFFF)
 
-    def test_shell_redirection_opens_file_and_duplicates_stdout(self):
+    def test_shell_syscall_wrappers_are_emitted(self):
         listing = self.assembler.listing_text()
 
         self.assertIn("BL open", listing)
         self.assertIn("BL dup2", listing)
         self.assertIn("BL execve", listing)
+        self.assertIn("BL kill", listing)
+        self.assertIn("SVC SYS_KILL", listing)
+
+    def test_parse_kill_pid_accepts_positive_decimal_and_rejects_invalid(self):
+        for text, expected in (
+            ("1", 1),
+            ("42", 42),
+            ("2147483647", 2147483647),
+            ("", 0xFFFFFFFF),
+            ("0", 0xFFFFFFFF),
+            ("-1", 0xFFFFFFFF),
+            ("12x", 0xFFFFFFFF),
+            ("2147483648", 0xFFFFFFFF),
+        ):
+            with self.subTest(text=text):
+                address = 0x50000
+                source = text.encode("ascii") + b"\0"
+                cpu = CPU()
+                cpu.physical_memory[:len(self.assembler.memory)] = bytes(
+                    self.assembler.memory
+                )
+                cpu.physical_memory[address:address + len(source)] = source
+
+                halt_address = 0x100
+                cpu.reg[1] = address
+                cpu.reg[cpu.LR_REG] = halt_address
+                cpu.breakpoints.add(halt_address)
+                cpu.quiet = True
+                cpu.run(
+                    start=self.assembler.labels["PARSE_KILL_PID"],
+                    max_steps=100_000,
+                )
+
+                self.assertEqual(
+                    cpu.stop_reason,
+                    ("breakpoint", halt_address),
+                )
+                self.assertEqual(cpu.reg[1], expected)
 
 
 if __name__ == "__main__":

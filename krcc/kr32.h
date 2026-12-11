@@ -15,6 +15,8 @@ int unlink(char *path);
 int fork(void);
 int execve(char *path, char **arguments, char **environment);
 int waitpid(int process_id, int *status);
+int kill(int process_id, int signal_number);
+int getprocs(int *process_ids, int capacity);
 int sleep(int milliseconds);
 void exit(int status);
 char *malloc(int size);
