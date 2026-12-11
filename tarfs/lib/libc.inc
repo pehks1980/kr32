@@ -15,7 +15,7 @@
 .EQU SYS_READ,   5
 .EQU SYS_OPEN,   6
 .EQU SYS_CLOSE,  7
-.EQU SYS_PIPE,   8
+.EQU SYS_PIPE_NUM, 8
 .EQU SYS_DUP,    9
 .EQU SYS_GETTIME, 10
 .EQU SYS_BRK,    11
@@ -271,6 +271,16 @@ write:
 ;------------------------------------------------------------------------------
 read:
     SVC SYS_READ
+    RET
+
+
+;------------------------------------------------------------------------------
+; sys_pipe(descriptors)
+; IN:  R1 = pointer to two descriptor slots
+; OUT: R1 = 0 on success or negative errno
+;------------------------------------------------------------------------------
+sys_pipe:
+    SVC SYS_PIPE_NUM
     RET
 
 

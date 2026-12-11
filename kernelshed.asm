@@ -4571,211 +4571,160 @@ syscall_pipe:
     ;================================================================
     ; create a pipe object
     ; in R1 = &fd[2] empty array
-    ; out R1 = 0 / NULL , fd[2] populated  fd[0]-read end fd[1]-write end
-    ;     R1 = -1 err
+    ; out on success R1 = 0, fd[2] populated  fd[0]-read end fd, fd[1]-write end fd
+    ; or errors are returned in R1 as negative errno values
+    ; in case of error all allocated resources are freed and fd[2] is not populated
     ;================================================================
 
-    ; user int fd[2]
-    LDW R7 [SP + TF_R1]
+    LDW R10 [SP + TF_R1]    ; &fd[2] empty array
+    
+    MOV R1 R10
+    LI R2 8
+    LI R3 1
+    BL user_buffer_valid_range  ; check if user buffer fd is valid for 8 bytes
+    CMP R1 1
+    BNE pipe_output_bad
 
-    BL pipe_alloc       ;create new pipe object in pipe_pool
+    BL pipe_alloc               ; create pipe object
     CMP R1 0
     BEQ pipe_fail_nospc
 
-    MOV R8 R1            ; new slot in pipe_pool ( pipe* )
-    ; [0] read end          write[1]>--pipe--->read[0]
-    BL file_alloc        ; R1 - created read file ptr for read end
+    MOV R9 R1
+    ; fd[0] read end          write fd[1]>--pipe-obj-->read fd[0]
+    BL file_alloc        ; R1 - created file ptr for read end (fd[0])
     CMP R1 0
-    BEQ pipe_fail_read_fd
+    BEQ pipe_fail_read_file_alloc
 
-    MOV R9 R1           ; new file for read end  in file_pool
-    BL inode_alloc      ; get inode for this end file
+    MOV R11 R1          ; save read file ptr
+    BL inode_alloc      ; get inode for this read end file
     CMP R1 0
-    BEQ pipe_fail_ia_read_fd
-    MOV R10 R1
+    BEQ pipe_fail_read_inode_alloc
+    MOV R8 R1
 
-    LI  R2 pipe_ops         ; pipe_ops table
-    MOV R3 R8               ; store our slot pipe* 
-    LI  R4 INODE_PIPE       ; inode type PIPE
-    LI  R5 0                ; size =0
-    BL inode_init           ; make inode for read end
+    MOV R1 R8
+    LI R2 pipe_ops
+    MOV R3 R9
+    LI R4 INODE_PIPE
+    LI R5 0
+    BL inode_init        ; initialize inode for read end    
 
-    ; initialize file object ;read end file 
-    MOV R1 R9                ; R1 file*
-    MOV R2 R10               ; inode*
-    LI R3  FD_FLAG_READ      ; flags READ end
-    BL file_init
+    MOV R1 R11
+    MOV R2 R8
+    LI R3 O_RDONLY
+    BL file_init         ; initialize file object for read end
+    LDW R4 [R9 + PIPE_READERS]  ; increment pipe read count
+    ADD R4 R4 1
+    STW R4 [R9 + PIPE_READERS]
 
-    MOV R1 R9
-    BL fd_alloc                 ; insert read file to fd_table of user process
-
-    LI R2 ERR_MFILE             ; check if fd_alloc problem
+    MOV R1 R11           ; R11 - read end file ptr
+    BL fd_alloc          ; allocate fd for read end
+    LI R2 ERR_MFILE
     CMP R1 R2
-    BEQ pipe_fail_read_file
+    BEQ pipe_fail_read_fd_alloc
+    MOV R12 R1           ; save read fd to R12
 
-    MOV R12 R1           ; get file read fd created to R10
-
-    ; same for write end
+    ; same for write end (fd[1])
     BL file_alloc
     CMP R1 0
-    BEQ pipe_fail_ia_write_fd
-    MOV R9 R1
+    BEQ pipe_fail_write_file_alloc
+    MOV R11 R1
 
     BL inode_alloc      ; get inode for this end file
     CMP R1 0
-    BEQ pipe_fail_ia_write_fd
-    MOV R10 R1
+    BEQ pipe_fail_write_inode_alloc
+    MOV R8 R1
 
+    MOV R1 R8
     LI  R2 pipe_ops         ; pipe_ops table
-    MOV R3 R8               ; store our slot pipe* need to check if this is ok here (might be changed)
+    MOV R3 R9
     LI  R4 INODE_PIPE       ; inode type PIPE
     LI  R5 0                ; size =0
     BL inode_init           ; make inode for write end
 
     ; initialize file object ;write end file 
-    MOV R1 R9                ; R1 file*
-    MOV R2 R10               ; inode*
-    LI  R3 FD_FLAG_WRITE     ; flags WRITE end
+    MOV R1 R11
+    MOV R2 R8
+    LI R3 O_WRONLY
     BL file_init
+    LDW R4 [R9 + PIPE_WRITERS]  ;increment pipe write count
+    ADD R4 R4 1
+    STW R4 [R9 + PIPE_WRITERS]
 
-    MOV R1 R9
-    BL  fd_alloc
+    MOV R1 R11
+    BL  fd_alloc                ; allocate fd for write end
 
     LI  R2 ERR_MFILE         ; check if fd_alloc problem
     CMP R1 R2
-    BEQ pipe_fail_write_file
+    BEQ pipe_fail_write_fd_alloc
 
-    MOV R11 R1           ; R11 is write and fd R12 is read fd
+    STW R12 [R10]            ; R12 - read fd, R10 - user buffer ptr
+    STW R1 [R10 + 4]         ; R1 - write fd, store 2 fds in user buffer (fd[0], fd[1])
 
-    MOV R1 R7    ; in &fd[2]. not sure if R7 still has value for this ptr
-    LI  R2 8     ; len 2 words (8 bytes)
-    LI  R3 1     ; mem perm to write cond
-    BL  user_buffer_valid_range
-    CMP R1 1
-    BNE pipe_fail_both_fds
-
-    STW R12 [R7]     ;fill fd user array of read and write ends fd[0]-rd fd[1]-wr
-    STW R11 [R7 + 4]
-
-    LI R1 0
+    LI R1 0                  ; success
     STW R1 [SP + TF_R1]
 
     B trap_restore
 
-pipe_fail:
-    LI R1 ERR_IO
-    STW R1 [SP + TF_R1]
-
-    B trap_restore
-
-pipe_fail_both_fds:
-    MOV R12 R8
-    MOV R1 R11
-    BL fd_remove
-    CMP R1 0
-    BEQ pipe_fail_both_fds_read
-    BL file_free
-
-pipe_fail_both_fds_read:
-    MOV R1 R10
-    BL fd_remove
-    CMP R1 0
-    BEQ pipe_fail_free_pipe_fault
-    BL file_free
-
-pipe_fail_free_pipe_fault:
-    MOV R1 R12
-    BL pipe_free
+pipe_output_bad:            ; in case user buffer is not valid for 8 bytes
     LI R1 ERR_FAULT
     STW R1 [SP + TF_R1]
-
     B trap_restore
 
-pipe_fail_write_file:
-    MOV R12 R8
-    MOV R1 R9
-    BL file_free
-    MOV R1 R10
-    BL fd_remove
-    CMP R1 0
-    BEQ pipe_fail_free_pipe_mfile
-    BL file_free
-
-pipe_fail_free_pipe_mfile:
-    MOV R1 R12
-    BL pipe_free
-    LI R1 ERR_MFILE
-    STW R1 [SP + TF_R1]
-
-    B trap_restore
-
-pipe_fail_read_fd:
-    MOV R12 R8
-    MOV R1 R10
-    BL fd_remove
-    CMP R1 0
-    BEQ pipe_fail_free_pipe_nfile
-    BL file_free
-
-pipe_fail_free_pipe_nfile:
-    MOV R1 R12
-    BL pipe_free
+pipe_fail_read_file_alloc:  ; in case file_alloc fails for read end
     LI R1 ERR_NFILE
     STW R1 [SP + TF_R1]
-
-    B trap_restore
-
-pipe_fail_read_file:
-    MOV R12 R8
     MOV R1 R9
-    BL file_free
-    MOV R1 R10          ; освободить inode read end
-    BL inode_free
-    MOV R1 R12
-    BL pipe_free
-    LI R1 ERR_MFILE
-    STW R1 [SP + TF_R1]
-
+    BL pipe_free            ; free pipe object
     B trap_restore
 
-pipe_fail_pipe_only:
-    MOV R1 R8
-    BL pipe_free
+pipe_fail_read_inode_alloc: ; in case inode_alloc fails for read end
     LI R1 ERR_NFILE
     STW R1 [SP + TF_R1]
-
+    MOV R1 R11
+    BL file_free            ; free read end file as we have already allocated it    
+    MOV R1 R9
+    BL pipe_free            ; free pipe object
     B trap_restore
 
-pipe_fail_nospc:
+pipe_fail_read_fd_alloc:    ; in case fd_alloc fails for read end
+    LI R1 ERR_MFILE
+    STW R1 [SP + TF_R1]
+    MOV R1 R11
+    BL file_free            ; free read end file as we have already allocated it
+    B trap_restore
+
+pipe_fail_write_file_alloc: ; in case file_alloc fails for write end
+    LI R1 ERR_NFILE
+    STW R1 [SP + TF_R1]
+    B pipe_fail_close_read_pipe
+
+pipe_fail_write_inode_alloc:    ; in case inode_alloc fails for write end
+    LI R1 ERR_NFILE
+    STW R1 [SP + TF_R1]
+    MOV R1 R11
+    BL file_free                ; free write end file as we have already allocated it
+    B pipe_fail_close_read_pipe
+
+pipe_fail_write_fd_alloc:
+    LI R1 ERR_MFILE
+    STW R1 [SP + TF_R1]
+    MOV R1 R11
+    BL file_free
+
+pipe_fail_close_read_pipe:      ; in case we need to close read end
+    MOV R1 R12
+    BL fd_remove                ; remove read fd from fd_table
+    CMP R1 0
+    BEQ pipe_fail_return
+    BL file_put                 ; free read end file
+
+pipe_fail_return:               ; in case of failure
+    B trap_restore              ; here we already have error code in R1 and stored in SP + TF_R1
+
+pipe_fail_nospc:                ; 
     LI R1 ERR_NOSPC
     STW R1 [SP + TF_R1]
 
-    B trap_restore
-
-pipe_fail_ia_read_fd:
-    ; Ошибка при создании inode для read end
-    MOV R1 R9          ; освобождаем file (read end)
-    BL  file_free
-    MOV R1 R8          ; освобождаем pipe
-    BL  pipe_free
-    LI R1 ERR_NFILE    ; или ERR_NOMEM - смотрите ваши коды ошибок
-    STW R1 [SP + TF_R1]
-    B trap_restore
-
-pipe_fail_ia_write_fd:
-    ; Ошибка при создании inode для write end
-    MOV R1 R12         ; освобождаем read fd (если уже создан)
-    BL fd_remove
-    CMP R1 0
-    BEQ skip_file_free_read
-    BL file_free
-skip_file_free_read:
-    MOV R1 R9          ; освобождаем file (write end)
-    BL file_free
-    MOV R1 R8          ; освобождаем pipe
-    BL pipe_free
-    LI R1 ERR_NFILE
-    STW R1 [SP + TF_R1]
     B trap_restore
 
 ;===========================================================
@@ -5098,6 +5047,7 @@ pipe_read:
 
     LDW R9 [R9 + FILE_INODE]
     LDW R9 [R9 + INODE_PRIVATE] ;get our Pipe instance allocated in pipe_pool (pipe*) (from its inode)
+    LI R10 0
     CMP R6 0                ;fast clear from it if len=0
     BEQ pipe_read_done
 ;-----------------------------------------
@@ -5122,7 +5072,13 @@ pipe_read_retry:
 ;-----------------------------------------
     LDW R4 [R9 + PIPE_COUNT]
     CMP R4 0
-    BEQ pipe_read_sleep     ;go to sleep
+    BNE pipe_read_have_data
+    LDW R4 [R9 + PIPE_WRITERS]
+    CMP R4 0
+    BEQ pipe_read_done
+    B pipe_read_sleep
+
+pipe_read_have_data:
 ;-----------------------------------------
 ; bytes_to_read=min(len (R6),count(R4)
 ;-----------------------------------------
@@ -5183,9 +5139,11 @@ pipe_read_loop:         ;cpy pipe_buffer to user with min(pipe_count,len) bytes
 
 pipe_read_done:
 ; wake blocked writers
+    PUSH R10
     MOV R1 R9
     ADD R1 R1 PIPE_WWAIT
     BL waitq_wake_all
+    POP R10
     MOV R1 R10          ; read bytes amount
     POP LR
     RET
@@ -5214,11 +5172,6 @@ pipe_read_sleep:
     BL waitq_sleep_current  ;freesze here untill unblock
     ;data arrived/unbloked
     B pipe_read_retry
-
-;later sort out  issue: pipe_fail leaks objects
-;pipe_alloc OK
-;file_alloc OK
-;fd_alloc FAIL
 
 pipe_alloc:
     ;================================================================
@@ -5263,6 +5216,8 @@ pipe_found:
     STW R7 [R1 + PIPE_COUNT]
     STW R7 [R1 + PIPE_RWAIT]
     STW R7 [R1 + PIPE_WWAIT]
+    STW R7 [R1 + PIPE_READERS]
+    STW R7 [R1 + PIPE_WRITERS]
     ; R1 - address of the slot
     RET
 
@@ -5332,6 +5287,9 @@ pipe_write:
 pipe_write_retry:
     CMP R10 R6
     BGE pipe_write_done
+    LDW R11 [R9 + PIPE_READERS]
+    CMP R11 0
+    BEQ pipe_write_broken
 ;------------------------------------------
 ; pipe full ?
 ;------------------------------------------
@@ -5373,9 +5331,11 @@ pipe_write_retry:
 
 pipe_write_done:
 ; wake readers
+    PUSH R10
     MOV R1 R9
     ADD R1 R1 PIPE_RWAIT    ; wq ptr from pipe*
     BL waitq_wake_all
+    POP R10
     MOV R1 R10      ;written bytes
     POP LR
     RET
@@ -5387,6 +5347,13 @@ pipe_write_badptr:
 
 pipe_write_empty:
     LI R1 0
+    POP LR
+    RET
+
+pipe_write_broken:
+    CMP R10 0
+    BNE pipe_write_done
+    LI R1 ERR_PIPE
     POP LR
     RET
 
@@ -6893,6 +6860,7 @@ con_device:
 ;=========================================================================
 
 pipe_ops:
+    .WORD 0
     .WORD pipe_read
     .WORD pipe_write
 
@@ -6949,8 +6917,10 @@ null_device:
 .EQU PIPE_COUNT    8        ;amount of wr/rd cycle
 .EQU PIPE_RWAIT   12        ;rd waitq - processes waiting read (blocked) like uart_rx_waitq (by bits) task 0 - 1 bit and so on
 .EQU PIPE_WWAIT   16        ;wr waitq - current procs waiting for write (blocked)
-.EQU PIPE_BUFFER  20        ; curcular pipe buffer of 256 bytes if head or tail get 256 it resets this idx to zero
-.EQU PIPE_SIZE    276       ; plus 256 bytes - actual pipes buffer is in here start (ptr+20)
+.EQU PIPE_READERS 20      ; live read endpoint file objects
+.EQU PIPE_WRITERS 24      ; live write endpoint file objects
+.EQU PIPE_BUFFER  28        ; circular pipe buffer
+.EQU PIPE_SIZE    284
 
 pipe_pool:
     .SPACE MAX_PIPES * PIPE_SIZE
@@ -9579,20 +9549,79 @@ fa_fail:
 ;=================================================================
 
 file_free:
-
- ; release inode first
     PUSH LR
+    PUSH R8
+    PUSH R9
     PUSH R10
     MOV  R10 R1
     LDW  R2 [R1 + FILE_INODE]
 
     CMP R2 0
-    BEQ no_inode
+    BEQ file_free_release
 
-    MOV R1 R2 
-    BL  inode_put    ; destroys inode if inode.refcnt=0
+    LDW R3 [R2 + INODE_TYPE]
+    LI R4 INODE_PIPE
+    CMP R3 R4
+    BNE file_free_release_inode
 
-no_inode:
+    LDW R9 [R2 + INODE_PRIVATE]
+    LDW R3 [R10 + FILE_FLAGS]
+    AND R3 R3 O_ACCMODE
+    CMP R3 O_RDONLY
+    BEQ file_free_pipe_reader
+
+    LDW R4 [R9 + PIPE_WRITERS]
+    CMP R4 0
+    BEQ file_free_wake_readers
+    SUB R4 R4 1
+    STW R4 [R9 + PIPE_WRITERS]
+
+file_free_wake_readers:
+    PUSH R9
+    PUSH R10
+    MOV R1 R9
+    ADD R1 R1 PIPE_RWAIT
+    BL waitq_wake_all
+    POP R10
+    POP R9
+    B file_free_release_pipe_inode
+
+file_free_pipe_reader:
+    LDW R4 [R9 + PIPE_READERS]
+    CMP R4 0
+    BEQ file_free_wake_writers
+    SUB R4 R4 1
+    STW R4 [R9 + PIPE_READERS]
+
+file_free_wake_writers:
+    PUSH R9
+    PUSH R10
+    MOV R1 R9
+    ADD R1 R1 PIPE_WWAIT
+    BL waitq_wake_all
+    POP R10
+    POP R9
+
+file_free_release_pipe_inode:
+    MOV R1 R10
+    LDW R1 [R1 + FILE_INODE]
+    BL inode_put
+
+    LDW R2 [R9 + PIPE_READERS]
+    CMP R2 0
+    BNE file_free_release
+    LDW R2 [R9 + PIPE_WRITERS]
+    CMP R2 0
+    BNE file_free_release
+    MOV R1 R9
+    BL pipe_free
+    B file_free_release
+
+file_free_release_inode:
+    MOV R1 R2
+    BL inode_put
+
+file_free_release:
     MOV R1 R10
     LI  R2 file_pool
     SUB R3 R1 R2                 ; offset from pool base
@@ -9608,6 +9637,8 @@ no_inode:
     LI R7 0
     STW R7 [R6]                  ; mark free
     POP R10 
+    POP R9
+    POP R8
     POP LR
     RET
 

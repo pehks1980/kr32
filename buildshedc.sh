@@ -8,5 +8,5 @@ if [ "$#" -eq 0 ]; then
     exit 2
 fi
 
-python3 "$PROJECT_ROOT/krcc/test_assembler.py" "$@"
+python3 "$PROJECT_ROOT/krcc/tests/test_assembler.py" "$@"
 (cd "$PROJECT_ROOT" && bash ./buildshed.sh)

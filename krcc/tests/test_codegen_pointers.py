@@ -85,6 +85,21 @@ class PointerCodegenTests(unittest.TestCase):
         self.assertIn("MALLOC", assembler.labels)
         self.assertIn("FREE", assembler.labels)
 
+    def test_write_accepts_const_char_pointer(self):
+        assembly = compile_source(
+            """
+            #include "kr32.h"
+
+            int main(void) {
+                const char *message = "quit";
+                return write(1, message, 4);
+            }
+            """,
+            PROJECT_ROOT / "krcc" / "examples" / "header_test.c",
+        )
+
+        self.assertIn("BL write", assembly)
+
     def test_conflicting_function_prototypes_are_rejected(self):
         source = """
             int convert(int value);
