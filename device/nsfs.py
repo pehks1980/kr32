@@ -15,6 +15,7 @@ NS_DELETE = 0x02    #Delete an existing namespace
 FILE_CREATE = 0x10  #Create a new file in a namespace
 FILE_DELETE = 0x11  #Delete an existing file in a namespace
 FILE_APPEND = 0x12  #Append bytes to an existing file in a namespace
+FILE_REWRITE = 0x13 #Replace all bytes in a file in a namespace
 DIR_CREATE = 0x20   #Create a new directory in a namespace  
 DIR_DELETE = 0x21   #Delete an existing directory in a namespace
 NSFS_INDEX = 0x30   #Return active namespace file/dir index
@@ -322,6 +323,53 @@ class NSFSStore:        # class NSFSStore: deal with KV store for NSFS
         )
         return NSFS_OK, b""
 
+    def rewrite_file(self, namespace, payload):
+        if not self.namespace_exists(namespace):
+            return NSFS_ENOENT, b""
+        path, replacement_data = self._decode_file_payload(payload)
+        if path is None:
+            return NSFS_EINVAL, b""
+
+        key = self._path_key(namespace, path)
+        manifest = self.data["kv"].get(key)
+        if manifest is not None and manifest.get("type") != "file":
+            return NSFS_EEXIST, b""
+
+        old_version_key = None
+        if manifest is not None:
+            old_version_key = self._save_old_version(namespace, path, manifest)
+            version = manifest["version"] + 1
+        else:
+            version = 1
+
+        chunks = self._put_chunks(namespace, replacement_data)
+        txid = self._append_log(
+            namespace,
+            "file_rewrite",
+            path=path,
+            bytes=len(replacement_data),
+            old_version=manifest["version"] if manifest is not None else None,
+            new_version=version,
+        )
+        new_manifest = {
+            "type": "file",
+            "version": version,
+            "size": len(replacement_data),
+            "chunks": chunks,
+            "tail": chunks[-1] if chunks and len(replacement_data) % NSFS_CHUNK_SIZE else None,
+            "previous": old_version_key,
+            "deleted": False,
+            "created_txid": manifest.get("created_txid", txid) if manifest is not None else txid,
+            "modified_txid": txid,
+        }
+        self.data["kv"][key] = new_manifest
+        self._flush()
+        self.debug(
+            f"[NSFS] rewrite file ns={namespace} path={path} bytes={len(replacement_data)} "
+            f"chunks={len(chunks)} version={version}"
+        )
+        return NSFS_OK, b""
+
     # delete a file in a namespace, if it does not exist, return NSFS_ENOENT
     # 
     def delete_file(self, namespace, payload):
@@ -598,6 +646,8 @@ class NSFSStore:        # class NSFSStore: deal with KV store for NSFS
             return self.delete_file(namespace, packet["payload"])
         if opcode == FILE_APPEND:
             return self.append_file(namespace, packet["payload"])
+        if opcode == FILE_REWRITE:
+            return self.rewrite_file(namespace, packet["payload"])
         if opcode == DIR_CREATE:
             return self.create_dir(namespace, packet["payload"])
         if opcode == DIR_DELETE:

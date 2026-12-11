@@ -33,12 +33,17 @@ main:
     MOV R8 R1               ; R8 = argc
     MOV R9 R2               ; R9 = argv
 
+    LI R6 0                 ; R6 = return code (0 = success)
     CMP R8 2                ; Need at least one argument (argv[1])
-
-    BLT usage
+    BLT stdin_mode
 
     LI R10 1                ; R10 = current argument index (argv[1])
-    LI R6 0                 ; R6 = return code (0 = success)
+    B file_loop
+
+stdin_mode:
+    LI R10 0
+    LI R11 0                ; Read standard input when no files are given.
+    B read_loop
 
 file_loop:
     CMP R10 R8              ; if index >= argc, done
@@ -80,6 +85,8 @@ read_done:
     MOV R1 R11
     BL close
 
+    CMP R10 0
+    BEQ file_done
     ADD R10 R10 1           ; next file
     B file_loop
 
@@ -115,17 +122,9 @@ file_done:
     POP LR
     RET
 
-usage:
-    LI R1 cat_usage_str
-    BL puts
-    LI R6 1                 ; error
-    B file_done
-
 ;==============================================================================
 ; Data Section
 ;==============================================================================
-cat_usage_str:
-    .ASCIIZ "usage: cat file ...\n"
 error_prefix:
     .ASCIIZ "cat: cannot open "
 newline_str_cat:

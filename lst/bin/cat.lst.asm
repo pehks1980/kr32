@@ -1771,99 +1771,98 @@ main:
 0x0004409A       MOV R8 R1               ; R8 = argc
 0x0004409E       MOV R9 R2               ; R9 = argv
 
-0x000440A2       CMP R8 2                ; Need at least one argument (argv[1])
+0x000440A2       LI R6 0                 ; R6 = return code (0 = success)
+0x000440AA       CMP R8 2                ; Need at least one argument (argv[1])
+0x000440AE       BLT stdin_mode
 
-0x000440A6       BLT usage
+0x000440B6       LI R10 1                ; R10 = current argument index (argv[1])
+0x000440BE       B file_loop
 
-0x000440AE       LI R10 1                ; R10 = current argument index (argv[1])
-0x000440B6       LI R6 0                 ; R6 = return code (0 = success)
+stdin_mode:
+0x000440C6       LI R10 0
+0x000440CE       LI R11 0                ; Read standard input when no files are given.
+0x000440D6       B read_loop
 
 file_loop:
-0x000440BE       CMP R10 R8              ; if index >= argc, done
-0x000440C2       BGE file_done
+0x000440DE       CMP R10 R8              ; if index >= argc, done
+0x000440E2       BGE file_done
 
     ; open(argv[index], O_RDONLY)
-0x000440CA       MOV R2 R10               ; R2 = index * 4 (since argv is an array of pointers)
-0x000440CE       SHL R2 R2 2
-0x000440D2       ADD R2 R9 R2            ; R2 = address of argv[index]
-0x000440D6       LDW R1 [R2]             ; R1 = filename
-0x000440DA       mov R2 O_RDONLY          ; O_RDONLY
-0x000440DE       BL open
-0x000440E6       MOV R11 R1              ; R11 = fd
+0x000440EA       MOV R2 R10               ; R2 = index * 4 (since argv is an array of pointers)
+0x000440EE       SHL R2 R2 2
+0x000440F2       ADD R2 R9 R2            ; R2 = address of argv[index]
+0x000440F6       LDW R1 [R2]             ; R1 = filename
+0x000440FA       mov R2 O_RDONLY          ; O_RDONLY
+0x000440FE       BL open
+0x00044106       MOV R11 R1              ; R11 = fd
 
-0x000440EA       CMP R11 0               ; if fd < 0, error
-0x000440EE       BLT open_failed
+0x0004410A       CMP R11 0               ; if fd < 0, error
+0x0004410E       BLT open_failed
 
 read_loop:
     ; read(fd, buf, 256)
-0x000440F6       MOV R1 R11
-0x000440FA       MOV R2 R12
-0x000440FE       LI R3 256
-0x00044106       BL read
-0x0004410E       MOV R7 R1               ; R7 = bytes read (or -1 on error)
+0x00044116       MOV R1 R11
+0x0004411A       MOV R2 R12
+0x0004411E       LI R3 256
+0x00044126       BL read
+0x0004412E       MOV R7 R1               ; R7 = bytes read (or -1 on error)
 
-0x00044112       CMP R7 0
-0x00044116       BLE read_done           ; if <= 0, done (EOF or error)
+0x00044132       CMP R7 0
+0x00044136       BLE read_done           ; if <= 0, done (EOF or error)
 
     ; write(1, buf, n)
-0x0004411E       LI R1 1                 ; stdout
-0x00044126       MOV R2 R12
-0x0004412A       MOV R3 R7
-0x0004412E       BL write
+0x0004413E       LI R1 1                 ; stdout
+0x00044146       MOV R2 R12
+0x0004414A       MOV R3 R7
+0x0004414E       BL write
 
-0x00044136       B read_loop
+0x00044156       B read_loop
 
 read_done:
     ; close(fd)
-0x0004413E       MOV R1 R11
-0x00044142       BL close
+0x0004415E       MOV R1 R11
+0x00044162       BL close
 
-0x0004414A       ADD R10 R10 1           ; next file
-0x0004414E       B file_loop
+0x0004416A       CMP R10 0
+0x0004416E       BEQ file_done
+0x00044176       ADD R10 R10 1           ; next file
+0x0004417A       B file_loop
 
 open_failed:
     ; print error message for this file
-0x00044156       LI R1 error_prefix
-0x0004415E       BL puts
+0x00044182       LI R1 error_prefix
+0x0004418A       BL puts
     ; print the filename
-0x00044166       MOV R2 R10
-0x0004416A       SHL R2 R2 2
-0x0004416E       ADD R2 R9 R2
-0x00044172       LDW R1 [R2]
-0x00044176       BL puts
-0x0004417E       LI R1 newline_str
-0x00044186       BL puts
+0x00044192       MOV R2 R10
+0x00044196       SHL R2 R2 2
+0x0004419A       ADD R2 R9 R2
+0x0004419E       LDW R1 [R2]
+0x000441A2       BL puts
+0x000441AA       LI R1 newline_str
+0x000441B2       BL puts
 
-0x0004418E       LI R6 1                 ; set return code to error
-0x00044196       ADD R10 R10 1           ; next file
-0x0004419A       B file_loop
+0x000441BA       LI R6 1                 ; set return code to error
+0x000441C2       ADD R10 R10 1           ; next file
+0x000441C6       B file_loop
 
 file_done:
     ; free buffer
-0x000441A2       LI  R2 256
-0x000441AA       ADD SP SP R2
-0x000441AE       MOV R1 R6               ; return code
-0x000441B2       POP R12
-0x000441B6       POP R11
-0x000441BA       POP R10
-0x000441BE       POP R9
-0x000441C2       POP R8
-0x000441C6       POP R7
-0x000441CA       POP R6
-0x000441CE       POP LR
-0x000441D2       RET
-
-usage:
-0x000441D6       LI R1 cat_usage_str
-0x000441DE       BL puts
-0x000441E6       LI R6 1                 ; error
-0x000441EE       B file_done
+0x000441CE       LI  R2 256
+0x000441D6       ADD SP SP R2
+0x000441DA       MOV R1 R6               ; return code
+0x000441DE       POP R12
+0x000441E2       POP R11
+0x000441E6       POP R10
+0x000441EA       POP R9
+0x000441EE       POP R8
+0x000441F2       POP R7
+0x000441F6       POP R6
+0x000441FA       POP LR
+0x000441FE       RET
 
 ;==============================================================================
 ; Data Section
 ;==============================================================================
-cat_usage_str:
-    .ASCIIZ "usage: cat file ...\n"
 error_prefix:
     .ASCIIZ "cat: cannot open "
 newline_str_cat:

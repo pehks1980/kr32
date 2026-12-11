@@ -3193,8 +3193,104 @@ nsfs_lookup_done:
 ;=====================================================================
 
 nsfs_open:
-0x0000470C       LI R1 0
-0x00004714       RET
+0x0000470C       PUSH LR
+0x00004710       PUSH R6
+0x00004714       PUSH R7
+0x00004718       PUSH R8
+0x0000471C       PUSH R9
+0x00004720       PUSH R10
+
+0x00004724       MOV R8 R1
+0x00004728       LDW R9 [R8 + FILE_FLAGS]
+0x0000472C       MOV R1 R9
+0x00004730       AND R1 R1 O_TRUNC
+0x00004734       CMP R1 0
+0x00004738       BEQ nsfs_open_success
+
+0x00004740       MOV R1 R9
+0x00004744       AND R1 R1 O_ACCMODE
+0x00004748       CMP R1 O_RDONLY
+0x0000474C       BEQ nsfs_open_access
+
+0x00004754       LDW R9 [R8 + FILE_INODE]
+0x00004758       LDW R1 [R9 + INODE_TYPE]
+0x0000475C       LI R2 INODE_REG
+0x00004764       CMP R1 R2
+0x00004768       BNE nsfs_open_isdir
+0x00004770       LDW R9 [R9 + INODE_PRIVATE]
+0x00004774       CMP R9 0
+0x00004778       BEQ nsfs_open_io
+
+0x00004780       LDW R1 [R9 + NSFS_NODE_PATH]
+0x00004784       BL get_path_len
+0x0000478C       MOV R6 R1
+
+; macro: GET_CURR_TASK_IDX R4
+0x00004790   LI R1 CURRENT_TASK
+0x00004798   LDW R4 [R1]
+; macro: GET_TASK_PTR R5, R4
+0x0000479C   LI R1 TASK_SIZE
+0x000047A4   MUL R3 R4 R1
+0x000047A8   LI R5 tasks
+0x000047B0   ADD R5 R5 R3
+; macro: TASK_GET_KBUF_WR R7, R5
+0x000047B4   LDW R7 [R5 + TASK_KBUF_WR_PTR]
+0x000047B8       STW R6 [R7]
+0x000047BC       MOV R1 R7
+0x000047C0       ADD R1 R1 4
+0x000047C4       LDW R2 [R9 + NSFS_NODE_PATH]
+0x000047C8       MOV R3 R6
+0x000047CC       BL memcpy
+
+; macro: GET_CURR_TASK_IDX R4
+0x000047D4   LI R1 CURRENT_TASK
+0x000047DC   LDW R4 [R1]
+; macro: GET_TASK_PTR R5, R4
+0x000047E0   LI R1 TASK_SIZE
+0x000047E8   MUL R3 R4 R1
+0x000047EC   LI R5 tasks
+0x000047F4   ADD R5 R5 R3
+; macro: TASK_GET_KBUF_WR R2, R5
+0x000047F8   LDW R2 [R5 + TASK_KBUF_WR_PTR]
+0x000047FC       MOV R1 FILE_REWRITE
+0x00004800       MOV R3 R6
+0x00004804       ADD R3 R3 4
+0x00004808       LDW R4 [R9 + NSFS_NODE_NAMESPACE]
+0x0000480C   CALL bmi_call
+0x00004814       CMP R1 0
+0x00004818       BNE nsfs_open_io
+
+0x00004820       LI R1 NSFS_DEFAULT_NS
+0x00004828       BL nsfs_refresh_index
+0x00004830       CMP R1 0
+0x00004834       BNE nsfs_open_io
+
+0x0000483C       LI R1 0
+0x00004844       STW R1 [R9 + NSFS_NODE_SIZE]
+0x00004848       LDW R2 [R8 + FILE_INODE]
+0x0000484C       STW R1 [R2 + INODE_SIZE]
+0x00004850       STW R1 [R8 + FILE_OFFSET]
+0x00004854       B nsfs_open_done
+
+nsfs_open_access:
+0x0000485C       LI R1 ERR_ACCES
+0x00004864       B nsfs_open_done
+nsfs_open_isdir:
+0x0000486C       LI R1 ERR_ISDIR
+0x00004874       B nsfs_open_done
+nsfs_open_io:
+0x0000487C       LI R1 ERR_IO
+0x00004884       B nsfs_open_done
+nsfs_open_success:
+0x0000488C       LI R1 0
+nsfs_open_done:
+0x00004894       POP R10
+0x00004898       POP R9
+0x0000489C       POP R8
+0x000048A0       POP R7
+0x000048A4       POP R6
+0x000048A8       POP LR
+0x000048AC       RET
 ;=====================================================================
 ; nsfs_close
 ; in:  R1 = file ptr
@@ -3202,8 +3298,8 @@ nsfs_open:
 ;=====================================================================
 
 nsfs_close:
-0x00004718       LI R1 0
-0x00004720       RET
+0x000048B0       LI R1 0
+0x000048B8       RET
 
 ;=====================================================================
 ; nsfs_read
@@ -3212,90 +3308,90 @@ nsfs_close:
 ;=====================================================================
 
 nsfs_read:
-0x00004724       PUSH LR
-0x00004728       PUSH R8
-0x0000472C       PUSH R9
-0x00004730       PUSH R10
-0x00004734       PUSH R11
-0x00004738       PUSH R12
+0x000048BC       PUSH LR
+0x000048C0       PUSH R8
+0x000048C4       PUSH R9
+0x000048C8       PUSH R10
+0x000048CC       PUSH R11
+0x000048D0       PUSH R12
 
-0x0000473C       MOV R8 R1
-0x00004740       MOV R9 R2
-0x00004744       MOV R10 R3
+0x000048D4       MOV R8 R1
+0x000048D8       MOV R9 R2
+0x000048DC       MOV R10 R3
 
-0x00004748       CMP R10 0
-0x0000474C       BEQ nsfs_read_eof
+0x000048E0       CMP R10 0
+0x000048E4       BEQ nsfs_read_eof
 
-0x00004754       PUSH R8
-0x00004758       PUSH R9
-0x0000475C       MOV R1 R9
-0x00004760       MOV R2 R10
-0x00004764       LI R3 1                    ; destination must be user-writable
-0x0000476C       BL user_buffer_valid_range
-0x00004774       POP R9
-0x00004778       POP R8
-0x0000477C       CMP R1 1
-0x00004780       BNE nsfs_read_fault
+0x000048EC       PUSH R8
+0x000048F0       PUSH R9
+0x000048F4       MOV R1 R9
+0x000048F8       MOV R2 R10
+0x000048FC       LI R3 1                    ; destination must be user-writable
+0x00004904       BL user_buffer_valid_range
+0x0000490C       POP R9
+0x00004910       POP R8
+0x00004914       CMP R1 1
+0x00004918       BNE nsfs_read_fault
 
-0x00004788       LDW R11 [R8 + FILE_INODE]
-0x0000478C       LDW R5  [R11 + INODE_TYPE]
-0x00004790       LDW R11 [R11 + INODE_PRIVATE]
+0x00004920       LDW R11 [R8 + FILE_INODE]
+0x00004924       LDW R5  [R11 + INODE_TYPE]
+0x00004928       LDW R11 [R11 + INODE_PRIVATE]
      ; ---- check if this is a directory ----
-0x00004794       LI  R2 INODE_DIR
-0x0000479C       CMP R5 R2
+0x0000492C       LI  R2 INODE_DIR
+0x00004934       CMP R5 R2
     ; CMP R5 INODE_DIR - this will result inerror as command will be assembled in decimal number
-0x000047A0       BEQ nsfs_read_dir
+0x00004938       BEQ nsfs_read_dir
 
-0x000047A8       LDW R12 [R8 + FILE_OFFSET]
-0x000047AC       LDW R4  [R11 + NSFS_NODE_SIZE]
+0x00004940       LDW R12 [R8 + FILE_OFFSET]
+0x00004944       LDW R4  [R11 + NSFS_NODE_SIZE]
 
-0x000047B0       CMP R12 R4
-0x000047B4       BGEU nsfs_read_eof
+0x00004948       CMP R12 R4
+0x0000494C       BGEU nsfs_read_eof
 
-0x000047BC       SUB R4 R4 R12             ; bytes remaining
-0x000047C0       CMP R10 R4
-0x000047C4       BLEU nsfs_read_count_ready
-0x000047CC       MOV R10 R4
+0x00004954       SUB R4 R4 R12             ; bytes remaining
+0x00004958       CMP R10 R4
+0x0000495C       BLEU nsfs_read_count_ready
+0x00004964       MOV R10 R4
 
 nsfs_read_count_ready:
 
 ;read file from nsfs
 ; call bmi_read_file with the file's index and offset to get the data from the host
-0x000047D0       MOV R1 R11                ; NSFS node
-0x000047D4       MOV R2 R12                ; file offset
-0x000047D8       MOV R3 R10                ; clipped read length
-0x000047DC       MOV R4 R9                 ; user destination
-0x000047E0       BL  nsfs_bmi_read_file
-0x000047E8       CMP R1 0
-0x000047EC       BLT nsfs_read_done
+0x00004968       MOV R1 R11                ; NSFS node
+0x0000496C       MOV R2 R12                ; file offset
+0x00004970       MOV R3 R10                ; clipped read length
+0x00004974       MOV R4 R9                 ; user destination
+0x00004978       BL  nsfs_bmi_read_file
+0x00004980       CMP R1 0
+0x00004984       BLT nsfs_read_done
 
-0x000047F4       ADD R12 R12 R1
-0x000047F8       STW R12 [R8 + FILE_OFFSET]
-0x000047FC       B nsfs_read_done
+0x0000498C       ADD R12 R12 R1
+0x00004990       STW R12 [R8 + FILE_OFFSET]
+0x00004994       B nsfs_read_done
 
 nsfs_read_dir:
     ; directory read – call our dir read function
-0x00004804       MOV R1 R8
-0x00004808       MOV R2 R9
-0x0000480C       MOV R3 R10
-0x00004810       BL nsfs_readdir
-0x00004818       B nsfs_read_done   ; jump to the common return path
+0x0000499C       MOV R1 R8
+0x000049A0       MOV R2 R9
+0x000049A4       MOV R3 R10
+0x000049A8       BL nsfs_readdir
+0x000049B0       B nsfs_read_done   ; jump to the common return path
 
 nsfs_read_fault:
-0x00004820       LI R1 ERR_FAULT
-0x00004828       B nsfs_read_done
+0x000049B8       LI R1 ERR_FAULT
+0x000049C0       B nsfs_read_done
 
 nsfs_read_eof:
-0x00004830       LI R1 0
+0x000049C8       LI R1 0
 
 nsfs_read_done:
-0x00004838       POP R12
-0x0000483C       POP R11
-0x00004840       POP R10
-0x00004844       POP R9
-0x00004848       POP R8
-0x0000484C       POP LR
-0x00004850       RET
+0x000049D0       POP R12
+0x000049D4       POP R11
+0x000049D8       POP R10
+0x000049DC       POP R9
+0x000049E0       POP R8
+0x000049E4       POP LR
+0x000049E8       RET
 
 nsfs_bmi_read_file:
     ;=====================================================================
@@ -3303,469 +3399,469 @@ nsfs_bmi_read_file:
     ; in:  R1 = nsfs node, R2 = offset, R3 = length, R4 = user destination
     ; out: R1 = bytes read or errno
     ;=====================================================================
-0x00004854       PUSH LR
-0x00004858       PUSH R8
-0x0000485C       PUSH R9
-0x00004860       PUSH R10
-0x00004864       PUSH R11
-0x00004868       PUSH R12
+0x000049EC       PUSH LR
+0x000049F0       PUSH R8
+0x000049F4       PUSH R9
+0x000049F8       PUSH R10
+0x000049FC       PUSH R11
+0x00004A00       PUSH R12
 
-0x0000486C       MOV R8 R1              ; nsfs node
-0x00004870       MOV R9 R2              ; offset
-0x00004874       MOV R10 R3             ; length
-0x00004878       MOV R11 R4             ; current user destination
-0x0000487C       LI R12 0               ; total bytes copied
+0x00004A04       MOV R8 R1              ; nsfs node
+0x00004A08       MOV R9 R2              ; offset
+0x00004A0C       MOV R10 R3             ; length
+0x00004A10       MOV R11 R4             ; current user destination
+0x00004A14       LI R12 0               ; total bytes copied
 
 bmi_read_file_loop:
-0x00004884       CMP R10 0
-0x00004888       BEQ bmi_read_file_done
+0x00004A1C       CMP R10 0
+0x00004A20       BEQ bmi_read_file_done
 
-0x00004890       LI R7 BMI_BUF_WRITE
-0x00004898       ADD R7 R7 BMI_HDR_SIZEOF
-0x0000489C       LDW R1 [R8 + NSFS_NODE_PATH]
-0x000048A0       BL get_path_len
-0x000048A8       MOV R6 R1                          ; path_len
-0x000048AC       STW R6 [R7]                        ; u32 path_len
-0x000048B0       STW R9 [R7 + 4]                    ; u32 offset
+0x00004A28       LI R7 BMI_BUF_WRITE
+0x00004A30       ADD R7 R7 BMI_HDR_SIZEOF
+0x00004A34       LDW R1 [R8 + NSFS_NODE_PATH]
+0x00004A38       BL get_path_len
+0x00004A40       MOV R6 R1                          ; path_len
+0x00004A44       STW R6 [R7]                        ; u32 path_len
+0x00004A48       STW R9 [R7 + 4]                    ; u32 offset
 
-0x000048B4       LI R5 4084                         ; max BMI reply payload = 4096 - header
-0x000048BC       CMP R10 R5
-0x000048C0       BLEU bmi_read_file_chunk_ready
-0x000048C8       B bmi_read_file_chunk_store
+0x00004A4C       LI R5 4084                         ; max BMI reply payload = 4096 - header
+0x00004A54       CMP R10 R5
+0x00004A58       BLEU bmi_read_file_chunk_ready
+0x00004A60       B bmi_read_file_chunk_store
 bmi_read_file_chunk_ready:
-0x000048D0       MOV R5 R10
+0x00004A68       MOV R5 R10
 bmi_read_file_chunk_store:
-0x000048D4       STW R5 [R7 + 8]                    ; u32 requested length
+0x00004A6C       STW R5 [R7 + 8]                    ; u32 requested length
 
-0x000048D8       ADD R1 R7 12
-0x000048DC       LDW R2 [R8 + NSFS_NODE_PATH]
-0x000048E0       MOV R3 R6
-0x000048E4       BL memcpy
+0x00004A70       ADD R1 R7 12
+0x00004A74       LDW R2 [R8 + NSFS_NODE_PATH]
+0x00004A78       MOV R3 R6
+0x00004A7C       BL memcpy
 
-0x000048EC       LI R1 BMI_READ_FILE
-0x000048F4       MOV R2 R7
-0x000048F8       ADD R3 R6 12
-0x000048FC       LDW R4 [R8 + NSFS_NODE_NAMESPACE]
-0x00004900   CALL bmi_call
-0x00004908       CMP R1 0
-0x0000490C       BNE bmi_read_file_fail
+0x00004A84       LI R1 BMI_READ_FILE
+0x00004A8C       MOV R2 R7
+0x00004A90       ADD R3 R6 12
+0x00004A94       LDW R4 [R8 + NSFS_NODE_NAMESPACE]
+0x00004A98   CALL bmi_call
+0x00004AA0       CMP R1 0
+0x00004AA4       BNE bmi_read_file_fail
 
-0x00004914       LI R4 BMI_BUF_READ
-0x0000491C       LDW R5 [R4 + BMI_HDR_PAYLOAD_LEN]  ; actual bytes returned
-0x00004920       CMP R5 0
-0x00004924       BEQ bmi_read_file_done
-0x0000492C       ADD R4 R4 BMI_HDR_SIZEOF
-0x00004930       MOV R1 R11
-0x00004934       MOV R2 R5
-0x00004938       BL copy_to_user
+0x00004AAC       LI R4 BMI_BUF_READ
+0x00004AB4       LDW R5 [R4 + BMI_HDR_PAYLOAD_LEN]  ; actual bytes returned
+0x00004AB8       CMP R5 0
+0x00004ABC       BEQ bmi_read_file_done
+0x00004AC4       ADD R4 R4 BMI_HDR_SIZEOF
+0x00004AC8       MOV R1 R11
+0x00004ACC       MOV R2 R5
+0x00004AD0       BL copy_to_user
 
-0x00004940       ADD R12 R12 R1
-0x00004944       ADD R9 R9 R1
-0x00004948       ADD R11 R11 R1
-0x0000494C       SUB R10 R10 R1
-0x00004950       CMP R1 R5
-0x00004954       BNE bmi_read_file_done
-0x0000495C       B bmi_read_file_loop
+0x00004AD8       ADD R12 R12 R1
+0x00004ADC       ADD R9 R9 R1
+0x00004AE0       ADD R11 R11 R1
+0x00004AE4       SUB R10 R10 R1
+0x00004AE8       CMP R1 R5
+0x00004AEC       BNE bmi_read_file_done
+0x00004AF4       B bmi_read_file_loop
 
 bmi_read_file_done:
-0x00004964       MOV R1 R12
-0x00004968       POP R12
-0x0000496C       POP R11
-0x00004970       POP R10
-0x00004974       POP R9
-0x00004978       POP R8
-0x0000497C       POP LR
-0x00004980       RET
+0x00004AFC       MOV R1 R12
+0x00004B00       POP R12
+0x00004B04       POP R11
+0x00004B08       POP R10
+0x00004B0C       POP R9
+0x00004B10       POP R8
+0x00004B14       POP LR
+0x00004B18       RET
 
 bmi_read_file_fail:
-0x00004984       LI  R1 ERR_IO
-0x0000498C       POP R12
-0x00004990       POP R11
-0x00004994       POP R10
-0x00004998       POP R9
-0x0000499C       POP R8
-0x000049A0       POP LR
-0x000049A4       RET
+0x00004B1C       LI  R1 ERR_IO
+0x00004B24       POP R12
+0x00004B28       POP R11
+0x00004B2C       POP R10
+0x00004B30       POP R9
+0x00004B34       POP R8
+0x00004B38       POP LR
+0x00004B3C       RET
 ;=====================================================================
 ; nsfs_write
 ; in:  R1 = file ptr, R2 = user buffer, R3 = length
 ; out: R1 = bytes written or errno
 ;=====================================================================
 nsfs_write:
-0x000049A8       PUSH LR
-0x000049AC       PUSH R6
-0x000049B0       PUSH R7
-0x000049B4       PUSH R8
-0x000049B8       PUSH R9
-0x000049BC       PUSH R10
-0x000049C0       PUSH R11
-0x000049C4       PUSH R12
+0x00004B40       PUSH LR
+0x00004B44       PUSH R6
+0x00004B48       PUSH R7
+0x00004B4C       PUSH R8
+0x00004B50       PUSH R9
+0x00004B54       PUSH R10
+0x00004B58       PUSH R11
+0x00004B5C       PUSH R12
 
-0x000049C8       MOV R8 R1                  ; file*
-0x000049CC       MOV R9 R2                  ; current user source
-0x000049D0       MOV R10 R3                 ; bytes remaining
-0x000049D4       LI R11 0                   ; total bytes written
+0x00004B60       MOV R8 R1                  ; file*
+0x00004B64       MOV R9 R2                  ; current user source
+0x00004B68       MOV R10 R3                 ; bytes remaining
+0x00004B6C       LI R11 0                   ; total bytes written
 
-0x000049DC       CMP R10 0
-0x000049E0       BEQ nsfs_write_done
+0x00004B74       CMP R10 0
+0x00004B78       BEQ nsfs_write_done
 
-0x000049E8       LDW R12 [R8 + FILE_INODE]
-0x000049EC       LDW R1 [R12 + INODE_TYPE]
-0x000049F0       LI R2 INODE_DIR
-0x000049F8       CMP R1 R2
-0x000049FC       BEQ nsfs_write_isdir
+0x00004B80       LDW R12 [R8 + FILE_INODE]
+0x00004B84       LDW R1 [R12 + INODE_TYPE]
+0x00004B88       LI R2 INODE_DIR
+0x00004B90       CMP R1 R2
+0x00004B94       BEQ nsfs_write_isdir
 
-0x00004A04       LDW R12 [R12 + INODE_PRIVATE]      ; nsfs node
-0x00004A08       CMP R12 0
-0x00004A0C       BEQ nsfs_write_io
+0x00004B9C       LDW R12 [R12 + INODE_PRIVATE]      ; nsfs node
+0x00004BA0       CMP R12 0
+0x00004BA4       BEQ nsfs_write_io
 
-0x00004A14       LDW R1 [R12 + NSFS_NODE_PATH]
-0x00004A18       BL get_path_len
-0x00004A20       MOV R6 R1                          ; path_len
+0x00004BAC       LDW R1 [R12 + NSFS_NODE_PATH]
+0x00004BB0       BL get_path_len
+0x00004BB8       MOV R6 R1                          ; path_len
 
-0x00004A24       LI R2 KBUFFER_SIZE
-0x00004A2C       SUB R2 R2 4
-0x00004A30       CMP R6 R2
-0x00004A34       BGE nsfs_write_inval
+0x00004BBC       LI R2 KBUFFER_SIZE
+0x00004BC4       SUB R2 R2 4
+0x00004BC8       CMP R6 R2
+0x00004BCC       BGE nsfs_write_inval
 
 nsfs_write_loop:
-0x00004A3C       CMP R10 0
-0x00004A40       BEQ nsfs_write_done
+0x00004BD4       CMP R10 0
+0x00004BD8       BEQ nsfs_write_done
 
     ; chunk = min(remaining, KBUFFER_SIZE - 4 - path_len)
-0x00004A48       LI R7 KBUFFER_SIZE
-0x00004A50       SUB R7 R7 4
-0x00004A54       SUB R7 R7 R6
-0x00004A58       CMP R10 R7
-0x00004A5C       BGT nsfs_write_chunk_ready
-0x00004A64       MOV R7 R10
+0x00004BE0       LI R7 KBUFFER_SIZE
+0x00004BE8       SUB R7 R7 4
+0x00004BEC       SUB R7 R7 R6
+0x00004BF0       CMP R10 R7
+0x00004BF4       BGT nsfs_write_chunk_ready
+0x00004BFC       MOV R7 R10
 nsfs_write_chunk_ready:
 
-0x00004A68       MOV R1 R9
-0x00004A6C       MOV R2 R7
-0x00004A70       LI R3 0                            ; read from user source
-0x00004A78       BL user_buffer_valid_range
-0x00004A80       CMP R1 1
-0x00004A84       BNE nsfs_write_fault
+0x00004C00       MOV R1 R9
+0x00004C04       MOV R2 R7
+0x00004C08       LI R3 0                            ; read from user source
+0x00004C10       BL user_buffer_valid_range
+0x00004C18       CMP R1 1
+0x00004C1C       BNE nsfs_write_fault
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00004A8C   LI R1 CURRENT_TASK
-0x00004A94   LDW R4 [R1]
+0x00004C24   LI R1 CURRENT_TASK
+0x00004C2C   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00004A98   LI R1 TASK_SIZE
-0x00004AA0   MUL R3 R4 R1
-0x00004AA4   LI R5 tasks
-0x00004AAC   ADD R5 R5 R3
+0x00004C30   LI R1 TASK_SIZE
+0x00004C38   MUL R3 R4 R1
+0x00004C3C   LI R5 tasks
+0x00004C44   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R4, R5            ; payload buffer
-0x00004AB0   LDW R4 [R5 + TASK_KBUF_WR_PTR]
-0x00004AB4       STW R6 [R4]                        ; u32 path_len
+0x00004C48   LDW R4 [R5 + TASK_KBUF_WR_PTR]
+0x00004C4C       STW R6 [R4]                        ; u32 path_len
 
-0x00004AB8       MOV R1 R4
-0x00004ABC       ADD R1 R1 4
-0x00004AC0       LDW R2 [R12 + NSFS_NODE_PATH]
-0x00004AC4       MOV R3 R6
-0x00004AC8       BL memcpy
+0x00004C50       MOV R1 R4
+0x00004C54       ADD R1 R1 4
+0x00004C58       LDW R2 [R12 + NSFS_NODE_PATH]
+0x00004C5C       MOV R3 R6
+0x00004C60       BL memcpy
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00004AD0   LI R1 CURRENT_TASK
-0x00004AD8   LDW R4 [R1]
+0x00004C68   LI R1 CURRENT_TASK
+0x00004C70   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00004ADC   LI R1 TASK_SIZE
-0x00004AE4   MUL R3 R4 R1
-0x00004AE8   LI R5 tasks
-0x00004AF0   ADD R5 R5 R3
+0x00004C74   LI R1 TASK_SIZE
+0x00004C7C   MUL R3 R4 R1
+0x00004C80   LI R5 tasks
+0x00004C88   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R4, R5
-0x00004AF4   LDW R4 [R5 + TASK_KBUF_WR_PTR]
-0x00004AF8       ADD R4 R4 4
-0x00004AFC       ADD R4 R4 R6                       ; data destination
-0x00004B00       MOV R1 R9
-0x00004B04       MOV R2 R7
-0x00004B08       BL copy_from_user
-0x00004B10       CMP R1 R7
-0x00004B14       BNE nsfs_write_fault
+0x00004C8C   LDW R4 [R5 + TASK_KBUF_WR_PTR]
+0x00004C90       ADD R4 R4 4
+0x00004C94       ADD R4 R4 R6                       ; data destination
+0x00004C98       MOV R1 R9
+0x00004C9C       MOV R2 R7
+0x00004CA0       BL copy_from_user
+0x00004CA8       CMP R1 R7
+0x00004CAC       BNE nsfs_write_fault
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00004B1C   LI R1 CURRENT_TASK
-0x00004B24   LDW R4 [R1]
+0x00004CB4   LI R1 CURRENT_TASK
+0x00004CBC   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00004B28   LI R1 TASK_SIZE
-0x00004B30   MUL R3 R4 R1
-0x00004B34   LI R5 tasks
-0x00004B3C   ADD R5 R5 R3
+0x00004CC0   LI R1 TASK_SIZE
+0x00004CC8   MUL R3 R4 R1
+0x00004CCC   LI R5 tasks
+0x00004CD4   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R2, R5            ; bmi payload source
-0x00004B40   LDW R2 [R5 + TASK_KBUF_WR_PTR]
-0x00004B44       MOV R1 FILE_APPEND
-0x00004B48       ADD R3 R7 R6
-0x00004B4C       ADD R3 R3 4
-0x00004B50       LDW R4 [R12 + NSFS_NODE_NAMESPACE]
-0x00004B54   CALL bmi_call
-0x00004B5C       CMP R1 0
-0x00004B60       BNE nsfs_write_io
+0x00004CD8   LDW R2 [R5 + TASK_KBUF_WR_PTR]
+0x00004CDC       MOV R1 FILE_APPEND
+0x00004CE0       ADD R3 R7 R6
+0x00004CE4       ADD R3 R3 4
+0x00004CE8       LDW R4 [R12 + NSFS_NODE_NAMESPACE]
+0x00004CEC   CALL bmi_call
+0x00004CF4       CMP R1 0
+0x00004CF8       BNE nsfs_write_io
 
-0x00004B68       ADD R11 R11 R7
-0x00004B6C       ADD R9 R9 R7
-0x00004B70       SUB R10 R10 R7
+0x00004D00       ADD R11 R11 R7
+0x00004D04       ADD R9 R9 R7
+0x00004D08       SUB R10 R10 R7
 
-0x00004B74       LDW R1 [R8 + FILE_OFFSET]
-0x00004B78       ADD R1 R1 R7
-0x00004B7C       STW R1 [R8 + FILE_OFFSET]
-0x00004B80       LDW R1 [R12 + NSFS_NODE_SIZE]
-0x00004B84       ADD R1 R1 R7
-0x00004B88       STW R1 [R12 + NSFS_NODE_SIZE]
+0x00004D0C       LDW R1 [R8 + FILE_OFFSET]
+0x00004D10       ADD R1 R1 R7
+0x00004D14       STW R1 [R8 + FILE_OFFSET]
+0x00004D18       LDW R1 [R12 + NSFS_NODE_SIZE]
+0x00004D1C       ADD R1 R1 R7
+0x00004D20       STW R1 [R12 + NSFS_NODE_SIZE]
 
-0x00004B8C       B nsfs_write_loop
+0x00004D24       B nsfs_write_loop
 
 nsfs_write_done:
-0x00004B94       LI R1 NSFS_DEFAULT_NS
-0x00004B9C       BL nsfs_refresh_index
-0x00004BA4       MOV R1 R11
-0x00004BA8       B nsfs_write_return
+0x00004D2C       LI R1 NSFS_DEFAULT_NS
+0x00004D34       BL nsfs_refresh_index
+0x00004D3C       MOV R1 R11
+0x00004D40       B nsfs_write_return
 
 nsfs_write_fault:
-0x00004BB0       LI R1 ERR_FAULT
-0x00004BB8       B nsfs_write_return
+0x00004D48       LI R1 ERR_FAULT
+0x00004D50       B nsfs_write_return
 
 nsfs_write_isdir:
-0x00004BC0       LI R1 ERR_ISDIR
-0x00004BC8       B nsfs_write_return
+0x00004D58       LI R1 ERR_ISDIR
+0x00004D60       B nsfs_write_return
 
 nsfs_write_inval:
-0x00004BD0       LI R1 ERR_INVAL
-0x00004BD8       B nsfs_write_return
+0x00004D68       LI R1 ERR_INVAL
+0x00004D70       B nsfs_write_return
 
 nsfs_write_io:
-0x00004BE0       LI R1 ERR_IO
+0x00004D78       LI R1 ERR_IO
 
 nsfs_write_return:
-0x00004BE8       POP R12
-0x00004BEC       POP R11
-0x00004BF0       POP R10
-0x00004BF4       POP R9
-0x00004BF8       POP R8
-0x00004BFC       POP R7
-0x00004C00       POP R6
-0x00004C04       POP LR
-0x00004C08       RET
+0x00004D80       POP R12
+0x00004D84       POP R11
+0x00004D88       POP R10
+0x00004D8C       POP R9
+0x00004D90       POP R8
+0x00004D94       POP R7
+0x00004D98       POP R6
+0x00004D9C       POP LR
+0x00004DA0       RET
 ;=====================================================================
 ; nsfs_readdir - read next directory entries from NSFS overlay
 ; in:  R1 = file ptr, R2 = userspace dirent buffer
 ; out: R1 = 1 entry, 0 EOF, or errno
 ;=====================================================================
 nsfs_readdir:
-0x00004C0C       PUSH LR
-0x00004C10       PUSH R8
-0x00004C14       PUSH R9
-0x00004C18       PUSH R10
-0x00004C1C       PUSH R11
-0x00004C20       PUSH R12
+0x00004DA4       PUSH LR
+0x00004DA8       PUSH R8
+0x00004DAC       PUSH R9
+0x00004DB0       PUSH R10
+0x00004DB4       PUSH R11
+0x00004DB8       PUSH R12
 
-0x00004C24       MOV R8 R2              ; R8 = userspace dirent buffer ptr
-0x00004C28       PUSH R8
-0x00004C2C       MOV R12 R1             ; R12 = file ptr
+0x00004DBC       MOV R8 R2              ; R8 = userspace dirent buffer ptr
+0x00004DC0       PUSH R8
+0x00004DC4       MOV R12 R1             ; R12 = file ptr
 
-0x00004C30       LI R3 DIRENT_SIZEOF
-0x00004C38       MOV R1 R8
-0x00004C3C       LI R2 DIRENT_SIZEOF
-0x00004C44       LI R3 1
-0x00004C4C       BL user_buffer_valid_range
-0x00004C54       CMP R1 1
-0x00004C58       BNE nsfs_readdir_fault
+0x00004DC8       LI R3 DIRENT_SIZEOF
+0x00004DD0       MOV R1 R8
+0x00004DD4       LI R2 DIRENT_SIZEOF
+0x00004DDC       LI R3 1
+0x00004DE4       BL user_buffer_valid_range
+0x00004DEC       CMP R1 1
+0x00004DF0       BNE nsfs_readdir_fault
 
-0x00004C60       LDW R4 [R12 + FILE_INODE]
-0x00004C64       LDW R5 [R4 + INODE_PRIVATE]
-0x00004C68       CMP R5 0
-0x00004C6C       BEQ nsfs_readdir_eof_no_node
-0x00004C74       LDW R10 [R5 + NSFS_NODE_NAMESPACE]
-0x00004C78       LDW R2 [R5 + NSFS_NODE_PATH]
-0x00004C7C       MOV R1 R10
-0x00004C80       BL nsfs_find_dir_id
-0x00004C88       LI R2 -1
-0x00004C90       CMP R1 R2
-0x00004C94       BEQ nsfs_readdir_invalid_dir
-0x00004C9C       MOV R9 R1
-0x00004CA0       LDW R11 [R12 + FILE_OFFSET]
+0x00004DF8       LDW R4 [R12 + FILE_INODE]
+0x00004DFC       LDW R5 [R4 + INODE_PRIVATE]
+0x00004E00       CMP R5 0
+0x00004E04       BEQ nsfs_readdir_eof_no_node
+0x00004E0C       LDW R10 [R5 + NSFS_NODE_NAMESPACE]
+0x00004E10       LDW R2 [R5 + NSFS_NODE_PATH]
+0x00004E14       MOV R1 R10
+0x00004E18       BL nsfs_find_dir_id
+0x00004E20       LI R2 -1
+0x00004E28       CMP R1 R2
+0x00004E2C       BEQ nsfs_readdir_invalid_dir
+0x00004E34       MOV R9 R1
+0x00004E38       LDW R11 [R12 + FILE_OFFSET]
 
 nsfs_readdir_scan:
-0x00004CA4       LI R1 nsfs_dir_index_count
-0x00004CAC       LDW R1 [R1]
-0x00004CB0       CMP R11 R1
-0x00004CB4       BGE nsfs_readdir_eof
+0x00004E3C       LI R1 nsfs_dir_index_count
+0x00004E44       LDW R1 [R1]
+0x00004E48       CMP R11 R1
+0x00004E4C       BGE nsfs_readdir_eof
 
-0x00004CBC       LI R7 NSFS_DIR_IDX_SIZEOF
-0x00004CC4       MUL R7 R11 R7
-0x00004CC8       LI R6 nsfs_dir_index
-0x00004CD0       ADD R7 R6 R7
+0x00004E54       LI R7 NSFS_DIR_IDX_SIZEOF
+0x00004E5C       MUL R7 R11 R7
+0x00004E60       LI R6 nsfs_dir_index
+0x00004E68       ADD R7 R6 R7
 
-0x00004CD4       LDW R1 [R7 + NSFS_DIR_IDX_NS]
-0x00004CD8       CMP R1 R10
-0x00004CDC       BNE nsfs_readdir_next
-0x00004CE4       LDW R1 [R7 + NSFS_DIR_IDX_PARENT]
-0x00004CE8       CMP R1 R9
-0x00004CEC       BNE nsfs_readdir_next
+0x00004E6C       LDW R1 [R7 + NSFS_DIR_IDX_NS]
+0x00004E70       CMP R1 R10
+0x00004E74       BNE nsfs_readdir_next
+0x00004E7C       LDW R1 [R7 + NSFS_DIR_IDX_PARENT]
+0x00004E80       CMP R1 R9
+0x00004E84       BNE nsfs_readdir_next
 
-0x00004CF4       LDW R8 [R7 + NSFS_DIR_IDX_INDEX]
+0x00004E8C       LDW R8 [R7 + NSFS_DIR_IDX_INDEX]
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00004CF8   LI R1 CURRENT_TASK
-0x00004D00   LDW R4 [R1]
+0x00004E90   LI R1 CURRENT_TASK
+0x00004E98   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00004D04   LI R1 TASK_SIZE
-0x00004D0C   MUL R3 R4 R1
-0x00004D10   LI R5 tasks
-0x00004D18   ADD R5 R5 R3
+0x00004E9C   LI R1 TASK_SIZE
+0x00004EA4   MUL R3 R4 R1
+0x00004EA8   LI R5 tasks
+0x00004EB0   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R1, R5
-0x00004D1C   LDW R1 [R5 + TASK_KBUF_WR_PTR]
+0x00004EB4   LDW R1 [R5 + TASK_KBUF_WR_PTR]
 
-0x00004D20       LI R3 NSFS_INDEX_ENTRY_SIZEOF
-0x00004D28       MUL R3 R8 R3
-0x00004D2C       LI R6 nsfs_index_table
-0x00004D34       ADD R3 R6 R3
+0x00004EB8       LI R3 NSFS_INDEX_ENTRY_SIZEOF
+0x00004EC0       MUL R3 R8 R3
+0x00004EC4       LI R6 nsfs_index_table
+0x00004ECC       ADD R3 R6 R3
 
-0x00004D38       MOV R2 R8
-0x00004D3C       ADD R2 R2 1
-0x00004D40       STW R2 [R1 + DIRENT_INODE]
-0x00004D44       LDW R2 [R3 + NSFS_INDEX_SIZE]
-0x00004D48       STW R2 [R1 + DIRENT_SIZE]
-0x00004D4C       LDW R2 [R7 + NSFS_DIR_IDX_TYPE]
-0x00004D50       CMP R2 NSFS_TYPE_DIR
-0x00004D54       BEQ nsfs_readdir_type_dir
-0x00004D5C       LI R2 DT_REG
-0x00004D64       B nsfs_readdir_type_done
+0x00004ED0       MOV R2 R8
+0x00004ED4       ADD R2 R2 1
+0x00004ED8       STW R2 [R1 + DIRENT_INODE]
+0x00004EDC       LDW R2 [R3 + NSFS_INDEX_SIZE]
+0x00004EE0       STW R2 [R1 + DIRENT_SIZE]
+0x00004EE4       LDW R2 [R7 + NSFS_DIR_IDX_TYPE]
+0x00004EE8       CMP R2 NSFS_TYPE_DIR
+0x00004EEC       BEQ nsfs_readdir_type_dir
+0x00004EF4       LI R2 DT_REG
+0x00004EFC       B nsfs_readdir_type_done
 nsfs_readdir_type_dir:
-0x00004D6C       LI R2 DT_DIR
+0x00004F04       LI R2 DT_DIR
 nsfs_readdir_type_done:
-0x00004D74       STW R2 [R1 + DIRENT_TYPE]
+0x00004F0C       STW R2 [R1 + DIRENT_TYPE]
 
-0x00004D78       ADD R2 R11 1
-0x00004D7C       STW R2 [R12 + FILE_OFFSET]
+0x00004F10       ADD R2 R11 1
+0x00004F14       STW R2 [R12 + FILE_OFFSET]
 
-0x00004D80       LDW R2 [R7 + NSFS_DIR_IDX_NAME]
-0x00004D84       ADD R3 R1 DIRENT_NAME
-0x00004D88       LI R6 0
+0x00004F18       LDW R2 [R7 + NSFS_DIR_IDX_NAME]
+0x00004F1C       ADD R3 R1 DIRENT_NAME
+0x00004F20       LI R6 0
 nsfs_readdir_copy_name:
-0x00004D90       CMP R6 63
-0x00004D94       BGE nsfs_readdir_copy_done
-0x00004D9C       LDB R5 [R2 + R6]
-0x00004DA0       CMP R5 0
-0x00004DA4       BEQ nsfs_readdir_copy_done
-0x00004DAC       CMP R5 47
-0x00004DB0       BEQ nsfs_readdir_copy_done
-0x00004DB8       STB R5 [R3 + R6]
-0x00004DBC       ADD R6 R6 1
-0x00004DC0       B nsfs_readdir_copy_name
+0x00004F28       CMP R6 63
+0x00004F2C       BGE nsfs_readdir_copy_done
+0x00004F34       LDB R5 [R2 + R6]
+0x00004F38       CMP R5 0
+0x00004F3C       BEQ nsfs_readdir_copy_done
+0x00004F44       CMP R5 47
+0x00004F48       BEQ nsfs_readdir_copy_done
+0x00004F50       STB R5 [R3 + R6]
+0x00004F54       ADD R6 R6 1
+0x00004F58       B nsfs_readdir_copy_name
 nsfs_readdir_copy_done:
-0x00004DC8       LI R5 0
-0x00004DD0       STB R5 [R3 + R6]
+0x00004F60       LI R5 0
+0x00004F68       STB R5 [R3 + R6]
 
-0x00004DD4       LI R2 DIRENT_SIZEOF
-0x00004DDC       MOV R4 R1
-0x00004DE0       POP R1
-0x00004DE4       BL copy_to_user
-0x00004DEC       CMP R1 DIRENT_SIZEOF
-0x00004DF0       BNE nsfs_readdir_fault_after_pop
-0x00004DF8       MOV R1 DIRENT_SIZEOF
-0x00004DFC       POP R12
-0x00004E00       POP R11
-0x00004E04       POP R10
-0x00004E08       POP R9
-0x00004E0C       POP R8
-0x00004E10       POP LR
-0x00004E14       RET
+0x00004F6C       LI R2 DIRENT_SIZEOF
+0x00004F74       MOV R4 R1
+0x00004F78       POP R1
+0x00004F7C       BL copy_to_user
+0x00004F84       CMP R1 DIRENT_SIZEOF
+0x00004F88       BNE nsfs_readdir_fault_after_pop
+0x00004F90       MOV R1 DIRENT_SIZEOF
+0x00004F94       POP R12
+0x00004F98       POP R11
+0x00004F9C       POP R10
+0x00004FA0       POP R9
+0x00004FA4       POP R8
+0x00004FA8       POP LR
+0x00004FAC       RET
 
 nsfs_readdir_next:
-0x00004E18       ADD R11 R11 1
-0x00004E1C       B nsfs_readdir_scan
+0x00004FB0       ADD R11 R11 1
+0x00004FB4       B nsfs_readdir_scan
 
 nsfs_readdir_eof:
-0x00004E24       STW R11 [R12 + FILE_OFFSET]
+0x00004FBC       STW R11 [R12 + FILE_OFFSET]
 
 nsfs_readdir_eof_no_node:
-0x00004E28       POP R1
-0x00004E2C       LI R1 0
-0x00004E34       POP R12
-0x00004E38       POP R11
-0x00004E3C       POP R10
-0x00004E40       POP R9
-0x00004E44       POP R8
-0x00004E48       POP LR
-0x00004E4C       RET
+0x00004FC0       POP R1
+0x00004FC4       LI R1 0
+0x00004FCC       POP R12
+0x00004FD0       POP R11
+0x00004FD4       POP R10
+0x00004FD8       POP R9
+0x00004FDC       POP R8
+0x00004FE0       POP LR
+0x00004FE4       RET
 
 nsfs_readdir_invalid_dir:
-0x00004E50       POP R1
-0x00004E54       LI R1 ERR_INVAL
-0x00004E5C       POP R12
-0x00004E60       POP R11
-0x00004E64       POP R10
-0x00004E68       POP R9
-0x00004E6C       POP R8
-0x00004E70       POP LR
-0x00004E74       RET
+0x00004FE8       POP R1
+0x00004FEC       LI R1 ERR_INVAL
+0x00004FF4       POP R12
+0x00004FF8       POP R11
+0x00004FFC       POP R10
+0x00005000       POP R9
+0x00005004       POP R8
+0x00005008       POP LR
+0x0000500C       RET
 
 nsfs_readdir_fault:
-0x00004E78       POP R1
+0x00005010       POP R1
 nsfs_readdir_fault_after_pop:
-0x00004E7C       LI R1 ERR_FAULT
-0x00004E84       POP R12
-0x00004E88       POP R11
-0x00004E8C       POP R10
-0x00004E90       POP R9
-0x00004E94       POP R8
-0x00004E98       POP LR
-0x00004E9C       RET
+0x00005014       LI R1 ERR_FAULT
+0x0000501C       POP R12
+0x00005020       POP R11
+0x00005024       POP R10
+0x00005028       POP R9
+0x0000502C       POP R8
+0x00005030       POP LR
+0x00005034       RET
 ;=====================================================================
 ; nsfs_create - create a new file in the NSFS overlay
 ; in:  R1 = pathname, R2 = mode/type flags, R3 namespace (in future, for now we use default namespace only)
 ; out: R1 = inode ptr if created, or errno
 ;=====================================================================
 nsfs_create:
-0x00004EA0       PUSH LR
-0x00004EA4       PUSH R6
-0x00004EA8       PUSH R8
-0x00004EAC       PUSH R9
-0x00004EB0       PUSH R10
-0x00004EB4       MOV  R8  R1
-0x00004EB8       MOV  R9  R2
-0x00004EBC       MOV  R10 R3
-0x00004EC0       LI   R10 NSFS_DEFAULT_NS         ; Defaut NS for now
+0x00005038       PUSH LR
+0x0000503C       PUSH R6
+0x00005040       PUSH R8
+0x00005044       PUSH R9
+0x00005048       PUSH R10
+0x0000504C       MOV  R8  R1
+0x00005050       MOV  R9  R2
+0x00005054       MOV  R10 R3
+0x00005058       LI   R10 NSFS_DEFAULT_NS         ; Defaut NS for now
   ;  MOV  R6  R10                      ; namespace
     ; TODO: FILE_CREATE over BMI, then nsfs_lookup can materialize inode.
-0x00004EC8       MOV  R2  R8                       ; R2 = pathname
-0x00004ECC       BL   get_path_len                 ; get length of the pathname string
-0x00004ED4       mov  R3 R1                        ; R3 = length of the pathname string
+0x00005060       MOV  R2  R8                       ; R2 = pathname
+0x00005064       BL   get_path_len                 ; get length of the pathname string
+0x0000506C       mov  R3 R1                        ; R3 = length of the pathname string
     ; create a new nsfs_node and add it to the index table, then call nsfs_lookup to get the inode
-0x00004ED8       MOV  R1 FILE_CREATE              ;opcode FILE_CREATE
-0x00004EDC       MOV  R4 R10                        ; at this time we work with default namespace only
-0x00004EE0   CALL bmi_call
+0x00005070       MOV  R1 FILE_CREATE              ;opcode FILE_CREATE
+0x00005074       MOV  R4 R10                        ; at this time we work with default namespace only
+0x00005078   CALL bmi_call
     ;check bmi_call return status
-0x00004EE8       CMP  R1 0
-0x00004EEC       BNE  nsfs_create_fail
+0x00005080       CMP  R1 0
+0x00005084       BNE  nsfs_create_fail
     ; refresh the index table
-0x00004EF4       MOV R1 R10                        ; at this time we work with default namespace only
-0x00004EF8       BL nsfs_refresh_index
-0x00004F00       CMP R1 0
-0x00004F04       BNE nsfs_create_fail
+0x0000508C       MOV R1 R10                        ; at this time we work with default namespace only
+0x00005090       BL nsfs_refresh_index
+0x00005098       CMP R1 0
+0x0000509C       BNE nsfs_create_fail
     ;file created, now lookup the new file in the index table to get its inode
-0x00004F0C       MOV R1 R8
+0x000050A4       MOV R1 R8
     ; find file and create inode for the newly created file
-0x00004F10       BL nsfs_lookup
-0x00004F18       cmp R1 0
-0x00004F1C       BEQ nsfs_create_fail
+0x000050A8       BL nsfs_lookup
+0x000050B0       cmp R1 0
+0x000050B4       BEQ nsfs_create_fail
     ;inode found, return inode ptr in R1
-0x00004F24       POP R10
-0x00004F28       POP R9
-0x00004F2C       POP R8
-0x00004F30       POP R6
-0x00004F34       POP LR
-0x00004F38       RET
+0x000050BC       POP R10
+0x000050C0       POP R9
+0x000050C4       POP R8
+0x000050C8       POP R6
+0x000050CC       POP LR
+0x000050D0       RET
 
 nsfs_create_fail:
-0x00004F3C       LI R1 ERR_NOENT
-0x00004F44       POP R10
-0x00004F48       POP R9
-0x00004F4C       POP R8
-0x00004F50       POP R6
-0x00004F54       POP LR
-0x00004F58       RET
+0x000050D4       LI R1 ERR_NOENT
+0x000050DC       POP R10
+0x000050E0       POP R9
+0x000050E4       POP R8
+0x000050E8       POP R6
+0x000050EC       POP LR
+0x000050F0       RET
 
 ;=====================================================================
 ; get_path_len - get length of a NUL-terminated string
@@ -3773,22 +3869,22 @@ nsfs_create_fail:
 ; out: R1 = length of string (not including NUL)
 ;=====================================================================
 get_path_len:
-0x00004F5C       PUSH LR
-0x00004F60       PUSH R2
-0x00004F64       PUSH R3
-0x00004F68       LI R2 0
+0x000050F4       PUSH LR
+0x000050F8       PUSH R2
+0x000050FC       PUSH R3
+0x00005100       LI R2 0
 get_path_len_loop:
-0x00004F70       LDB R3 [R1 + R2]
-0x00004F74       CMP R3 0
-0x00004F78       BEQ get_path_len_done
-0x00004F80       ADD R2 R2 1
-0x00004F84       B get_path_len_loop
+0x00005108       LDB R3 [R1 + R2]
+0x0000510C       CMP R3 0
+0x00005110       BEQ get_path_len_done
+0x00005118       ADD R2 R2 1
+0x0000511C       B get_path_len_loop
 get_path_len_done:
-0x00004F8C       MOV R1 R2
-0x00004F90       POP R3
-0x00004F94       POP R2
-0x00004F98       POP LR
-0x00004F9C       RET
+0x00005124       MOV R1 R2
+0x00005128       POP R3
+0x0000512C       POP R2
+0x00005130       POP LR
+0x00005134       RET
 
 ;=====================================================================
 ; nsfs_unlink - remove a file from the NSFS overlay
@@ -3797,49 +3893,49 @@ get_path_len_done:
 ;=====================================================================
 
 nsfs_unlink:
-0x00004FA0       PUSH LR
-0x00004FA4       PUSH R6
-0x00004FA8       PUSH R8
-0x00004FAC       PUSH R9
-0x00004FB0       PUSH R10
-0x00004FB4       MOV  R8  R1
-0x00004FB8       MOV  R9  R2
-0x00004FBC       MOV  R10 R3
-0x00004FC0       LI   R10 NSFS_DEFAULT_NS         ; Defaut NS for now
+0x00005138       PUSH LR
+0x0000513C       PUSH R6
+0x00005140       PUSH R8
+0x00005144       PUSH R9
+0x00005148       PUSH R10
+0x0000514C       MOV  R8  R1
+0x00005150       MOV  R9  R2
+0x00005154       MOV  R10 R3
+0x00005158       LI   R10 NSFS_DEFAULT_NS         ; Defaut NS for now
     ; TODO: FILE_DELETE over BMI and create whiteout when shadowing tarfs.
     ; in future
-0x00004FC8       MOV  R2  R8                       ; R2 = pathname
-0x00004FCC       BL   get_path_len                 ; get length of the pathname string
-0x00004FD4       mov  R3 R1                        ; R3 = length of the pathname string
+0x00005160       MOV  R2  R8                       ; R2 = pathname
+0x00005164       BL   get_path_len                 ; get length of the pathname string
+0x0000516C       mov  R3 R1                        ; R3 = length of the pathname string
     ; bmi_call removes the object from the host JSON KV store.
     ; After nsfs_refresh_index, nsfs_lookup will no longer find it.
-0x00004FD8       MOV  R1 FILE_DELETE              ;opcode FILE_DELETE
-0x00004FDC       MOV  R4 R10                        ; at this time we work with default namespace only
-0x00004FE0   CALL bmi_call
+0x00005170       MOV  R1 FILE_DELETE              ;opcode FILE_DELETE
+0x00005174       MOV  R4 R10                        ; at this time we work with default namespace only
+0x00005178   CALL bmi_call
     ;check bmi_call return status
-0x00004FE8       CMP  R1 0
-0x00004FEC       BNE  nsfs_unlink_fail
+0x00005180       CMP  R1 0
+0x00005184       BNE  nsfs_unlink_fail
     ; refresh the index table
-0x00004FF4       MOV R1 R10                        ; at this time we work with default namespace only
-0x00004FF8       BL nsfs_refresh_index
-0x00005000       CMP R1 0
-0x00005004       BNE nsfs_unlink_fail
+0x0000518C       MOV R1 R10                        ; at this time we work with default namespace only
+0x00005190       BL nsfs_refresh_index
+0x00005198       CMP R1 0
+0x0000519C       BNE nsfs_unlink_fail
     ;file deleted we done here now lookup is needed
-0x0000500C       POP R10
-0x00005010       POP R9
-0x00005014       POP R8
-0x00005018       POP R6
-0x0000501C       POP LR
-0x00005020       RET
+0x000051A4       POP R10
+0x000051A8       POP R9
+0x000051AC       POP R8
+0x000051B0       POP R6
+0x000051B4       POP LR
+0x000051B8       RET
 
 nsfs_unlink_fail:
-0x00005024       LI R1 ERR_NOENT
-0x0000502C       POP R10
-0x00005030       POP R9
-0x00005034       POP R8
-0x00005038       POP R6
-0x0000503C       POP LR
-0x00005040       RET
+0x000051BC       LI R1 ERR_NOENT
+0x000051C4       POP R10
+0x000051C8       POP R9
+0x000051CC       POP R8
+0x000051D0       POP R6
+0x000051D4       POP LR
+0x000051D8       RET
 
 ;=====================================================================
 ; nsfs_mkdir - create a new directory in the NSFS overlay
@@ -3851,31 +3947,31 @@ nsfs_unlink_fail:
 ;=====================================================================
 
 nsfs_mkdir:
-0x00005044       PUSH LR
-0x00005048       PUSH R6
-0x0000504C       PUSH R8
-0x00005050       PUSH R9
-0x00005054       PUSH R10
+0x000051DC       PUSH LR
+0x000051E0       PUSH R6
+0x000051E4       PUSH R8
+0x000051E8       PUSH R9
+0x000051EC       PUSH R10
 
-0x00005058       MOV R8  R1                  ; pathname
-0x0000505C       MOV R10 R2                 ; namespace
+0x000051F0       MOV R8  R1                  ; pathname
+0x000051F4       MOV R10 R2                 ; namespace
 
-0x00005060       LI  R10 NSFS_DEFAULT_NS    ; default namespace for now
+0x000051F8       LI  R10 NSFS_DEFAULT_NS    ; default namespace for now
 
-0x00005068       MOV R2 R8
-0x0000506C       BL  get_path_len
+0x00005200       MOV R2 R8
+0x00005204       BL  get_path_len
 
-0x00005074       MOV R3 R1
-0x00005078       LI  R1 DIR_CREATE
-0x00005080       MOV R4 R10
-0x00005084   CALL bmi_call
-0x0000508C       CMP R1 0
-0x00005090       BNE nsfs_mkdir_fail
+0x0000520C       MOV R3 R1
+0x00005210       LI  R1 DIR_CREATE
+0x00005218       MOV R4 R10
+0x0000521C   CALL bmi_call
+0x00005224       CMP R1 0
+0x00005228       BNE nsfs_mkdir_fail
 
-0x00005098       MOV R1 R10
-0x0000509C       BL  nsfs_refresh_index
-0x000050A4       CMP R1 0
-0x000050A8       BNE nsfs_mkdir_fail
+0x00005230       MOV R1 R10
+0x00005234       BL  nsfs_refresh_index
+0x0000523C       CMP R1 0
+0x00005240       BNE nsfs_mkdir_fail
 
    ; probably we dont need to search for created dir if bmi_call and refresh are success
    ; MOV R1 R8
@@ -3883,21 +3979,21 @@ nsfs_mkdir:
    ; CMP R1 0
    ; BEQ nsfs_mkdir_fail
 
-0x000050B0       POP R10
-0x000050B4       POP R9
-0x000050B8       POP R8
-0x000050BC       POP R6
-0x000050C0       POP LR
-0x000050C4       RET
+0x00005248       POP R10
+0x0000524C       POP R9
+0x00005250       POP R8
+0x00005254       POP R6
+0x00005258       POP LR
+0x0000525C       RET
 
 nsfs_mkdir_fail:
-0x000050C8       LI R1 ERR_NOENT
-0x000050D0       POP R10
-0x000050D4       POP R9
-0x000050D8       POP R8
-0x000050DC       POP R6
-0x000050E0       POP LR
-0x000050E4       RET
+0x00005260       LI R1 ERR_NOENT
+0x00005268       POP R10
+0x0000526C       POP R9
+0x00005270       POP R8
+0x00005274       POP R6
+0x00005278       POP LR
+0x0000527C       RET
 
 ;=========================================================
 ; nsfs_rmdir
@@ -3905,34 +4001,34 @@ nsfs_mkdir_fail:
 ; out: R1 = 0 or errno
 ;=========================================================
 nsfs_rmdir:
-0x000050E8       PUSH LR
-0x000050EC       PUSH R6
-0x000050F0       PUSH R8
-0x000050F4       PUSH R9
-0x000050F8       PUSH R10
+0x00005280       PUSH LR
+0x00005284       PUSH R6
+0x00005288       PUSH R8
+0x0000528C       PUSH R9
+0x00005290       PUSH R10
 
-0x000050FC       MOV R8 R1                  ; pathname
-0x00005100       MOV R10 R2                 ; namespace
+0x00005294       MOV R8 R1                  ; pathname
+0x00005298       MOV R10 R2                 ; namespace
 
-0x00005104       LI  R10 NSFS_DEFAULT_NS    ; default namespace for now
+0x0000529C       LI  R10 NSFS_DEFAULT_NS    ; default namespace for now
 
-0x0000510C       MOV R2 R8
-0x00005110       BL  get_path_len
-0x00005118       MOV R3 R1
+0x000052A4       MOV R2 R8
+0x000052A8       BL  get_path_len
+0x000052B0       MOV R3 R1
 
-0x0000511C       LI  R1 DIR_DELETE
-0x00005124       MOV R4 R10
+0x000052B4       LI  R1 DIR_DELETE
+0x000052BC       MOV R4 R10
 
-0x00005128   CALL bmi_call
+0x000052C0   CALL bmi_call
 
-0x00005130       CMP R1 0
-0x00005134       BNE nsfs_rmdir_fail
+0x000052C8       CMP R1 0
+0x000052CC       BNE nsfs_rmdir_fail
 
-0x0000513C       MOV R1 R10
-0x00005140       BL  nsfs_refresh_index
+0x000052D4       MOV R1 R10
+0x000052D8       BL  nsfs_refresh_index
 
-0x00005148       CMP R1 0
-0x0000514C       BNE nsfs_rmdir_fail
+0x000052E0       CMP R1 0
+0x000052E4       BNE nsfs_rmdir_fail
     ; R1 = 0 here
     ; we dont need to make extra nsfs_lookup call here
     ;as we just deleted the directory and we dont need
@@ -3943,21 +4039,21 @@ nsfs_rmdir:
   ;  CMP R1 0
   ;  BNE nsfs_rmdir_fail
 
-0x00005154       POP R10
-0x00005158       POP R9
-0x0000515C       POP R8
-0x00005160       POP R6
-0x00005164       POP LR
-0x00005168       RET
+0x000052EC       POP R10
+0x000052F0       POP R9
+0x000052F4       POP R8
+0x000052F8       POP R6
+0x000052FC       POP LR
+0x00005300       RET
 
 nsfs_rmdir_fail:
-0x0000516C       LI R1 ERR_NOENT
-0x00005174       POP R10
-0x00005178       POP R9
-0x0000517C       POP R8
-0x00005180       POP R6
-0x00005184       POP LR
-0x00005188       RET
+0x00005304       LI R1 ERR_NOENT
+0x0000530C       POP R10
+0x00005310       POP R9
+0x00005314       POP R8
+0x00005318       POP R6
+0x0000531C       POP LR
+0x00005320       RET
 
 ;=====================================================================
 ; nsfs_build_dir_cache_all
@@ -3970,151 +4066,151 @@ nsfs_rmdir_fail:
 ; out: R1 = 0
 ;=====================================================================
 nsfs_build_dir_cache_all:
-0x0000518C       PUSH LR
-0x00005190       PUSH R8
-0x00005194       PUSH R9
-0x00005198       PUSH R10
-0x0000519C       PUSH R11
-0x000051A0       PUSH R12
+0x00005324       PUSH LR
+0x00005328       PUSH R8
+0x0000532C       PUSH R9
+0x00005330       PUSH R10
+0x00005334       PUSH R11
+0x00005338       PUSH R12
 
     ; Rebuild from scratch so deleted/changed entries cannot leave stale IDs.
     ; Directory IDs are array indices; child entries store those IDs as parents.
-0x000051A4       LI R1 nsfs_dir_count
-0x000051AC       LI R2 0
-0x000051B4       STW R2 [R1]
-0x000051B8       LI R1 nsfs_dir_index_count
-0x000051C0       LI R2 0
-0x000051C8       STW R2 [R1]
+0x0000533C       LI R1 nsfs_dir_count
+0x00005344       LI R2 0
+0x0000534C       STW R2 [R1]
+0x00005350       LI R1 nsfs_dir_index_count
+0x00005358       LI R2 0
+0x00005360       STW R2 [R1]
 
     ; Seed the default root even when the namespace has no indexed objects.
     ; The namespace loop below adds one root per reported namespace; the
     ; duplicate default root is ignored by nsfs_add_dir_to_cache.
-0x000051CC       LI R1 NSFS_DEFAULT_NS
-0x000051D4       LI R2 nsfs_root_path
-0x000051DC       BL nsfs_add_dir_to_cache
-0x000051E4       LI R2 -1
-0x000051EC       CMP R1 R2
-0x000051F0       BEQ nsfs_build_dir_cache_full
+0x00005364       LI R1 NSFS_DEFAULT_NS
+0x0000536C       LI R2 nsfs_root_path
+0x00005374       BL nsfs_add_dir_to_cache
+0x0000537C       LI R2 -1
+0x00005384       CMP R1 R2
+0x00005388       BEQ nsfs_build_dir_cache_full
 
     ; Add roots first so every namespace has a parent for top-level objects.
-0x000051F8       LI R8 0
+0x00005390       LI R8 0
 
 nsfs_build_root_loop:
-0x00005200       LI R1 nsfs_namespace_count
-0x00005208       LDW R1 [R1]
-0x0000520C       CMP R8 R1
-0x00005210       BGE nsfs_build_dir_table_start
+0x00005398       LI R1 nsfs_namespace_count
+0x000053A0       LDW R1 [R1]
+0x000053A4       CMP R8 R1
+0x000053A8       BGE nsfs_build_dir_table_start
 
     ; R8 is the namespace_ids[] index; each call either finds the existing
     ; root or appends it and returns its directory ID in R1.
-0x00005218       LI R1 nsfs_namespace_ids
-0x00005220       LI R2 4
-0x00005228       MUL R2 R8 R2
-0x0000522C       ADD R1 R1 R2
-0x00005230       LDW R1 [R1]
-0x00005234       LI R2 nsfs_root_path
-0x0000523C       BL nsfs_add_dir_to_cache
-0x00005244       LI R2 -1
-0x0000524C       CMP R1 R2
-0x00005250       BEQ nsfs_build_dir_cache_full
-0x00005258       ADD R8 R8 1
-0x0000525C       B nsfs_build_root_loop
+0x000053B0       LI R1 nsfs_namespace_ids
+0x000053B8       LI R2 4
+0x000053C0       MUL R2 R8 R2
+0x000053C4       ADD R1 R1 R2
+0x000053C8       LDW R1 [R1]
+0x000053CC       LI R2 nsfs_root_path
+0x000053D4       BL nsfs_add_dir_to_cache
+0x000053DC       LI R2 -1
+0x000053E4       CMP R1 R2
+0x000053E8       BEQ nsfs_build_dir_cache_full
+0x000053F0       ADD R8 R8 1
+0x000053F4       B nsfs_build_root_loop
 
 nsfs_build_dir_table_start:
     ; Add every explicitly indexed directory before building child links.
     ; R8 is the object index and R9 points at nsfs_index_table[R8].
-0x00005264       LI R8 0                            ; object index number
-0x0000526C       LI R9 nsfs_index_table
+0x000053FC       LI R8 0                            ; object index number
+0x00005404       LI R9 nsfs_index_table
 
 nsfs_build_dir_table_loop:
-0x00005274       LI R1 nsfs_index_count
-0x0000527C       LDW R1 [R1]
-0x00005280       CMP R8 R1
-0x00005284       BGE nsfs_build_child_index_start
+0x0000540C       LI R1 nsfs_index_count
+0x00005414       LDW R1 [R1]
+0x00005418       CMP R8 R1
+0x0000541C       BGE nsfs_build_child_index_start
 
-0x0000528C       LDW R1 [R9 + NSFS_INDEX_TYPE]
-0x00005290       CMP R1 NSFS_TYPE_DIR
-0x00005294       BNE nsfs_build_dir_table_next
+0x00005424       LDW R1 [R9 + NSFS_INDEX_TYPE]
+0x00005428       CMP R1 NSFS_TYPE_DIR
+0x0000542C       BNE nsfs_build_dir_table_next
 
-0x0000529C       LDW R1 [R9 + NSFS_INDEX_NS]
-0x000052A0       LDW R2 [R9 + NSFS_INDEX_PATH]
-0x000052A4       BL nsfs_add_dir_to_cache
-0x000052AC       LI R2 -1
-0x000052B4       CMP R1 R2
-0x000052B8       BEQ nsfs_build_dir_cache_full
+0x00005434       LDW R1 [R9 + NSFS_INDEX_NS]
+0x00005438       LDW R2 [R9 + NSFS_INDEX_PATH]
+0x0000543C       BL nsfs_add_dir_to_cache
+0x00005444       LI R2 -1
+0x0000544C       CMP R1 R2
+0x00005450       BEQ nsfs_build_dir_cache_full
 
 nsfs_build_dir_table_next:
-0x000052C0       ADD R9 R9 NSFS_INDEX_ENTRY_SIZEOF
-0x000052C4       ADD R8 R8 1
-0x000052C8       B nsfs_build_dir_table_loop
+0x00005458       ADD R9 R9 NSFS_INDEX_ENTRY_SIZEOF
+0x0000545C       ADD R8 R8 1
+0x00005460       B nsfs_build_dir_table_loop
 
 nsfs_build_child_index_start:
     ; For each indexed object, resolve its immediate parent and append one
     ; child record. R8 remains the object's index for NSFS_DIR_IDX_INDEX.
-0x000052D0       LI R8 0
-0x000052D8       LI R9 nsfs_index_table
+0x00005468       LI R8 0
+0x00005470       LI R9 nsfs_index_table
 
 nsfs_build_child_index_loop:
-0x000052E0       LI R1 nsfs_index_count
-0x000052E8       LDW R1 [R1]
-0x000052EC       CMP R8 R1
-0x000052F0       BGE nsfs_build_dir_cache_done
+0x00005478       LI R1 nsfs_index_count
+0x00005480       LDW R1 [R1]
+0x00005484       CMP R8 R1
+0x00005488       BGE nsfs_build_dir_cache_done
 
-0x000052F8       LDW R1 [R9 + NSFS_INDEX_NS]
-0x000052FC       LDW R2 [R9 + NSFS_INDEX_PATH]
-0x00005300       BL nsfs_find_parent_dir
+0x00005490       LDW R1 [R9 + NSFS_INDEX_NS]
+0x00005494       LDW R2 [R9 + NSFS_INDEX_PATH]
+0x00005498       BL nsfs_find_parent_dir
 
-0x00005308       LI R4 -1
-0x00005310       CMP R1 R4
-0x00005314       BEQ nsfs_build_child_index_next
+0x000054A0       LI R4 -1
+0x000054A8       CMP R1 R4
+0x000054AC       BEQ nsfs_build_child_index_next
 
     ; R1 = parent dir ID, R2 = basename pointer, R3 = NSFS file/dir type.
-0x0000531C       MOV R10 R1
-0x00005320       LDW R11 [R9 + NSFS_INDEX_NS]
-0x00005324       LI R4 nsfs_dir_index_count
-0x0000532C       LDW R5 [R4]
-0x00005330       LI R1 MAX_NSFS_DIR_ENTRIES
-0x00005338       CMP R5 R1
-0x0000533C       BGE nsfs_build_dir_cache_full
+0x000054B4       MOV R10 R1
+0x000054B8       LDW R11 [R9 + NSFS_INDEX_NS]
+0x000054BC       LI R4 nsfs_dir_index_count
+0x000054C4       LDW R5 [R4]
+0x000054C8       LI R1 MAX_NSFS_DIR_ENTRIES
+0x000054D0       CMP R5 R1
+0x000054D4       BGE nsfs_build_dir_cache_full
 
-0x00005344       LI R6 NSFS_DIR_IDX_SIZEOF
-0x0000534C       MUL R6 R5 R6
-0x00005350       LI R7 nsfs_dir_index
-0x00005358       ADD R7 R7 R6
-0x0000535C       STW R11 [R7 + NSFS_DIR_IDX_NS]
-0x00005360       STW R10 [R7 + NSFS_DIR_IDX_PARENT]
-0x00005364       STW R2  [R7 + NSFS_DIR_IDX_NAME]
-0x00005368       STW R8  [R7 + NSFS_DIR_IDX_INDEX]
-0x0000536C       STW R3  [R7 + NSFS_DIR_IDX_TYPE]
-0x00005370       ADD R5 R5 1
-0x00005374       STW R5 [R4]
+0x000054DC       LI R6 NSFS_DIR_IDX_SIZEOF
+0x000054E4       MUL R6 R5 R6
+0x000054E8       LI R7 nsfs_dir_index
+0x000054F0       ADD R7 R7 R6
+0x000054F4       STW R11 [R7 + NSFS_DIR_IDX_NS]
+0x000054F8       STW R10 [R7 + NSFS_DIR_IDX_PARENT]
+0x000054FC       STW R2  [R7 + NSFS_DIR_IDX_NAME]
+0x00005500       STW R8  [R7 + NSFS_DIR_IDX_INDEX]
+0x00005504       STW R3  [R7 + NSFS_DIR_IDX_TYPE]
+0x00005508       ADD R5 R5 1
+0x0000550C       STW R5 [R4]
 
 nsfs_build_child_index_next:
-0x00005378       ADD R9 R9 NSFS_INDEX_ENTRY_SIZEOF ;current index entry ptr
-0x0000537C       ADD R8 R8 1 ;current index entry number
-0x00005380       B nsfs_build_child_index_loop
+0x00005510       ADD R9 R9 NSFS_INDEX_ENTRY_SIZEOF ;current index entry ptr
+0x00005514       ADD R8 R8 1 ;current index entry number
+0x00005518       B nsfs_build_child_index_loop
 
 nsfs_build_dir_cache_done:
-0x00005388       LI R1 0
-0x00005390       B nsfs_build_dir_cache_return
+0x00005520       LI R1 0
+0x00005528       B nsfs_build_dir_cache_return
 
 nsfs_build_dir_cache_full:
     ; Do not expose a partially rebuilt cache if either fixed-size table fills.
-0x00005398       LI R1 nsfs_dir_count
-0x000053A0       LI R2 0
-0x000053A8       STW R2 [R1]
-0x000053AC       LI R1 nsfs_dir_index_count
-0x000053B4       STW R2 [R1]
-0x000053B8       LI R1 ERR_NOSPC
+0x00005530       LI R1 nsfs_dir_count
+0x00005538       LI R2 0
+0x00005540       STW R2 [R1]
+0x00005544       LI R1 nsfs_dir_index_count
+0x0000554C       STW R2 [R1]
+0x00005550       LI R1 ERR_NOSPC
 
 nsfs_build_dir_cache_return:
-0x000053C0       POP R12
-0x000053C4       POP R11
-0x000053C8       POP R10
-0x000053CC       POP R9
-0x000053D0       POP R8
-0x000053D4       POP LR
-0x000053D8       RET
+0x00005558       POP R12
+0x0000555C       POP R11
+0x00005560       POP R10
+0x00005564       POP R9
+0x00005568       POP R8
+0x0000556C       POP LR
+0x00005570       RET
 
 
 ;=====================================================================
@@ -4123,56 +4219,56 @@ nsfs_build_dir_cache_return:
 ; out: R1 = dir id, or -1 if full
 ;=====================================================================
 nsfs_add_dir_to_cache:
-0x000053DC       PUSH LR
-0x000053E0       PUSH R8
-0x000053E4       PUSH R9
-0x000053E8       PUSH R10
-0x000053EC       PUSH R12
+0x00005574       PUSH LR
+0x00005578       PUSH R8
+0x0000557C       PUSH R9
+0x00005580       PUSH R10
+0x00005584       PUSH R12
 
     ; Preserve the key while the lookup helper reuses argument registers.
-0x000053F0       MOV R12 R2
-0x000053F4       MOV  R8 R1
+0x00005588       MOV R12 R2
+0x0000558C       MOV  R8 R1
 
     ; Reuse an existing namespace/path pair to keep directory IDs unique.
     ; R1 is the existing ID, or -1 when the pair is not in the table.
-0x000053F8       BL nsfs_find_dir_id
-0x00005400       LI R2 -1
-0x00005408       CMP R1 R2
-0x0000540C       BNE nsfs_add_dir_done
+0x00005590       BL nsfs_find_dir_id
+0x00005598       LI R2 -1
+0x000055A0       CMP R1 R2
+0x000055A4       BNE nsfs_add_dir_done
 
     ; A new ID is the current count, so IDs stay dense from zero upward.
-0x00005414       LI R9 nsfs_dir_count
-0x0000541C       LDW R10 [R9]
-0x00005420       LI R1 MAX_NSFS_DIRS
-0x00005428       CMP R10 R1
-0x0000542C       BGE nsfs_add_dir_full
+0x000055AC       LI R9 nsfs_dir_count
+0x000055B4       LDW R10 [R9]
+0x000055B8       LI R1 MAX_NSFS_DIRS
+0x000055C0       CMP R10 R1
+0x000055C4       BGE nsfs_add_dir_full
 
-0x00005434       LI R1 NSFS_DIR_SIZEOF
-0x0000543C       MUL R1 R10 R1
-0x00005440       LI R2 nsfs_dir_table
-0x00005448       ADD R2 R2 R1    ; R2 = &nsfs_dir_table[dir_count]
+0x000055CC       LI R1 NSFS_DIR_SIZEOF
+0x000055D4       MUL R1 R10 R1
+0x000055D8       LI R2 nsfs_dir_table
+0x000055E0       ADD R2 R2 R1    ; R2 = &nsfs_dir_table[dir_count]
 
     ; Store namespace and path together; paths may be shared across namespaces.
-0x0000544C       STW R8  [R2 + NSFS_DIR_NS]
-0x00005450       STW R12 [R2 + NSFS_DIR_PATH]
-0x00005454       LI R1 0
-0x0000545C       STW R1  [R2 + NSFS_DIR_FLAGS]
+0x000055E4       STW R8  [R2 + NSFS_DIR_NS]
+0x000055E8       STW R12 [R2 + NSFS_DIR_PATH]
+0x000055EC       LI R1 0
+0x000055F4       STW R1  [R2 + NSFS_DIR_FLAGS]
 
-0x00005460       MOV R1 R10
-0x00005464       ADD R10 R10 1
-0x00005468       STW R10 [R9]    ;Dir count incremented
-0x0000546C       B nsfs_add_dir_done
+0x000055F8       MOV R1 R10
+0x000055FC       ADD R10 R10 1
+0x00005600       STW R10 [R9]    ;Dir count incremented
+0x00005604       B nsfs_add_dir_done
 
 nsfs_add_dir_full:
-0x00005474       LI R1 -1
+0x0000560C       LI R1 -1
 
 nsfs_add_dir_done:
-0x0000547C       POP R12
-0x00005480       POP R10
-0x00005484       POP R9
-0x00005488       POP R8
-0x0000548C       POP LR
-0x00005490       RET
+0x00005614       POP R12
+0x00005618       POP R10
+0x0000561C       POP R9
+0x00005620       POP R8
+0x00005624       POP LR
+0x00005628       RET
 
 ;=====================================================================
 ; nsfs_find_dir_id: Find the ID of a directory in the cache (derived dir_table)
@@ -4180,58 +4276,58 @@ nsfs_add_dir_done:
 ; out: R1 = dir id, or -1
 ;=====================================================================
 nsfs_find_dir_id:
-0x00005494       PUSH LR
-0x00005498       PUSH R8
-0x0000549C       PUSH R9
-0x000054A0       PUSH R10
-0x000054A4       PUSH R11
+0x0000562C       PUSH LR
+0x00005630       PUSH R8
+0x00005634       PUSH R9
+0x00005638       PUSH R10
+0x0000563C       PUSH R11
 
     ; Search by the full composite key (namespace, exact path), not path alone.
     ; R10 is the candidate ID and therefore the dir_table array index.
-0x000054A8       MOV R8 R1
-0x000054AC       MOV R9 R2
-0x000054B0       LI R10 0
+0x00005640       MOV R8 R1
+0x00005644       MOV R9 R2
+0x00005648       LI R10 0
 
 nsfs_find_dir_loop:
-0x000054B8       LI R11 nsfs_dir_count
-0x000054C0       LDW R11 [R11]
-0x000054C4       CMP R10 R11
-0x000054C8       BGE nsfs_find_dir_not_found
+0x00005650       LI R11 nsfs_dir_count
+0x00005658       LDW R11 [R11]
+0x0000565C       CMP R10 R11
+0x00005660       BGE nsfs_find_dir_not_found
 
     ; Compute &nsfs_dir_table[R10] and skip entries from other namespaces.
-0x000054D0       LI R1 NSFS_DIR_SIZEOF
-0x000054D8       MUL R1 R10 R1
-0x000054DC       LI R11 nsfs_dir_table
-0x000054E4       ADD R11 R11 R1
+0x00005668       LI R1 NSFS_DIR_SIZEOF
+0x00005670       MUL R1 R10 R1
+0x00005674       LI R11 nsfs_dir_table
+0x0000567C       ADD R11 R11 R1
 
-0x000054E8       LDW R1 [R11 + NSFS_DIR_NS]
-0x000054EC       CMP R1 R8
-0x000054F0       BNE nsfs_find_dir_next
+0x00005680       LDW R1 [R11 + NSFS_DIR_NS]
+0x00005684       CMP R1 R8
+0x00005688       BNE nsfs_find_dir_next
 
-0x000054F8       MOV R1 R9
-0x000054FC       LDW R2 [R11 + NSFS_DIR_PATH]
-0x00005500       BL strcmp
-0x00005508       CMP R1 1
-0x0000550C       BEQ nsfs_find_dir_found
+0x00005690       MOV R1 R9
+0x00005694       LDW R2 [R11 + NSFS_DIR_PATH]
+0x00005698       BL strcmp
+0x000056A0       CMP R1 1
+0x000056A4       BEQ nsfs_find_dir_found
 
 nsfs_find_dir_next:
-0x00005514       ADD R10 R10 1
-0x00005518       B nsfs_find_dir_loop
+0x000056AC       ADD R10 R10 1
+0x000056B0       B nsfs_find_dir_loop
 
 nsfs_find_dir_found:
-0x00005520       MOV R1 R10
-0x00005524       B nsfs_find_dir_done
+0x000056B8       MOV R1 R10
+0x000056BC       B nsfs_find_dir_done
 
 nsfs_find_dir_not_found:
-0x0000552C       LI R1 -1
+0x000056C4       LI R1 -1
 
 nsfs_find_dir_done:
-0x00005534       POP R11
-0x00005538       POP R10
-0x0000553C       POP R9
-0x00005540       POP R8
-0x00005544       POP LR
-0x00005548       RET
+0x000056CC       POP R11
+0x000056D0       POP R10
+0x000056D4       POP R9
+0x000056D8       POP R8
+0x000056DC       POP LR
+0x000056E0       RET
 
 ;=====================================================================
 ; nsfs_path_is_child
@@ -4239,83 +4335,83 @@ nsfs_find_dir_done:
 ; out: R1 = 1 and R2 = child name when the object is an immediate child
 ;=====================================================================
 nsfs_path_is_child:
-0x0000554C       PUSH LR
-0x00005550       PUSH R8
-0x00005554       PUSH R9
-0x00005558       PUSH R10
-0x0000555C       PUSH R11
+0x000056E4       PUSH LR
+0x000056E8       PUSH R8
+0x000056EC       PUSH R9
+0x000056F0       PUSH R10
+0x000056F4       PUSH R11
 
     ; Match the parent prefix, then accept only one remaining path component.
     ; The returned R2 points at that component in the original object path.
-0x00005560       MOV R8 R1
-0x00005564       MOV R9 R2
+0x000056F8       MOV R8 R1
+0x000056FC       MOV R9 R2
 
 nsfs_path_child_compare:
-0x00005568       LDB R10 [R8]
-0x0000556C       LDB R11 [R9]
-0x00005570       CMP R10 0
-0x00005574       BEQ nsfs_path_child_parent_matched
-0x0000557C       CMP R10 R11
-0x00005580       BNE nsfs_path_child_no
-0x00005588       ADD R8 R8 1
-0x0000558C       ADD R9 R9 1
-0x00005590       B nsfs_path_child_compare
+0x00005700       LDB R10 [R8]
+0x00005704       LDB R11 [R9]
+0x00005708       CMP R10 0
+0x0000570C       BEQ nsfs_path_child_parent_matched
+0x00005714       CMP R10 R11
+0x00005718       BNE nsfs_path_child_no
+0x00005720       ADD R8 R8 1
+0x00005724       ADD R9 R9 1
+0x00005728       B nsfs_path_child_compare
 
 nsfs_path_child_parent_matched:
     ; An exact parent path is not its own child. For root "/", the previous
     ; character test below recognizes the slash already consumed as the prefix.
-0x00005598       CMP R11 0
-0x0000559C       BEQ nsfs_path_child_no
+0x00005730       CMP R11 0
+0x00005734       BEQ nsfs_path_child_no
 
-0x000055A4       SUB R1 R8 1
-0x000055A8       LDB R1 [R1]
-0x000055AC       LI R5 47
-0x000055B4       CMP R1 R5
-0x000055B8       BEQ nsfs_path_child_component_start
+0x0000573C       SUB R1 R8 1
+0x00005740       LDB R1 [R1]
+0x00005744       LI R5 47
+0x0000574C       CMP R1 R5
+0x00005750       BEQ nsfs_path_child_component_start
 
-0x000055C0       CMP R11 R5
-0x000055C4       BNE nsfs_path_child_no
-0x000055CC       ADD R9 R9 1
-0x000055D0       LDB R11 [R9]
-0x000055D4       CMP R11 0
-0x000055D8       BEQ nsfs_path_child_no
+0x00005758       CMP R11 R5
+0x0000575C       BNE nsfs_path_child_no
+0x00005764       ADD R9 R9 1
+0x00005768       LDB R11 [R9]
+0x0000576C       CMP R11 0
+0x00005770       BEQ nsfs_path_child_no
 
 nsfs_path_child_component_start:
-0x000055E0       MOV R2 R9
+0x00005778       MOV R2 R9
 
 nsfs_path_child_scan:
     ; A single trailing slash is allowed for directory paths; another
     ; component after a slash means this object is not an immediate child.
-0x000055E4       LDB R10 [R9]
-0x000055E8       CMP R10 0
-0x000055EC       BEQ nsfs_path_child_yes
-0x000055F4       LI R5 47
-0x000055FC       CMP R10 R5
-0x00005600       BNE nsfs_path_child_advance
-0x00005608       ADD R9 R9 1
-0x0000560C       LDB R10 [R9]
-0x00005610       CMP R10 0
-0x00005614       BEQ nsfs_path_child_yes
-0x0000561C       B nsfs_path_child_no
+0x0000577C       LDB R10 [R9]
+0x00005780       CMP R10 0
+0x00005784       BEQ nsfs_path_child_yes
+0x0000578C       LI R5 47
+0x00005794       CMP R10 R5
+0x00005798       BNE nsfs_path_child_advance
+0x000057A0       ADD R9 R9 1
+0x000057A4       LDB R10 [R9]
+0x000057A8       CMP R10 0
+0x000057AC       BEQ nsfs_path_child_yes
+0x000057B4       B nsfs_path_child_no
 
 nsfs_path_child_advance:
-0x00005624       ADD R9 R9 1
-0x00005628       B nsfs_path_child_scan
+0x000057BC       ADD R9 R9 1
+0x000057C0       B nsfs_path_child_scan
 
 nsfs_path_child_yes:
-0x00005630       LI R1 1
-0x00005638       B nsfs_path_child_done
+0x000057C8       LI R1 1
+0x000057D0       B nsfs_path_child_done
 
 nsfs_path_child_no:
-0x00005640       LI R1 0
+0x000057D8       LI R1 0
 
 nsfs_path_child_done:
-0x00005648       POP R11
-0x0000564C       POP R10
-0x00005650       POP R9
-0x00005654       POP R8
-0x00005658       POP LR
-0x0000565C       RET
+0x000057E0       POP R11
+0x000057E4       POP R10
+0x000057E8       POP R9
+0x000057EC       POP R8
+0x000057F0       POP LR
+0x000057F4       RET
 
 ;=====================================================================
 ; nsfs_find_parent_dir
@@ -4323,76 +4419,76 @@ nsfs_path_child_done:
 ; out: R1 = parent dir id, R2 = basename ptr, R3 = object type
 ;=====================================================================
 nsfs_find_parent_dir:
-0x00005660       PUSH LR
-0x00005664       PUSH R8
-0x00005668       PUSH R9
-0x0000566C       PUSH R10
-0x00005670       PUSH R11
-0x00005674       PUSH R12
+0x000057F8       PUSH LR
+0x000057FC       PUSH R8
+0x00005800       PUSH R9
+0x00005804       PUSH R10
+0x00005808       PUSH R11
+0x0000580C       PUSH R12
 
     ; Find a matching parent directory in this namespace, then resolve the
     ; object's own index entry so the result also includes its stored type.
-0x00005678       MOV R8 R1                          ; namespace
-0x0000567C       MOV R9 R2                          ; object path
-0x00005680       LI R10 0
+0x00005810       MOV R8 R1                          ; namespace
+0x00005814       MOV R9 R2                          ; object path
+0x00005818       LI R10 0
 
 nsfs_find_parent_loop:
-0x00005688       LI R11 nsfs_dir_count
-0x00005690       LDW R11 [R11]
-0x00005694       CMP R10 R11
-0x00005698       BGE nsfs_find_parent_fail
+0x00005820       LI R11 nsfs_dir_count
+0x00005828       LDW R11 [R11]
+0x0000582C       CMP R10 R11
+0x00005830       BGE nsfs_find_parent_fail
 
     ; R10 is a directory ID; ignore directories belonging to other namespaces.
-0x000056A0       LI R1 NSFS_DIR_SIZEOF
-0x000056A8       MUL R1 R10 R1
-0x000056AC       LI R11 nsfs_dir_table
-0x000056B4       ADD R11 R11 R1
+0x00005838       LI R1 NSFS_DIR_SIZEOF
+0x00005840       MUL R1 R10 R1
+0x00005844       LI R11 nsfs_dir_table
+0x0000584C       ADD R11 R11 R1
 
-0x000056B8       LDW R1 [R11 + NSFS_DIR_NS]
-0x000056BC       CMP R1 R8
-0x000056C0       BNE nsfs_find_parent_next
+0x00005850       LDW R1 [R11 + NSFS_DIR_NS]
+0x00005854       CMP R1 R8
+0x00005858       BNE nsfs_find_parent_next
 
-0x000056C8       LDW R1 [R11 + NSFS_DIR_PATH]
-0x000056CC       MOV R2 R9
-0x000056D0       BL nsfs_path_is_child
-0x000056D8       CMP R1 1
-0x000056DC       BEQ nsfs_find_parent_found
+0x00005860       LDW R1 [R11 + NSFS_DIR_PATH]
+0x00005864       MOV R2 R9
+0x00005868       BL nsfs_path_is_child
+0x00005870       CMP R1 1
+0x00005874       BEQ nsfs_find_parent_found
 
 nsfs_find_parent_next:
-0x000056E4       ADD R10 R10 1
-0x000056E8       B nsfs_find_parent_loop
+0x0000587C       ADD R10 R10 1
+0x00005880       B nsfs_find_parent_loop
 
 nsfs_find_parent_found:
     ; R2 is the basename pointer from nsfs_path_is_child.
     ; Keep the basename returned by the matcher while doing the exact object
     ; lookup; that lookup supplies the type stored in the child-index record.
-0x000056F0       MOV R12 R2
-0x000056F4       MOV R1 R8
-0x000056F8       MOV R2 R9
-0x000056FC       BL nsfs_find_index_by_path
-0x00005704       LI R2 -1
-0x0000570C       CMP R1 R2
-0x00005710       BEQ nsfs_find_parent_fail
-0x00005718       MOV R11 R1
+0x00005888       MOV R12 R2
+0x0000588C       MOV R1 R8
+0x00005890       MOV R2 R9
+0x00005894       BL nsfs_find_index_by_path
+0x0000589C       LI R2 -1
+0x000058A4       CMP R1 R2
+0x000058A8       BEQ nsfs_find_parent_fail
+0x000058B0       MOV R11 R1
 
-0x0000571C       MOV R1 R10
-0x00005720       MOV R2 R12
-0x00005724       LDW R3 [R11 + NSFS_INDEX_TYPE]
-0x00005728       B nsfs_find_parent_done
+0x000058B4       MOV R1 R10
+0x000058B8       MOV R2 R12
+0x000058BC       LDW R3 [R11 + NSFS_INDEX_TYPE]
+0x000058C0       B nsfs_find_parent_done
 
 nsfs_find_parent_fail:
-0x00005730       LI R1 -1
-0x00005738       LI R2 0
-0x00005740       LI R3 0
+0x000058C8       LI R1 -1
+0x000058D0       LI R2 0
+0x000058D8       LI R3 0
 
 nsfs_find_parent_done:
-0x00005748       POP R12
-0x0000574C       POP R11
-0x00005750       POP R10
-0x00005754       POP R9
-0x00005758       POP R8
-0x0000575C       POP LR
-0x00005760       RET
+0x000058E0       POP R12
+0x000058E4       POP R11
+0x000058E8       POP R10
+0x000058EC       POP R9
+0x000058F0       POP R8
+0x000058F4       POP LR
+0x000058F8       RET
 
 ;=====================================================================
 ; nsfs_find_index_by_path
@@ -4400,55 +4496,55 @@ nsfs_find_parent_done:
 ; out: R1 = object index entry ptr, or -1
 ;=====================================================================
 nsfs_find_index_by_path:
-0x00005764       PUSH LR
-0x00005768       PUSH R8
-0x0000576C       PUSH R9
-0x00005770       PUSH R10
-0x00005774       PUSH R11
+0x000058FC       PUSH LR
+0x00005900       PUSH R8
+0x00005904       PUSH R9
+0x00005908       PUSH R10
+0x0000590C       PUSH R11
 
     ; Return the address of the exact namespace/path entry, or -1 if absent.
     ; Callers use the pointer to read the entry's type and other metadata.
-0x00005778       MOV R8 R1                          ; namespace
-0x0000577C       MOV R9 R2                          ; object path
-0x00005780       LI R10 0
-0x00005788       LI R11 nsfs_index_table
+0x00005910       MOV R8 R1                          ; namespace
+0x00005914       MOV R9 R2                          ; object path
+0x00005918       LI R10 0
+0x00005920       LI R11 nsfs_index_table
 
 nsfs_find_index_loop:
-0x00005790       LI R1 nsfs_index_count
-0x00005798       LDW R1 [R1]
-0x0000579C       CMP R10 R1
-0x000057A0       BGE nsfs_find_index_fail
+0x00005928       LI R1 nsfs_index_count
+0x00005930       LDW R1 [R1]
+0x00005934       CMP R10 R1
+0x00005938       BGE nsfs_find_index_fail
 
     ; R10 is the object index and R11 points to that entry.
-0x000057A8       LDW R1 [R11 + NSFS_INDEX_NS]
-0x000057AC       CMP R1 R8
-0x000057B0       BNE nsfs_find_index_next
+0x00005940       LDW R1 [R11 + NSFS_INDEX_NS]
+0x00005944       CMP R1 R8
+0x00005948       BNE nsfs_find_index_next
 
-0x000057B8       MOV R1 R9
-0x000057BC       LDW R2 [R11 + NSFS_INDEX_PATH]
-0x000057C0       BL strcmp
-0x000057C8       CMP R1 1
-0x000057CC       BEQ nsfs_find_index_found
+0x00005950       MOV R1 R9
+0x00005954       LDW R2 [R11 + NSFS_INDEX_PATH]
+0x00005958       BL strcmp
+0x00005960       CMP R1 1
+0x00005964       BEQ nsfs_find_index_found
 
 nsfs_find_index_next:
-0x000057D4       ADD R11 R11 NSFS_INDEX_ENTRY_SIZEOF
-0x000057D8       ADD R10 R10 1
-0x000057DC       B nsfs_find_index_loop
+0x0000596C       ADD R11 R11 NSFS_INDEX_ENTRY_SIZEOF
+0x00005970       ADD R10 R10 1
+0x00005974       B nsfs_find_index_loop
 
 nsfs_find_index_found:
-0x000057E4       MOV R1 R11
-0x000057E8       B nsfs_find_index_done
+0x0000597C       MOV R1 R11
+0x00005980       B nsfs_find_index_done
 
 nsfs_find_index_fail:
-0x000057F0       LI R1 -1
+0x00005988       LI R1 -1
 
 nsfs_find_index_done:
-0x000057F8       POP R11
-0x000057FC       POP R10
-0x00005800       POP R9
-0x00005804       POP R8
-0x00005808       POP LR
-0x0000580C       RET
+0x00005990       POP R11
+0x00005994       POP R10
+0x00005998       POP R9
+0x0000599C       POP R8
+0x000059A0       POP LR
+0x000059A4       RET
 
 
 
@@ -4463,44 +4559,44 @@ nsfs_find_index_done:
 ;====================================================================
 lookup_device:
 
-0x00005810       PUSH LR
+0x000059A8       PUSH LR
 
-0x00005814       MOV R8 R1                  ; save pathname ptr
+0x000059AC       MOV R8 R1                  ; save pathname ptr
 
-0x00005818       LI R7 device_table
-0x00005820       LI R9 DEVICE_COUNT
+0x000059B0       LI R7 device_table
+0x000059B8       LI R9 DEVICE_COUNT
 
 lookup_loop:
-0x00005828       CMP R9 0
-0x0000582C       BEQ lookup_fail
+0x000059C0       CMP R9 0
+0x000059C4       BEQ lookup_fail
 
     ; compare pathname with device name
 
-0x00005834       MOV R1 R8
-0x00005838       LDW R2 [R7 + DEV_NAME]
+0x000059CC       MOV R1 R8
+0x000059D0       LDW R2 [R7 + DEV_NAME]
 
-0x0000583C       BL strcmp
+0x000059D4       BL strcmp
 
-0x00005844       CMP R1 1
-0x00005848       BEQ lookup_found
+0x000059DC       CMP R1 1
+0x000059E0       BEQ lookup_found
 
-0x00005850       ADD R7 R7 DEV_SIZE
-0x00005854       SUB R9 R9 1
-0x00005858       B lookup_loop
+0x000059E8       ADD R7 R7 DEV_SIZE
+0x000059EC       SUB R9 R9 1
+0x000059F0       B lookup_loop
 
 lookup_found:
 
-0x00005860       MOV R1 R7                  ; return device descriptor ptr
+0x000059F8       MOV R1 R7                  ; return device descriptor ptr
 
-0x00005864       POP LR
-0x00005868       RET
+0x000059FC       POP LR
+0x00005A00       RET
 
 lookup_fail:
 
-0x0000586C       LI R1 0
+0x00005A04       LI R1 0
 
-0x00005874       POP LR
-0x00005878       RET
+0x00005A0C       POP LR
+0x00005A10       RET
 
 ;================
 ; string helpers lib
@@ -4517,26 +4613,26 @@ lookup_fail:
 strcmp:
 
 str_loop:
-0x0000587C       LDB R3 [R1]
-0x00005880       LDB R4 [R2]
+0x00005A14       LDB R3 [R1]
+0x00005A18       LDB R4 [R2]
 
-0x00005884       CMP R3 R4
-0x00005888       BNE str_not_equal
+0x00005A1C       CMP R3 R4
+0x00005A20       BNE str_not_equal
 
-0x00005890       CMP R3 0
-0x00005894       BEQ str_equal
+0x00005A28       CMP R3 0
+0x00005A2C       BEQ str_equal
 
-0x0000589C       ADD R1 R1 1
-0x000058A0       ADD R2 R2 1
-0x000058A4       B str_loop
+0x00005A34       ADD R1 R1 1
+0x00005A38       ADD R2 R2 1
+0x00005A3C       B str_loop
 
 str_equal:
-0x000058AC       LI R1 1
-0x000058B4       RET
+0x00005A44       LI R1 1
+0x00005A4C       RET
 
 str_not_equal:
-0x000058B8       LI R1 0
-0x000058C0       RET
+0x00005A50       LI R1 0
+0x00005A58       RET
 
 ; --------------------------------------------------
 ; path_match
@@ -4549,82 +4645,82 @@ str_not_equal:
 ; The caller uses that flag to require a directory for slash-terminated paths.
 ; --------------------------------------------------
 path_match:
-0x000058C4       PUSH LR
-0x000058C8       PUSH R3
-0x000058CC       PUSH R4
-0x000058D0       PUSH R5
-0x000058D4       PUSH R8
-0x000058D8       PUSH R9
-0x000058DC       PUSH R10
-0x000058E0       PUSH R11
+0x00005A5C       PUSH LR
+0x00005A60       PUSH R3
+0x00005A64       PUSH R4
+0x00005A68       PUSH R5
+0x00005A6C       PUSH R8
+0x00005A70       PUSH R9
+0x00005A74       PUSH R10
+0x00005A78       PUSH R11
 
-0x000058E4       MOV R8 R1
-0x000058E8       MOV R9 R2
-0x000058EC       LI R10 0
+0x00005A7C       MOV R8 R1
+0x00005A80       MOV R9 R2
+0x00005A84       LI R10 0
 
-0x000058F4       MOV R1 R8
-0x000058F8       BL get_path_len
-0x00005900       CMP R1 1
-0x00005904       BLE path_match_compare
-0x0000590C       SUB R1 R1 1
-0x00005910       LDB R1 [R8 + R1]
-0x00005914       LI R11 47
-0x0000591C       CMP R1 R11
-0x00005920       BNE path_match_compare
-0x00005928       LI R10 1
+0x00005A8C       MOV R1 R8
+0x00005A90       BL get_path_len
+0x00005A98       CMP R1 1
+0x00005A9C       BLE path_match_compare
+0x00005AA4       SUB R1 R1 1
+0x00005AA8       LDB R1 [R8 + R1]
+0x00005AAC       LI R11 47
+0x00005AB4       CMP R1 R11
+0x00005AB8       BNE path_match_compare
+0x00005AC0       LI R10 1
 
 path_match_compare:
-0x00005930       LDB R3 [R8]
-0x00005934       LDB R4 [R9]
-0x00005938       CMP R3 R4
-0x0000593C       BNE path_match_mismatch
-0x00005944       CMP R3 0
-0x00005948       BEQ path_match_equal
-0x00005950       ADD R8 R8 1
-0x00005954       ADD R9 R9 1
-0x00005958       B path_match_compare
+0x00005AC8       LDB R3 [R8]
+0x00005ACC       LDB R4 [R9]
+0x00005AD0       CMP R3 R4
+0x00005AD4       BNE path_match_mismatch
+0x00005ADC       CMP R3 0
+0x00005AE0       BEQ path_match_equal
+0x00005AE8       ADD R8 R8 1
+0x00005AEC       ADD R9 R9 1
+0x00005AF0       B path_match_compare
 
 path_match_mismatch:
-0x00005960       LI R5 47
-0x00005968       CMP R3 R5
-0x0000596C       BNE path_match_second_slash
-0x00005974       CMP R4 0
-0x00005978       BNE path_match_not_equal
-0x00005980       ADD R5 R8 1
-0x00005984       LDB R5 [R5]
-0x00005988       CMP R5 0
-0x0000598C       BNE path_match_not_equal
-0x00005994       B path_match_equal
+0x00005AF8       LI R5 47
+0x00005B00       CMP R3 R5
+0x00005B04       BNE path_match_second_slash
+0x00005B0C       CMP R4 0
+0x00005B10       BNE path_match_not_equal
+0x00005B18       ADD R5 R8 1
+0x00005B1C       LDB R5 [R5]
+0x00005B20       CMP R5 0
+0x00005B24       BNE path_match_not_equal
+0x00005B2C       B path_match_equal
 
 path_match_second_slash:
-0x0000599C       CMP R4 R5
-0x000059A0       BNE path_match_not_equal
-0x000059A8       CMP R3 0
-0x000059AC       BNE path_match_not_equal
-0x000059B4       ADD R5 R9 1
-0x000059B8       LDB R5 [R5]
-0x000059BC       CMP R5 0
-0x000059C0       BNE path_match_not_equal
-0x000059C8       B path_match_equal
+0x00005B34       CMP R4 R5
+0x00005B38       BNE path_match_not_equal
+0x00005B40       CMP R3 0
+0x00005B44       BNE path_match_not_equal
+0x00005B4C       ADD R5 R9 1
+0x00005B50       LDB R5 [R5]
+0x00005B54       CMP R5 0
+0x00005B58       BNE path_match_not_equal
+0x00005B60       B path_match_equal
 
 path_match_equal:
-0x000059D0       LI R1 1
-0x000059D8       B path_match_done
+0x00005B68       LI R1 1
+0x00005B70       B path_match_done
 
 path_match_not_equal:
-0x000059E0       LI R1 0
+0x00005B78       LI R1 0
 
 path_match_done:
-0x000059E8       MOV R2 R10
-0x000059EC       POP R11
-0x000059F0       POP R10
-0x000059F4       POP R9
-0x000059F8       POP R8
-0x000059FC       POP R5
-0x00005A00       POP R4
-0x00005A04       POP R3
-0x00005A08       POP LR
-0x00005A0C       RET
+0x00005B80       MOV R2 R10
+0x00005B84       POP R11
+0x00005B88       POP R10
+0x00005B8C       POP R9
+0x00005B90       POP R8
+0x00005B94       POP R5
+0x00005B98       POP R4
+0x00005B9C       POP R3
+0x00005BA0       POP LR
+0x00005BA4       RET
 
 ; --------------------------------------------------
 ; str_prefix
@@ -4642,31 +4738,31 @@ path_match_done:
 ; --------------------------------------------------
 
 str_prefix:
-0x00005A10       PUSH R3
-0x00005A14       PUSH R4
+0x00005BA8       PUSH R3
+0x00005BAC       PUSH R4
     ;assume match ! unless first unequal
 sp_loop:
-0x00005A18       LDB R3 [R2]            ; prefix char
-0x00005A1C       CMP R3 0
-0x00005A20       BEQ sp_match           ; reached end of prefix?
+0x00005BB0       LDB R3 [R2]            ; prefix char
+0x00005BB4       CMP R3 0
+0x00005BB8       BEQ sp_match           ; reached end of prefix?
 
-0x00005A28       LDB R4 [R1]            ; string char
-0x00005A2C       CMP R4 R3
-0x00005A30       BNE sp_nomatch
+0x00005BC0       LDB R4 [R1]            ; string char
+0x00005BC4       CMP R4 R3
+0x00005BC8       BNE sp_nomatch
 
-0x00005A38       ADD R1 R1 1
-0x00005A3C       ADD R2 R2 1
-0x00005A40       B sp_loop
+0x00005BD0       ADD R1 R1 1
+0x00005BD4       ADD R2 R2 1
+0x00005BD8       B sp_loop
 sp_match:
-0x00005A48       LI R1 1                 ;prefix ok
-0x00005A50       POP R4
-0x00005A54       POP R3
-0x00005A58       RET
+0x00005BE0       LI R1 1                 ;prefix ok
+0x00005BE8       POP R4
+0x00005BEC       POP R3
+0x00005BF0       RET
 sp_nomatch:
-0x00005A5C       LI R1 0                 ; not ok
-0x00005A64       POP R4
-0x00005A68       POP R3
-0x00005A6C       RET
+0x00005BF4       LI R1 0                 ; not ok
+0x00005BFC       POP R4
+0x00005C00       POP R3
+0x00005C04       RET
 
 ; --------------------------------------------------
 ; skip_prefix
@@ -4680,30 +4776,30 @@ sp_nomatch:
 ; --------------------------------------------------
 
 skip_prefix:
-0x00005A70       PUSH R3
-0x00005A74       PUSH R4
+0x00005C08       PUSH R3
+0x00005C0C       PUSH R4
 sk_loop:
-0x00005A78       LDB R3 [R2]            ; prefix char
-0x00005A7C       CMP R3 0
-0x00005A80       BEQ sk_match           ; reached end of prefix
-0x00005A88       LDB R4 [R1]            ; string char
-0x00005A8C       CMP R4 R3
-0x00005A90       BNE sk_nomatch
-0x00005A98       ADD R1 R1 1
-0x00005A9C       ADD R2 R2 1
-0x00005AA0       B sk_loop
+0x00005C10       LDB R3 [R2]            ; prefix char
+0x00005C14       CMP R3 0
+0x00005C18       BEQ sk_match           ; reached end of prefix
+0x00005C20       LDB R4 [R1]            ; string char
+0x00005C24       CMP R4 R3
+0x00005C28       BNE sk_nomatch
+0x00005C30       ADD R1 R1 1
+0x00005C34       ADD R2 R2 1
+0x00005C38       B sk_loop
 
 sk_match:
     ; R1 already points past prefix
-0x00005AA8       POP R4
-0x00005AAC       POP R3
-0x00005AB0       RET
+0x00005C40       POP R4
+0x00005C44       POP R3
+0x00005C48       RET
 
 sk_nomatch:
-0x00005AB4       LI R1 0                 ; no prefix/or prefix not matching with that in src string
-0x00005ABC       POP R4
-0x00005AC0       POP R3
-0x00005AC4       RET
+0x00005C4C       LI R1 0                 ; no prefix/or prefix not matching with that in src string
+0x00005C54       POP R4
+0x00005C58       POP R3
+0x00005C5C       RET
 
 ; --------------------------------------------------
 ; path_component_len
@@ -4716,24 +4812,24 @@ sk_nomatch:
 ; --------------------------------------------------
 
 path_component_len:
-0x00005AC8       PUSH R2
-0x00005ACC       PUSH R3
-0x00005AD0       LI R2 0                ; length
+0x00005C60       PUSH R2
+0x00005C64       PUSH R3
+0x00005C68       LI R2 0                ; length
 pcl_loop:
-0x00005AD8       LDB R3 [R1]
-0x00005ADC       CMP R3 0
-0x00005AE0       BEQ pcl_done
-0x00005AE8       LI R4 47               ; '/'
-0x00005AF0       CMP R3 R4
-0x00005AF4       BEQ pcl_done
-0x00005AFC       ADD R2 R2 1
-0x00005B00       ADD R1 R1 1
-0x00005B04       B pcl_loop
+0x00005C70       LDB R3 [R1]
+0x00005C74       CMP R3 0
+0x00005C78       BEQ pcl_done
+0x00005C80       LI R4 47               ; '/'
+0x00005C88       CMP R3 R4
+0x00005C8C       BEQ pcl_done
+0x00005C94       ADD R2 R2 1
+0x00005C98       ADD R1 R1 1
+0x00005C9C       B pcl_loop
 pcl_done:
-0x00005B0C       MOV R1 R2
-0x00005B10       POP R3
-0x00005B14       POP R2
-0x00005B18       RET
+0x00005CA4       MOV R1 R2
+0x00005CA8       POP R3
+0x00005CAC       POP R2
+0x00005CB0       RET
 
 ;====================================================================
 ; file_init using inode
@@ -4744,16 +4840,16 @@ pcl_done:
 ;====================================================================
 file_init:
     ; file->inode = inode
-0x00005B1C       STW R2 [R1 + FILE_INODE]
+0x00005CB4       STW R2 [R1 + FILE_INODE]
     ; file->offset = 0
-0x00005B20       LI R4 0
-0x00005B28       STW R4 [R1 + FILE_OFFSET]
+0x00005CB8       LI R4 0
+0x00005CC0       STW R4 [R1 + FILE_OFFSET]
     ; file->flags = O_RDONLY etc
-0x00005B2C       STW R3 [R1 + FILE_FLAGS]
+0x00005CC4       STW R3 [R1 + FILE_FLAGS]
      ; file->refcnt = 1
-0x00005B30       LI R4 1
-0x00005B38       STW R4 [R1 + FILE_REFCNT]
-0x00005B3C       RET
+0x00005CC8       LI R4 1
+0x00005CD0       STW R4 [R1 + FILE_REFCNT]
+0x00005CD4       RET
 
 ;====================================================================
 ; fd_alloc - set initialised file to process fd_table (dynamic space )
@@ -4764,61 +4860,61 @@ file_init:
 
 fd_alloc:
 
-0x00005B40       MOV R8 R1                  ; save file pointer
+0x00005CD8       MOV R8 R1                  ; save file pointer
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00005B44   LI R1 CURRENT_TASK
-0x00005B4C   LDW R4 [R1]
+0x00005CDC   LI R1 CURRENT_TASK
+0x00005CE4   LDW R4 [R1]
 ; macro: GET_TASK_PTR R4, R4
-0x00005B50   LI R1 TASK_SIZE
-0x00005B58   MUL R3 R4 R1
-0x00005B5C   LI R4 tasks
-0x00005B64   ADD R4 R4 R3
+0x00005CE8   LI R1 TASK_SIZE
+0x00005CF0   MUL R3 R4 R1
+0x00005CF4   LI R4 tasks
+0x00005CFC   ADD R4 R4 R3
 ; macro: TASK_GET_FD_TABLE R4, R4   ; R4 = fd table ptr
-0x00005B68   LDW R4 [R4 + TASK_FD_TABLE]
+0x00005D00   LDW R4 [R4 + TASK_FD_TABLE]
 
-0x00005B6C       LI R5 3                    ; start after stdin/out/err dynamic space
+0x00005D04       LI R5 3                    ; start after stdin/out/err dynamic space
 
 fd_alloc_loop:
 
-0x00005B74       CMP R5 MAX_FDS
-0x00005B78       BGE fd_alloc_fail
+0x00005D0C       CMP R5 MAX_FDS
+0x00005D10       BGE fd_alloc_fail
 
-0x00005B80       SHL R6 R5 2                ; fd * 4
-0x00005B84       ADD R7 R4 R6               ; &fd_table[fd]
+0x00005D18       SHL R6 R5 2                ; fd * 4
+0x00005D1C       ADD R7 R4 R6               ; &fd_table[fd]
 
-0x00005B88       LDW R2 [R7]
-0x00005B8C       CMP R2 0                   ; 0 - empty
-0x00005B90       BEQ fd_alloc_found
+0x00005D20       LDW R2 [R7]
+0x00005D24       CMP R2 0                   ; 0 - empty
+0x00005D28       BEQ fd_alloc_found
 
-0x00005B98       ADD R5 R5 1
-0x00005B9C       B fd_alloc_loop
+0x00005D30       ADD R5 R5 1
+0x00005D34       B fd_alloc_loop
 
 fd_alloc_found:
 
-0x00005BA4       STW R8 [R7]                ; fd_table[fd] = file*
+0x00005D3C       STW R8 [R7]                ; fd_table[fd] = file*
 
-0x00005BA8       MOV R1 R5                  ; return fd
-0x00005BAC       RET
+0x00005D40       MOV R1 R5                  ; return fd
+0x00005D44       RET
 
 fd_alloc_fail:
 
-0x00005BB0       LI R1 ERR_MFILE
-0x00005BB8       RET
+0x00005D48       LI R1 ERR_MFILE
+0x00005D50       RET
 
 syscall_close:
     ;================================================================
     ; in R1 = fd
     ; out R1 = 0 / err -1
     ;================================================================
-0x00005BBC       LDW R1 [SP + TF_R1]
+0x00005D54       LDW R1 [SP + TF_R1]
 
-0x00005BC0       BL vfs_close
+0x00005D58       BL vfs_close
 
-0x00005BC8       LI R1 0
-0x00005BD0       STW R1 [SP + TF_R1]
+0x00005D60       LI R1 0
+0x00005D68       STW R1 [SP + TF_R1]
 
-0x00005BD4       B trap_restore
+0x00005D6C       B trap_restore
 
 syscall_pipe:
     ;================================================================
@@ -4829,156 +4925,156 @@ syscall_pipe:
     ; in case of error all allocated resources are freed and fd[2] is not populated
     ;================================================================
 
-0x00005BDC       LDW R10 [SP + TF_R1]    ; &fd[2] empty array
+0x00005D74       LDW R10 [SP + TF_R1]    ; &fd[2] empty array
 
-0x00005BE0       MOV R1 R10
-0x00005BE4       LI R2 8
-0x00005BEC       LI R3 1
-0x00005BF4       BL user_buffer_valid_range  ; check if user buffer fd is valid for 8 bytes
-0x00005BFC       CMP R1 1
-0x00005C00       BNE pipe_output_bad
+0x00005D78       MOV R1 R10
+0x00005D7C       LI R2 8
+0x00005D84       LI R3 1
+0x00005D8C       BL user_buffer_valid_range  ; check if user buffer fd is valid for 8 bytes
+0x00005D94       CMP R1 1
+0x00005D98       BNE pipe_output_bad
 
-0x00005C08       BL pipe_alloc               ; create pipe object
-0x00005C10       CMP R1 0
-0x00005C14       BEQ pipe_fail_nospc
+0x00005DA0       BL pipe_alloc               ; create pipe object
+0x00005DA8       CMP R1 0
+0x00005DAC       BEQ pipe_fail_nospc
 
-0x00005C1C       MOV R9 R1
+0x00005DB4       MOV R9 R1
     ; fd[0] read end          write fd[1]>--pipe-obj-->read fd[0]
-0x00005C20       BL file_alloc        ; R1 - created file ptr for read end (fd[0])
-0x00005C28       CMP R1 0
-0x00005C2C       BEQ pipe_fail_read_file_alloc
+0x00005DB8       BL file_alloc        ; R1 - created file ptr for read end (fd[0])
+0x00005DC0       CMP R1 0
+0x00005DC4       BEQ pipe_fail_read_file_alloc
 
-0x00005C34       MOV R11 R1          ; save read file ptr
-0x00005C38       BL inode_alloc      ; get inode for this read end file
-0x00005C40       CMP R1 0
-0x00005C44       BEQ pipe_fail_read_inode_alloc
-0x00005C4C       MOV R8 R1
+0x00005DCC       MOV R11 R1          ; save read file ptr
+0x00005DD0       BL inode_alloc      ; get inode for this read end file
+0x00005DD8       CMP R1 0
+0x00005DDC       BEQ pipe_fail_read_inode_alloc
+0x00005DE4       MOV R8 R1
 
-0x00005C50       MOV R1 R8
-0x00005C54       LI R2 pipe_ops
-0x00005C5C       MOV R3 R9
-0x00005C60       LI R4 INODE_PIPE
-0x00005C68       LI R5 0
-0x00005C70       BL inode_init        ; initialize inode for read end
+0x00005DE8       MOV R1 R8
+0x00005DEC       LI R2 pipe_ops
+0x00005DF4       MOV R3 R9
+0x00005DF8       LI R4 INODE_PIPE
+0x00005E00       LI R5 0
+0x00005E08       BL inode_init        ; initialize inode for read end
 
-0x00005C78       MOV R1 R11
-0x00005C7C       MOV R2 R8
-0x00005C80       LI R3 O_RDONLY
-0x00005C88       BL file_init         ; initialize file object for read end
-0x00005C90       LDW R4 [R9 + PIPE_READERS]  ; increment pipe read count
-0x00005C94       ADD R4 R4 1
-0x00005C98       STW R4 [R9 + PIPE_READERS]
+0x00005E10       MOV R1 R11
+0x00005E14       MOV R2 R8
+0x00005E18       LI R3 O_RDONLY
+0x00005E20       BL file_init         ; initialize file object for read end
+0x00005E28       LDW R4 [R9 + PIPE_READERS]  ; increment pipe read count
+0x00005E2C       ADD R4 R4 1
+0x00005E30       STW R4 [R9 + PIPE_READERS]
 
-0x00005C9C       MOV R1 R11           ; R11 - read end file ptr
-0x00005CA0       BL fd_alloc          ; allocate fd for read end
-0x00005CA8       LI R2 ERR_MFILE
-0x00005CB0       CMP R1 R2
-0x00005CB4       BEQ pipe_fail_read_fd_alloc
-0x00005CBC       MOV R12 R1           ; save read fd to R12
+0x00005E34       MOV R1 R11           ; R11 - read end file ptr
+0x00005E38       BL fd_alloc          ; allocate fd for read end
+0x00005E40       LI R2 ERR_MFILE
+0x00005E48       CMP R1 R2
+0x00005E4C       BEQ pipe_fail_read_fd_alloc
+0x00005E54       MOV R12 R1           ; save read fd to R12
 
     ; same for write end (fd[1])
-0x00005CC0       BL file_alloc
-0x00005CC8       CMP R1 0
-0x00005CCC       BEQ pipe_fail_write_file_alloc
-0x00005CD4       MOV R11 R1
+0x00005E58       BL file_alloc
+0x00005E60       CMP R1 0
+0x00005E64       BEQ pipe_fail_write_file_alloc
+0x00005E6C       MOV R11 R1
 
-0x00005CD8       BL inode_alloc      ; get inode for this end file
-0x00005CE0       CMP R1 0
-0x00005CE4       BEQ pipe_fail_write_inode_alloc
-0x00005CEC       MOV R8 R1
+0x00005E70       BL inode_alloc      ; get inode for this end file
+0x00005E78       CMP R1 0
+0x00005E7C       BEQ pipe_fail_write_inode_alloc
+0x00005E84       MOV R8 R1
 
-0x00005CF0       MOV R1 R8
-0x00005CF4       LI  R2 pipe_ops         ; pipe_ops table
-0x00005CFC       MOV R3 R9
-0x00005D00       LI  R4 INODE_PIPE       ; inode type PIPE
-0x00005D08       LI  R5 0                ; size =0
-0x00005D10       BL inode_init           ; make inode for write end
+0x00005E88       MOV R1 R8
+0x00005E8C       LI  R2 pipe_ops         ; pipe_ops table
+0x00005E94       MOV R3 R9
+0x00005E98       LI  R4 INODE_PIPE       ; inode type PIPE
+0x00005EA0       LI  R5 0                ; size =0
+0x00005EA8       BL inode_init           ; make inode for write end
 
     ; initialize file object ;write end file
-0x00005D18       MOV R1 R11
-0x00005D1C       MOV R2 R8
-0x00005D20       LI R3 O_WRONLY
-0x00005D28       BL file_init
-0x00005D30       LDW R4 [R9 + PIPE_WRITERS]  ;increment pipe write count
-0x00005D34       ADD R4 R4 1
-0x00005D38       STW R4 [R9 + PIPE_WRITERS]
+0x00005EB0       MOV R1 R11
+0x00005EB4       MOV R2 R8
+0x00005EB8       LI R3 O_WRONLY
+0x00005EC0       BL file_init
+0x00005EC8       LDW R4 [R9 + PIPE_WRITERS]  ;increment pipe write count
+0x00005ECC       ADD R4 R4 1
+0x00005ED0       STW R4 [R9 + PIPE_WRITERS]
 
-0x00005D3C       MOV R1 R11
-0x00005D40       BL  fd_alloc                ; allocate fd for write end
+0x00005ED4       MOV R1 R11
+0x00005ED8       BL  fd_alloc                ; allocate fd for write end
 
-0x00005D48       LI  R2 ERR_MFILE         ; check if fd_alloc problem
-0x00005D50       CMP R1 R2
-0x00005D54       BEQ pipe_fail_write_fd_alloc
+0x00005EE0       LI  R2 ERR_MFILE         ; check if fd_alloc problem
+0x00005EE8       CMP R1 R2
+0x00005EEC       BEQ pipe_fail_write_fd_alloc
 
-0x00005D5C       STW R12 [R10]            ; R12 - read fd, R10 - user buffer ptr
-0x00005D60       STW R1 [R10 + 4]         ; R1 - write fd, store 2 fds in user buffer (fd[0], fd[1])
+0x00005EF4       STW R12 [R10]            ; R12 - read fd, R10 - user buffer ptr
+0x00005EF8       STW R1 [R10 + 4]         ; R1 - write fd, store 2 fds in user buffer (fd[0], fd[1])
 
-0x00005D64       LI R1 0                  ; success
-0x00005D6C       STW R1 [SP + TF_R1]
+0x00005EFC       LI R1 0                  ; success
+0x00005F04       STW R1 [SP + TF_R1]
 
-0x00005D70       B trap_restore
+0x00005F08       B trap_restore
 
 pipe_output_bad:            ; in case user buffer is not valid for 8 bytes
-0x00005D78       LI R1 ERR_FAULT
-0x00005D80       STW R1 [SP + TF_R1]
-0x00005D84       B trap_restore
+0x00005F10       LI R1 ERR_FAULT
+0x00005F18       STW R1 [SP + TF_R1]
+0x00005F1C       B trap_restore
 
 pipe_fail_read_file_alloc:  ; in case file_alloc fails for read end
-0x00005D8C       LI R1 ERR_NFILE
-0x00005D94       STW R1 [SP + TF_R1]
-0x00005D98       MOV R1 R9
-0x00005D9C       BL pipe_free            ; free pipe object
-0x00005DA4       B trap_restore
+0x00005F24       LI R1 ERR_NFILE
+0x00005F2C       STW R1 [SP + TF_R1]
+0x00005F30       MOV R1 R9
+0x00005F34       BL pipe_free            ; free pipe object
+0x00005F3C       B trap_restore
 
 pipe_fail_read_inode_alloc: ; in case inode_alloc fails for read end
-0x00005DAC       LI R1 ERR_NFILE
-0x00005DB4       STW R1 [SP + TF_R1]
-0x00005DB8       MOV R1 R11
-0x00005DBC       BL file_free            ; free read end file as we have already allocated it
-0x00005DC4       MOV R1 R9
-0x00005DC8       BL pipe_free            ; free pipe object
-0x00005DD0       B trap_restore
+0x00005F44       LI R1 ERR_NFILE
+0x00005F4C       STW R1 [SP + TF_R1]
+0x00005F50       MOV R1 R11
+0x00005F54       BL file_free            ; free read end file as we have already allocated it
+0x00005F5C       MOV R1 R9
+0x00005F60       BL pipe_free            ; free pipe object
+0x00005F68       B trap_restore
 
 pipe_fail_read_fd_alloc:    ; in case fd_alloc fails for read end
-0x00005DD8       LI R1 ERR_MFILE
-0x00005DE0       STW R1 [SP + TF_R1]
-0x00005DE4       MOV R1 R11
-0x00005DE8       BL file_free            ; free read end file as we have already allocated it
-0x00005DF0       B trap_restore
+0x00005F70       LI R1 ERR_MFILE
+0x00005F78       STW R1 [SP + TF_R1]
+0x00005F7C       MOV R1 R11
+0x00005F80       BL file_free            ; free read end file as we have already allocated it
+0x00005F88       B trap_restore
 
 pipe_fail_write_file_alloc: ; in case file_alloc fails for write end
-0x00005DF8       LI R1 ERR_NFILE
-0x00005E00       STW R1 [SP + TF_R1]
-0x00005E04       B pipe_fail_close_read_pipe
+0x00005F90       LI R1 ERR_NFILE
+0x00005F98       STW R1 [SP + TF_R1]
+0x00005F9C       B pipe_fail_close_read_pipe
 
 pipe_fail_write_inode_alloc:    ; in case inode_alloc fails for write end
-0x00005E0C       LI R1 ERR_NFILE
-0x00005E14       STW R1 [SP + TF_R1]
-0x00005E18       MOV R1 R11
-0x00005E1C       BL file_free                ; free write end file as we have already allocated it
-0x00005E24       B pipe_fail_close_read_pipe
+0x00005FA4       LI R1 ERR_NFILE
+0x00005FAC       STW R1 [SP + TF_R1]
+0x00005FB0       MOV R1 R11
+0x00005FB4       BL file_free                ; free write end file as we have already allocated it
+0x00005FBC       B pipe_fail_close_read_pipe
 
 pipe_fail_write_fd_alloc:
-0x00005E2C       LI R1 ERR_MFILE
-0x00005E34       STW R1 [SP + TF_R1]
-0x00005E38       MOV R1 R11
-0x00005E3C       BL file_free
+0x00005FC4       LI R1 ERR_MFILE
+0x00005FCC       STW R1 [SP + TF_R1]
+0x00005FD0       MOV R1 R11
+0x00005FD4       BL file_free
 
 pipe_fail_close_read_pipe:      ; in case we need to close read end
-0x00005E44       MOV R1 R12
-0x00005E48       BL fd_remove                ; remove read fd from fd_table
-0x00005E50       CMP R1 0
-0x00005E54       BEQ pipe_fail_return
-0x00005E5C       BL file_put                 ; free read end file
+0x00005FDC       MOV R1 R12
+0x00005FE0       BL fd_remove                ; remove read fd from fd_table
+0x00005FE8       CMP R1 0
+0x00005FEC       BEQ pipe_fail_return
+0x00005FF4       BL file_put                 ; free read end file
 
 pipe_fail_return:               ; in case of failure
-0x00005E64       B trap_restore              ; here we already have error code in R1 and stored in SP + TF_R1
+0x00005FFC       B trap_restore              ; here we already have error code in R1 and stored in SP + TF_R1
 
 pipe_fail_nospc:                ;
-0x00005E6C       LI R1 ERR_NOSPC
-0x00005E74       STW R1 [SP + TF_R1]
+0x00006004       LI R1 ERR_NOSPC
+0x0000600C       STW R1 [SP + TF_R1]
 
-0x00005E78       B trap_restore
+0x00006010       B trap_restore
 
 ;===========================================================
 ; syscall_dup - make another fd for FILE increase refcnt
@@ -4992,40 +5088,40 @@ pipe_fail_nospc:                ;
 
 syscall_dup:
 
-0x00005E80       LDW R1 [SP + TF_R1]     ; argument fd
+0x00006018       LDW R1 [SP + TF_R1]     ; argument fd
 
-0x00005E84       BL fd_lookup            ; lookup FILE*
-0x00005E8C       CMP R1 0
-0x00005E90       BEQ dup_badfd
-0x00005E98       MOV R8 R1               ; keep FILE*
+0x0000601C       BL fd_lookup            ; lookup FILE*
+0x00006024       CMP R1 0
+0x00006028       BEQ dup_badfd
+0x00006030       MOV R8 R1               ; keep FILE*
 
-0x00005E9C       BL file_get             ; FILE.ref++
+0x00006034       BL file_get             ; FILE.ref++
 
-0x00005EA4       MOV R1 R8
-0x00005EA8       BL fd_alloc             ; try to allocate new fd
+0x0000603C       MOV R1 R8
+0x00006040       BL fd_alloc             ; try to allocate new fd
 
-0x00005EB0       LI R2 ERR_MFILE
-0x00005EB8       CMP R1 R2
-0x00005EBC       BEQ dup_fail_fd         ; if no new fd available, rollback refcnt
+0x00006048       LI R2 ERR_MFILE
+0x00006050       CMP R1 R2
+0x00006054       BEQ dup_fail_fd         ; if no new fd available, rollback refcnt
 
-0x00005EC4       STW R1 [SP + TF_R1]     ; R1 - new fd
-0x00005EC8       B trap_restore
+0x0000605C       STW R1 [SP + TF_R1]     ; R1 - new fd
+0x00006060       B trap_restore
 
 dup_fail_fd:
 
-0x00005ED0       MOV R1 R8
-0x00005ED4       BL file_put             ; rollback refcnt
+0x00006068       MOV R1 R8
+0x0000606C       BL file_put             ; rollback refcnt
 
-0x00005EDC       LI R1 ERR_MFILE         ; R1 -err + rollback
-0x00005EE4       STW R1 [SP + TF_R1]
-0x00005EE8       B trap_restore
+0x00006074       LI R1 ERR_MFILE         ; R1 -err + rollback
+0x0000607C       STW R1 [SP + TF_R1]
+0x00006080       B trap_restore
 
 dup_badfd:
 
-0x00005EF0       LI R1 ERR_BADF      ;R1 -err + file not found
-0x00005EF8       STW R1 [SP + TF_R1]
+0x00006088       LI R1 ERR_BADF      ;R1 -err + file not found
+0x00006090       STW R1 [SP + TF_R1]
 
-0x00005EFC       B trap_restore
+0x00006094       B trap_restore
 
 ;===========================================================
 ; syscall_dup2 - replace newfd with a reference to oldfd
@@ -5044,61 +5140,61 @@ dup_badfd:
 
 syscall_dup2:
 
-0x00005F04       LDW R8 [SP + TF_R1]
-0x00005F08       LDW R9 [SP + TF_R2]
+0x0000609C       LDW R8 [SP + TF_R1]
+0x000060A0       LDW R9 [SP + TF_R2]
 
-0x00005F0C       CMP R8 0
-0x00005F10       BLT dup2_badfd          ; oldfd < 0
-0x00005F18       CMP R8 MAX_FDS
-0x00005F1C       BGE dup2_badfd          ; oldfd >= MAX_FDS
-0x00005F24       CMP R9 0
-0x00005F28       BLT dup2_badfd          ; newfd < 0
-0x00005F30       CMP R9 MAX_FDS
-0x00005F34       BGE dup2_badfd          ; newfd >= MAX_FDS
+0x000060A4       CMP R8 0
+0x000060A8       BLT dup2_badfd          ; oldfd < 0
+0x000060B0       CMP R8 MAX_FDS
+0x000060B4       BGE dup2_badfd          ; oldfd >= MAX_FDS
+0x000060BC       CMP R9 0
+0x000060C0       BLT dup2_badfd          ; newfd < 0
+0x000060C8       CMP R9 MAX_FDS
+0x000060CC       BGE dup2_badfd          ; newfd >= MAX_FDS
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00005F3C   LI R1 CURRENT_TASK
-0x00005F44   LDW R4 [R1]
+0x000060D4   LI R1 CURRENT_TASK
+0x000060DC   LDW R4 [R1]
 ; macro: GET_TASK_PTR R4, R4
-0x00005F48   LI R1 TASK_SIZE
-0x00005F50   MUL R3 R4 R1
-0x00005F54   LI R4 tasks
-0x00005F5C   ADD R4 R4 R3
+0x000060E0   LI R1 TASK_SIZE
+0x000060E8   MUL R3 R4 R1
+0x000060EC   LI R4 tasks
+0x000060F4   ADD R4 R4 R3
 ; macro: TASK_GET_FD_TABLE R4, R4    ;get fd_table ptr in R4 and R12
-0x00005F60   LDW R4 [R4 + TASK_FD_TABLE]
-0x00005F64       MOV R12 R4
+0x000060F8   LDW R4 [R4 + TASK_FD_TABLE]
+0x000060FC       MOV R12 R4
 
-0x00005F68       SHL R5 R8 2
-0x00005F6C       ADD R5 R12 R5
-0x00005F70       LDW R11 [R5]                ; get oldfd file ptr (r5 = &fd_table[oldfd] )
-0x00005F74       CMP R11 0
-0x00005F78       BEQ dup2_badfd              ; oldfd not open
+0x00006100       SHL R5 R8 2
+0x00006104       ADD R5 R12 R5
+0x00006108       LDW R11 [R5]                ; get oldfd file ptr (r5 = &fd_table[oldfd] )
+0x0000610C       CMP R11 0
+0x00006110       BEQ dup2_badfd              ; oldfd not open
 
-0x00005F80       CMP R8 R9
-0x00005F84       BEQ dup2_success            ;if oldfd == newfd, nothing to do. why we check it here?
+0x00006118       CMP R8 R9
+0x0000611C       BEQ dup2_success            ;if oldfd == newfd, nothing to do. why we check it here?
     ;because we don't want to close newfd if it is the same as oldfd
 
-0x00005F8C       SHL R5 R9 2
-0x00005F90       ADD R10 R12 R5
-0x00005F94       LDW R6 [R10]                ; get newfd file ptr (r10 = &fd_table[newfd] )
+0x00006124       SHL R5 R9 2
+0x00006128       ADD R10 R12 R5
+0x0000612C       LDW R6 [R10]                ; get newfd file ptr (r10 = &fd_table[newfd] )
 
-0x00005F98       MOV R1 R11
-0x00005F9C       BL file_get                 ; increase refcnt of oldfd file R1 is file* of oldfd
-0x00005FA4       STW R11 [R10]               ; store oldfd file ptr to newfd fd_table[newfd] = oldfd file*
+0x00006130       MOV R1 R11
+0x00006134       BL file_get                 ; increase refcnt of oldfd file R1 is file* of oldfd
+0x0000613C       STW R11 [R10]               ; store oldfd file ptr to newfd fd_table[newfd] = oldfd file*
 
-0x00005FA8       CMP R6 0                    ; if newfd was open (R6 != 0), close it
-0x00005FAC       BEQ dup2_success            ; if newfd was not open, done
-0x00005FB4       MOV R1 R6
-0x00005FB8       BL file_put                 ; decrease refcnt of newfd file (close it)
+0x00006140       CMP R6 0                    ; if newfd was open (R6 != 0), close it
+0x00006144       BEQ dup2_success            ; if newfd was not open, done
+0x0000614C       MOV R1 R6
+0x00006150       BL file_put                 ; decrease refcnt of newfd file (close it)
 
 dup2_success:
-0x00005FC0       STW R9 [SP + TF_R1]         ; save newfd to return value it is now the new (specified)fd for the oldfd file*
-0x00005FC4       B trap_restore
+0x00006158       STW R9 [SP + TF_R1]         ; save newfd to return value it is now the new (specified)fd for the oldfd file*
+0x0000615C       B trap_restore
 
 dup2_badfd:
-0x00005FCC       LI R1 ERR_BADF              ; R1 -err + file not found
-0x00005FD4       STW R1 [SP + TF_R1]
-0x00005FD8       B trap_restore
+0x00006164       LI R1 ERR_BADF              ; R1 -err + file not found
+0x0000616C       STW R1 [SP + TF_R1]
+0x00006170       B trap_restore
 
 ;===============================================================
 ; syscall_gettime
@@ -5116,72 +5212,72 @@ syscall_gettime:
     ; Get user pointer
     ;----------------------------------------------------------
 
-0x00005FE0       LDW R8 [SP + TF_R1]         ; user pointer to struct timeval
+0x00006178       LDW R8 [SP + TF_R1]         ; user pointer to struct timeval
 
     ;----------------------------------------------------------
     ; Validate destination buffer
     ;----------------------------------------------------------
 
-0x00005FE4       MOV R1 R8
-0x00005FE8       LI  R2 TIMEVAL_SIZE
-0x00005FF0       LI  R3 1                   ; write access
-0x00005FF8       BL  user_buffer_valid_range
+0x0000617C       MOV R1 R8
+0x00006180       LI  R2 TIMEVAL_SIZE
+0x00006188       LI  R3 1                   ; write access
+0x00006190       BL  user_buffer_valid_range
 
-0x00006000       CMP R1 1
-0x00006004       BNE gettime_badptr
+0x00006198       CMP R1 1
+0x0000619C       BNE gettime_badptr
 
     ;----------------------------------------------------------
     ; Get current kernel time
     ;----------------------------------------------------------
 
-0x0000600C       BL clock_gettime           ;out: R1=sec, R2=usec
+0x000061A4       BL clock_gettime           ;out: R1=sec, R2=usec
 
     ;----------------------------------------------------------
     ; Build timeval in kernel buffer
     ;----------------------------------------------------------
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00006014   LI R1 CURRENT_TASK
-0x0000601C   LDW R4 [R1]
+0x000061AC   LI R1 CURRENT_TASK
+0x000061B4   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00006020   LI R1 TASK_SIZE
-0x00006028   MUL R3 R4 R1
-0x0000602C   LI R5 tasks
-0x00006034   ADD R5 R5 R3
+0x000061B8   LI R1 TASK_SIZE
+0x000061C0   MUL R3 R4 R1
+0x000061C4   LI R5 tasks
+0x000061CC   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R6, R5   ; R6 ptr kbuf_wr
-0x00006038   LDW R6 [R5 + TASK_KBUF_WR_PTR]
+0x000061D0   LDW R6 [R5 + TASK_KBUF_WR_PTR]
 
-0x0000603C       STW R1 [R6 + TIMEVAL_SEC]
-0x00006040       STW R2 [R6 + TIMEVAL_USEC]
+0x000061D4       STW R1 [R6 + TIMEVAL_SEC]
+0x000061D8       STW R2 [R6 + TIMEVAL_USEC]
 
     ;----------------------------------------------------------
     ; Copy to user
     ;----------------------------------------------------------
 
-0x00006044       MOV R1 R8                  ; user destination
-0x00006048       LI  R2 TIMEVAL_SIZE        ; size in bytes (8)
-0x00006050       MOV R4 R6                  ; kernel source
+0x000061DC       MOV R1 R8                  ; user destination
+0x000061E0       LI  R2 TIMEVAL_SIZE        ; size in bytes (8)
+0x000061E8       MOV R4 R6                  ; kernel source
 
-0x00006054       BL copy_to_user
+0x000061EC       BL copy_to_user
 
-0x0000605C       CMP R1 TIMEVAL_SIZE
-0x00006060       BNE gettime_badptr
+0x000061F4       CMP R1 TIMEVAL_SIZE
+0x000061F8       BNE gettime_badptr
 
     ;----------------------------------------------------------
     ; Success
     ;----------------------------------------------------------
 
-0x00006068       LI R1 0
-0x00006070       STW R1 [SP + TF_R1]
+0x00006200       LI R1 0
+0x00006208       STW R1 [SP + TF_R1]
 
-0x00006074       B trap_restore
+0x0000620C       B trap_restore
 
 gettime_badptr:
 
-0x0000607C       LI R1 ERR_FAULT
-0x00006084       STW R1 [SP + TF_R1]
+0x00006214       LI R1 ERR_FAULT
+0x0000621C       STW R1 [SP + TF_R1]
 
-0x00006088       B trap_restore
+0x00006220       B trap_restore
 
 ; ================================================================
 ; syscall_brk - Set program break
@@ -5193,43 +5289,43 @@ gettime_badptr:
 ; ================================================================
 
 syscall_brk:
-0x00006090       LDW R8 [SP + TF_R1]        ; R8 = new break address (user space VA)
+0x00006228       LDW R8 [SP + TF_R1]        ; R8 = new break address (user space VA)
 
     ; Validate the address is within the data page
-0x00006094       LI R2 HEAP_START
-0x0000609C       CMP R8 R2
-0x000060A0       BLT brk_invalid            ; if new break is below data page, return error
+0x0000622C       LI R2 HEAP_START
+0x00006234       CMP R8 R2
+0x00006238       BLT brk_invalid            ; if new break is below data page, return error
 
-0x000060A8       LI R2 HEAP_END
-0x000060B0       CMP R8 R2
-0x000060B4       BGT brk_invalid            ; if new break is above last address in data page, return error
+0x00006240       LI R2 HEAP_END
+0x00006248       CMP R8 R2
+0x0000624C       BGT brk_invalid            ; if new break is above last address in data page, return error
 
     ; Get current task
 ; macro: GET_CURR_TASK_IDX R4
-0x000060BC   LI R1 CURRENT_TASK
-0x000060C4   LDW R4 [R1]
+0x00006254   LI R1 CURRENT_TASK
+0x0000625C   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x000060C8   LI R1 TASK_SIZE
-0x000060D0   MUL R3 R4 R1
-0x000060D4   LI R5 tasks
-0x000060DC   ADD R5 R5 R3
+0x00006260   LI R1 TASK_SIZE
+0x00006268   MUL R3 R4 R1
+0x0000626C   LI R5 tasks
+0x00006274   ADD R5 R5 R3
 
     ; Set new break in task struct
     ; (We'll add this field to TASK structure)
 ; macro: TASK_SET_BREAK R5, R8
-0x000060E0   STW R8 [R5 + TASK_BREAK]
+0x00006278   STW R8 [R5 + TASK_BREAK]
 
     ; Return new break
-0x000060E4       STW R8 [SP + TF_R1]
+0x0000627C       STW R8 [SP + TF_R1]
 
-0x000060E8       B trap_restore
+0x00006280       B trap_restore
 
 brk_invalid:
     ; Return -1
-0x000060F0       LI R1 ERR_FAULT
-0x000060F8       STW R1 [SP + TF_R1]
+0x00006288       LI R1 ERR_FAULT
+0x00006290       STW R1 [SP + TF_R1]
 
-0x000060FC       B trap_restore
+0x00006294       B trap_restore
 
 ; ================================================================
 ; syscall_sbrk - Increment program break (set new break relative to current ie sbrk)
@@ -5241,48 +5337,48 @@ brk_invalid:
 ; ================================================================
 
 syscall_sbrk:
-0x00006104       LDW R8 [SP + TF_R1]        ; R8 = increment
+0x0000629C       LDW R8 [SP + TF_R1]        ; R8 = increment
 
     ; Get current task
 ; macro: GET_CURR_TASK_IDX R4
-0x00006108   LI R1 CURRENT_TASK
-0x00006110   LDW R4 [R1]
+0x000062A0   LI R1 CURRENT_TASK
+0x000062A8   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00006114   LI R1 TASK_SIZE
-0x0000611C   MUL R3 R4 R1
-0x00006120   LI R5 tasks
-0x00006128   ADD R5 R5 R3
+0x000062AC   LI R1 TASK_SIZE
+0x000062B4   MUL R3 R4 R1
+0x000062B8   LI R5 tasks
+0x000062C0   ADD R5 R5 R3
 
     ; Get current break
 ; macro: TASK_GET_BREAK R9, R5
-0x0000612C   LDW R9 [R5 + TASK_BREAK]
+0x000062C4   LDW R9 [R5 + TASK_BREAK]
 
     ; Calculate new break
-0x00006130       ADD R10 R9 R8
+0x000062C8       ADD R10 R9 R8
 
     ; Validate it's within the data page
-0x00006134       LI R2 HEAP_START
-0x0000613C       CMP R10 R2
-0x00006140       BLT sbrk_invalid
+0x000062CC       LI R2 HEAP_START
+0x000062D4       CMP R10 R2
+0x000062D8       BLT sbrk_invalid
 
-0x00006148       LI R2 HEAP_END
-0x00006150       CMP R10 R2
-0x00006154       BGT sbrk_invalid
+0x000062E0       LI R2 HEAP_END
+0x000062E8       CMP R10 R2
+0x000062EC       BGT sbrk_invalid
 
     ; Return old break
-0x0000615C       STW R9 [SP + TF_R1]     ; old break address
+0x000062F4       STW R9 [SP + TF_R1]     ; old break address
 
     ; Update break
 ; macro: TASK_SET_BREAK R5, R10  ;R10 - updated break address
-0x00006160   STW R10 [R5 + TASK_BREAK]
+0x000062F8   STW R10 [R5 + TASK_BREAK]
 
-0x00006164       B trap_restore
+0x000062FC       B trap_restore
 
 sbrk_invalid:
     ; Return -1
-0x0000616C       LI R1 ERR_FAULT
-0x00006174       STW R1 [SP + TF_R1]
-0x00006178       B trap_restore
+0x00006304       LI R1 ERR_FAULT
+0x0000630C       STW R1 [SP + TF_R1]
+0x00006310       B trap_restore
 
 ;===============================================================
 ; clock_gettime
@@ -5295,20 +5391,20 @@ sbrk_invalid:
 ;===============================================================
 clock_gettime:
 
-0x00006180       LI  R3 timer_ticks
-0x00006188       LDW R4 [R3]                ; tick counter (1 ms per tick)
+0x00006318       LI  R3 timer_ticks
+0x00006320       LDW R4 [R3]                ; tick counter (1 ms per tick)
 
     ; seconds = ticks / 1000
-0x0000618C       MOV R1 R4
-0x00006190       LI  R5 1000
-0x00006198       DIV R1 R1 R5
+0x00006324       MOV R1 R4
+0x00006328       LI  R5 1000
+0x00006330       DIV R1 R1 R5
 
     ; usec = (ticks % 1000) * 1000
-0x0000619C       MOD R4 R4 R5
-0x000061A0       LI  R5 1000
-0x000061A8       MUL R2 R4 R5
+0x00006334       MOD R4 R4 R5
+0x00006338       LI  R5 1000
+0x00006340       MUL R2 R4 R5
 
-0x000061AC       RET
+0x00006344       RET
 
 pipe_read:
 ;=========================================================
@@ -5321,139 +5417,139 @@ pipe_read:
 ; this is specific pipe device read loop!
 ;=========================================================
 
-0x000061B0       PUSH LR
+0x00006348       PUSH LR
 
-0x000061B4       MOV R9 R1              ; file*
-0x000061B8       MOV R7 R2              ; user buffer
-0x000061BC       MOV R6 R3              ; requested len
+0x0000634C       MOV R9 R1              ; file*
+0x00006350       MOV R7 R2              ; user buffer
+0x00006354       MOV R6 R3              ; requested len
 
-0x000061C0       LDW R9 [R9 + FILE_INODE]
-0x000061C4       LDW R9 [R9 + INODE_PRIVATE] ;get our Pipe instance allocated in pipe_pool (pipe*) (from its inode)
-0x000061C8       LI R10 0
-0x000061D0       CMP R6 0                ;fast clear from it if len=0
-0x000061D4       BEQ pipe_read_done
+0x00006358       LDW R9 [R9 + FILE_INODE]
+0x0000635C       LDW R9 [R9 + INODE_PRIVATE] ;get our Pipe instance allocated in pipe_pool (pipe*) (from its inode)
+0x00006360       LI R10 0
+0x00006368       CMP R6 0                ;fast clear from it if len=0
+0x0000636C       BEQ pipe_read_done
 ;-----------------------------------------
 ; validate user destination buffer
 ;-----------------------------------------
-0x000061DC       PUSH R7
-0x000061E0       PUSH R6
+0x00006374       PUSH R7
+0x00006378       PUSH R6
 
-0x000061E4       MOV R1 R7
-0x000061E8       MOV R2 R6
-0x000061EC       LI  R3 1               ; write access
-0x000061F4       BL user_buffer_valid_range
+0x0000637C       MOV R1 R7
+0x00006380       MOV R2 R6
+0x00006384       LI  R3 1               ; write access
+0x0000638C       BL user_buffer_valid_range
 
-0x000061FC       POP R6
-0x00006200       POP R7
-0x00006204       CMP R1 1
-0x00006208       BNE pipe_read_badptr
+0x00006394       POP R6
+0x00006398       POP R7
+0x0000639C       CMP R1 1
+0x000063A0       BNE pipe_read_badptr
 
 pipe_read_retry:
 ;-----------------------------------------
 ; anything in pipe?
 ;-----------------------------------------
-0x00006210       LDW R4 [R9 + PIPE_COUNT]
-0x00006214       CMP R4 0
-0x00006218       BNE pipe_read_have_data
-0x00006220       LDW R4 [R9 + PIPE_WRITERS]
-0x00006224       CMP R4 0
-0x00006228       BEQ pipe_read_done
-0x00006230       B pipe_read_sleep
+0x000063A8       LDW R4 [R9 + PIPE_COUNT]
+0x000063AC       CMP R4 0
+0x000063B0       BNE pipe_read_have_data
+0x000063B8       LDW R4 [R9 + PIPE_WRITERS]
+0x000063BC       CMP R4 0
+0x000063C0       BEQ pipe_read_done
+0x000063C8       B pipe_read_sleep
 
 pipe_read_have_data:
 ;-----------------------------------------
 ; bytes_to_read=min(len (R6),count(R4)
 ;-----------------------------------------
-0x00006238       CMP R6 R4
-0x0000623C       BLT pipe_user_len
+0x000063D0       CMP R6 R4
+0x000063D4       BLT pipe_user_len
 
-0x00006244       MOV R5 R4
-0x00006248       B pipe_have_amount
+0x000063DC       MOV R5 R4
+0x000063E0       B pipe_have_amount
 
 pipe_user_len:
-0x00006250       MOV R5 R6
+0x000063E8       MOV R5 R6
 
 pipe_have_amount:
-0x00006254       LI R10 0              ; bytes copied
+0x000063EC       LI R10 0              ; bytes copied
 
 pipe_read_loop:         ;cpy pipe_buffer to user with min(pipe_count,len) bytes
-0x0000625C       CMP R10 R5
-0x00006260       BGE pipe_read_done
+0x000063F4       CMP R10 R5
+0x000063F8       BGE pipe_read_done
 
 ;------------------------------------------
 ; tail = pipe->tail (idx in PIPE_BUFFER in pipe*(R9) struc)
 ;------------------------------------------
-0x00006268       LDW R11 [R9 + PIPE_TAIL]
+0x00006400       LDW R11 [R9 + PIPE_TAIL]
 ;------------------------------------------
 ; R12 addr = pipe + PIPE_BUFFER
 ;------------------------------------------
-0x0000626C       MOV R12 R9
-0x00006270       ADD R12 R12 PIPE_BUFFER
-0x00006274       ADD R12 R12 R11         ; addr += tail
+0x00006404       MOV R12 R9
+0x00006408       ADD R12 R12 PIPE_BUFFER
+0x0000640C       ADD R12 R12 R11         ; addr += tail
 
-0x00006278       LDB R4 [R12]    ;read data from buffer[tail_idx]
+0x00006410       LDB R4 [R12]    ;read data from buffer[tail_idx]
 
 ;------------------------------------------
 ; useraddr=userbuf+copied
 ;------------------------------------------
-0x0000627C       MOV R12 R7
-0x00006280       ADD R12 R12 R10
+0x00006414       MOV R12 R7
+0x00006418       ADD R12 R12 R10
 
-0x00006284       STB R4 [R12]    ;copy to user side
+0x0000641C       STB R4 [R12]    ;copy to user side
 
 ;------------------------------------------
     ; tail=(tail+1)&255
 ;------------------------------------------
-0x00006288       ADD R11 R11 1   ;update tail inc idx if idx > 255 idx=0
-0x0000628C       LI R2 255
-0x00006294       AND R11 R11 R2
-0x00006298       STW R11 [R9 + PIPE_TAIL]    ;save to pipe struc updated tail_idx
+0x00006420       ADD R11 R11 1   ;update tail inc idx if idx > 255 idx=0
+0x00006424       LI R2 255
+0x0000642C       AND R11 R11 R2
+0x00006430       STW R11 [R9 + PIPE_TAIL]    ;save to pipe struc updated tail_idx
 ;------------------------------------------
 ; count-- (update to struc)
 ;------------------------------------------
-0x0000629C       LDW R12 [R9 + PIPE_COUNT]
-0x000062A0       SUB R12 R12 1
-0x000062A4       STW R12 [R9 + PIPE_COUNT]
+0x00006434       LDW R12 [R9 + PIPE_COUNT]
+0x00006438       SUB R12 R12 1
+0x0000643C       STW R12 [R9 + PIPE_COUNT]
 
     ; copied++ loop counter
-0x000062A8       ADD R10 R10 1
-0x000062AC       B pipe_read_loop
+0x00006440       ADD R10 R10 1
+0x00006444       B pipe_read_loop
 
 pipe_read_done:
 ; wake blocked writers
-0x000062B4       PUSH R10
-0x000062B8       MOV R1 R9
-0x000062BC       ADD R1 R1 PIPE_WWAIT
-0x000062C0       BL waitq_wake_all
-0x000062C8       POP R10
-0x000062CC       MOV R1 R10          ; read bytes amount
-0x000062D0       POP LR
-0x000062D4       RET
+0x0000644C       PUSH R10
+0x00006450       MOV R1 R9
+0x00006454       ADD R1 R1 PIPE_WWAIT
+0x00006458       BL waitq_wake_all
+0x00006460       POP R10
+0x00006464       MOV R1 R10          ; read bytes amount
+0x00006468       POP LR
+0x0000646C       RET
 
 pipe_read_badptr:
-0x000062D8       LI R1 ERR_FAULT
-0x000062E0       POP LR
-0x000062E4       RET
+0x00006470       LI R1 ERR_FAULT
+0x00006478       POP LR
+0x0000647C       RET
 
 pipe_read_sleep:
 ;------------------------------------------
 ; prepare sleep
 ;------------------------------------------
-0x000062E8       MOV R1 R9
-0x000062EC       ADD R1 R1 PIPE_RWAIT    ;ptr on wait queue read in pipe instance
-0x000062F0       LI R2 WAIT_PIPE_READ    ;REASON for block in process (debug)
-0x000062F8       BL waitq_prepare_sleep
+0x00006480       MOV R1 R9
+0x00006484       ADD R1 R1 PIPE_RWAIT    ;ptr on wait queue read in pipe instance
+0x00006488       LI R2 WAIT_PIPE_READ    ;REASON for block in process (debug)
+0x00006490       BL waitq_prepare_sleep
 
 ;------------------------------------------
 ; race check
 ;------------------------------------------
-0x00006300       LDW R4 [R9 + PIPE_COUNT]
-0x00006304       CMP R4 0
-0x00006308       BNE pipe_read_retry
+0x00006498       LDW R4 [R9 + PIPE_COUNT]
+0x0000649C       CMP R4 0
+0x000064A0       BNE pipe_read_retry
 
-0x00006310       BL waitq_sleep_current  ;freesze here untill unblock
+0x000064A8       BL waitq_sleep_current  ;freesze here untill unblock
     ;data arrived/unbloked
-0x00006318       B pipe_read_retry
+0x000064B0       B pipe_read_retry
 
 pipe_alloc:
     ;================================================================
@@ -5461,52 +5557,52 @@ pipe_alloc:
     ; out R1 ptr to new slot in pipe_pool, or R1 = 0 if no slots
     ;================================================================
 
-0x00006320       LI R2 0
+0x000064B8       LI R2 0
 
 pipe_loop:
-0x00006328       LI  R1 MAX_PIPES
-0x00006330       CMP R2 R1
-0x00006334       BGE pipe_alloc_fail
+0x000064C0       LI  R1 MAX_PIPES
+0x000064C8       CMP R2 R1
+0x000064CC       BGE pipe_alloc_fail
 
-0x0000633C       SHL R3 R2 2
+0x000064D4       SHL R3 R2 2
 
-0x00006340       LI R4 pipe_used
-0x00006348       ADD R4 R4 R3
+0x000064D8       LI R4 pipe_used
+0x000064E0       ADD R4 R4 R3
 
-0x0000634C       LDW R5 [R4]             ;R4 address in PIPE_USED LIST
+0x000064E4       LDW R5 [R4]             ;R4 address in PIPE_USED LIST
 
-0x00006350       CMP R5 0                ; 0 -empty
-0x00006354       BEQ pipe_found
+0x000064E8       CMP R5 0                ; 0 -empty
+0x000064EC       BEQ pipe_found
 
-0x0000635C       ADD R2 R2 1
-0x00006360       B pipe_loop
+0x000064F4       ADD R2 R2 1
+0x000064F8       B pipe_loop
 
 pipe_found:
 
-0x00006368       LI R5 1
-0x00006370       STW R5 [R4]             ; set it in PIPE_USED =1 as used
+0x00006500       LI R5 1
+0x00006508       STW R5 [R4]             ; set it in PIPE_USED =1 as used
 
-0x00006374       LI R4 PIPE_SIZE
-0x0000637C       MUL R6 R2 R4            ; r2 - is idx so get full offset = PIPE_SIZE*idx
+0x0000650C       LI R4 PIPE_SIZE
+0x00006514       MUL R6 R2 R4            ; r2 - is idx so get full offset = PIPE_SIZE*idx
 
-0x00006380       LI R1 pipe_pool         ; R1 - is address of the to be allocated slot in pipe_pool
-0x00006388       ADD R1 R1 R6
+0x00006518       LI R1 pipe_pool         ; R1 - is address of the to be allocated slot in pipe_pool
+0x00006520       ADD R1 R1 R6
 
-0x0000638C       LI R7 0                 ; clean it up
-0x00006394       STW R7 [R1 + PIPE_HEAD]
-0x00006398       STW R7 [R1 + PIPE_TAIL]
-0x0000639C       STW R7 [R1 + PIPE_COUNT]
-0x000063A0       STW R7 [R1 + PIPE_RWAIT]
-0x000063A4       STW R7 [R1 + PIPE_WWAIT]
-0x000063A8       STW R7 [R1 + PIPE_READERS]
-0x000063AC       STW R7 [R1 + PIPE_WRITERS]
+0x00006524       LI R7 0                 ; clean it up
+0x0000652C       STW R7 [R1 + PIPE_HEAD]
+0x00006530       STW R7 [R1 + PIPE_TAIL]
+0x00006534       STW R7 [R1 + PIPE_COUNT]
+0x00006538       STW R7 [R1 + PIPE_RWAIT]
+0x0000653C       STW R7 [R1 + PIPE_WWAIT]
+0x00006540       STW R7 [R1 + PIPE_READERS]
+0x00006544       STW R7 [R1 + PIPE_WRITERS]
     ; R1 - address of the slot
-0x000063B0       RET
+0x00006548       RET
 
 pipe_alloc_fail:
     ; R1 = NULL
-0x000063B4       LI R1 0
-0x000063BC       RET
+0x0000654C       LI R1 0
+0x00006554       RET
 
 pipe_free:
     ;================================================================
@@ -5514,20 +5610,20 @@ pipe_free:
     ; marks the pipe slot free
     ;================================================================
 
-0x000063C0       LI R2 pipe_pool
-0x000063C8       SUB R3 R1 R2
+0x00006558       LI R2 pipe_pool
+0x00006560       SUB R3 R1 R2
 
-0x000063CC       LI R4 PIPE_SIZE
-0x000063D4       DIV R5 R3 R4
+0x00006564       LI R4 PIPE_SIZE
+0x0000656C       DIV R5 R3 R4
 
-0x000063D8       SHL R5 R5 2
-0x000063DC       LI R6 pipe_used
-0x000063E4       ADD R6 R6 R5
+0x00006570       SHL R5 R5 2
+0x00006574       LI R6 pipe_used
+0x0000657C       ADD R6 R6 R5
 
-0x000063E8       LI R7 0
-0x000063F0       STW R7 [R6]
+0x00006580       LI R7 0
+0x00006588       STW R7 [R6]
 
-0x000063F4       RET
+0x0000658C       RET
 
 pipe_write:
 ;--------------------------------------------------
@@ -5538,122 +5634,122 @@ pipe_write:
 ; return:
 ;   R1 = bytes written
 ;--------------------------------------------------
-0x000063F8       PUSH LR
+0x00006590       PUSH LR
 
-0x000063FC       MOV R9 R1
-0x00006400       MOV R7 R2
-0x00006404       MOV R6 R3
+0x00006594       MOV R9 R1
+0x00006598       MOV R7 R2
+0x0000659C       MOV R6 R3
 
-0x00006408       LDW R9 [R9 + FILE_INODE]
-0x0000640C       LDW R9 [R9 + INODE_PRIVATE] ;get our Pipe instance allocated in pipe_pool (pipe*) (from its inode)
+0x000065A0       LDW R9 [R9 + FILE_INODE]
+0x000065A4       LDW R9 [R9 + INODE_PRIVATE] ;get our Pipe instance allocated in pipe_pool (pipe*) (from its inode)
 
     ;---------------------------------------
     ; validate user source buffer
     ;---------------------------------------
 
-0x00006410       PUSH R7
-0x00006414       PUSH R6
+0x000065A8       PUSH R7
+0x000065AC       PUSH R6
 
-0x00006418       MOV R1 R7
-0x0000641C       MOV R2 R6
-0x00006420       LI  R3 0           ; READ access
-0x00006428       BL user_buffer_valid_range
+0x000065B0       MOV R1 R7
+0x000065B4       MOV R2 R6
+0x000065B8       LI  R3 0           ; READ access
+0x000065C0       BL user_buffer_valid_range
 
-0x00006430       POP R6
-0x00006434       POP R7
+0x000065C8       POP R6
+0x000065CC       POP R7
 
-0x00006438       CMP R1 1
-0x0000643C       BNE pipe_write_badptr
+0x000065D0       CMP R1 1
+0x000065D4       BNE pipe_write_badptr
 
-0x00006444       LI R10 0               ; bytes written
+0x000065DC       LI R10 0               ; bytes written
 pipe_write_retry:
-0x0000644C       CMP R10 R6
-0x00006450       BGE pipe_write_done
-0x00006458       LDW R11 [R9 + PIPE_READERS]
-0x0000645C       CMP R11 0
-0x00006460       BEQ pipe_write_broken
+0x000065E4       CMP R10 R6
+0x000065E8       BGE pipe_write_done
+0x000065F0       LDW R11 [R9 + PIPE_READERS]
+0x000065F4       CMP R11 0
+0x000065F8       BEQ pipe_write_broken
 ;------------------------------------------
 ; pipe full ?
 ;------------------------------------------
-0x00006468       LDW R11 [R9 + PIPE_COUNT]
-0x0000646C       LI R2 256
-0x00006474       CMP R11 R2
-0x00006478       BEQ pipe_write_sleep
+0x00006600       LDW R11 [R9 + PIPE_COUNT]
+0x00006604       LI R2 256
+0x0000660C       CMP R11 R2
+0x00006610       BEQ pipe_write_sleep
 ;------------------------------------------
 ; head = pipe->head
 ;------------------------------------------
-0x00006480       LDW R12 [R9 + PIPE_HEAD]
+0x00006618       LDW R12 [R9 + PIPE_HEAD]
 
-0x00006484       MOV R4 R7
-0x00006488       ADD R4 R4 R10
-0x0000648C       LDB R5 [R4]     ; read byte from user buff addr
+0x0000661C       MOV R4 R7
+0x00006620       ADD R4 R4 R10
+0x00006624       LDB R5 [R4]     ; read byte from user buff addr
 
-0x00006490       MOV R4 R9
-0x00006494       ADD R4 R4 PIPE_BUFFER
-0x00006498       ADD R4 R4 R12
-0x0000649C       STB R5 [R4]     ; put it to pipe addr - ie write user -> pipe buff
+0x00006628       MOV R4 R9
+0x0000662C       ADD R4 R4 PIPE_BUFFER
+0x00006630       ADD R4 R4 R12
+0x00006634       STB R5 [R4]     ; put it to pipe addr - ie write user -> pipe buff
 
 ;------------------------------------------
 ; head=(head+1)&255
 ;------------------------------------------
-0x000064A0       ADD R12 R12 1
-0x000064A4       LI R2 255
-0x000064AC       AND R12 R12 R2
-0x000064B0       STW R12 [R9 + PIPE_HEAD]
+0x00006638       ADD R12 R12 1
+0x0000663C       LI R2 255
+0x00006644       AND R12 R12 R2
+0x00006648       STW R12 [R9 + PIPE_HEAD]
 ;------------------------------------------
 ; count++
 ;------------------------------------------
-0x000064B4       LDW R4 [R9 + PIPE_COUNT]
-0x000064B8       ADD R4 R4 1
-0x000064BC       STW R4 [R9 + PIPE_COUNT]
+0x0000664C       LDW R4 [R9 + PIPE_COUNT]
+0x00006650       ADD R4 R4 1
+0x00006654       STW R4 [R9 + PIPE_COUNT]
 
 ; written++
-0x000064C0       ADD R10 R10 1
-0x000064C4       B pipe_write_retry
+0x00006658       ADD R10 R10 1
+0x0000665C       B pipe_write_retry
 
 pipe_write_done:
 ; wake readers
-0x000064CC       PUSH R10
-0x000064D0       MOV R1 R9
-0x000064D4       ADD R1 R1 PIPE_RWAIT    ; wq ptr from pipe*
-0x000064D8       BL waitq_wake_all
-0x000064E0       POP R10
-0x000064E4       MOV R1 R10      ;written bytes
-0x000064E8       POP LR
-0x000064EC       RET
+0x00006664       PUSH R10
+0x00006668       MOV R1 R9
+0x0000666C       ADD R1 R1 PIPE_RWAIT    ; wq ptr from pipe*
+0x00006670       BL waitq_wake_all
+0x00006678       POP R10
+0x0000667C       MOV R1 R10      ;written bytes
+0x00006680       POP LR
+0x00006684       RET
 
 pipe_write_badptr:
-0x000064F0       LI R1 ERR_FAULT
-0x000064F8       POP LR
-0x000064FC       RET
+0x00006688       LI R1 ERR_FAULT
+0x00006690       POP LR
+0x00006694       RET
 
 pipe_write_empty:
-0x00006500       LI R1 0
-0x00006508       POP LR
-0x0000650C       RET
+0x00006698       LI R1 0
+0x000066A0       POP LR
+0x000066A4       RET
 
 pipe_write_broken:
-0x00006510       CMP R10 0
-0x00006514       BNE pipe_write_done
-0x0000651C       LI R1 ERR_PIPE
-0x00006524       POP LR
-0x00006528       RET
+0x000066A8       CMP R10 0
+0x000066AC       BNE pipe_write_done
+0x000066B4       LI R1 ERR_PIPE
+0x000066BC       POP LR
+0x000066C0       RET
 
 pipe_write_sleep:
 ;setup tasks for block on write (pipe buffer is full)
-0x0000652C       MOV R1 R9
-0x00006530       ADD R1 R1 PIPE_WWAIT    ; wq ptr from pipe*
-0x00006534       LI R2 WAIT_PIPE_WRITE
-0x0000653C       BL waitq_prepare_sleep
+0x000066C4       MOV R1 R9
+0x000066C8       ADD R1 R1 PIPE_WWAIT    ; wq ptr from pipe*
+0x000066CC       LI R2 WAIT_PIPE_WRITE
+0x000066D4       BL waitq_prepare_sleep
     ; race check
-0x00006544       LDW R4 [R9 + PIPE_COUNT]
-0x00006548       LI R2 256
-0x00006550       CMP R4 R2
-0x00006554       BLT pipe_write_retry    ;if not full dont block/frezze go write
+0x000066DC       LDW R4 [R9 + PIPE_COUNT]
+0x000066E0       LI R2 256
+0x000066E8       CMP R4 R2
+0x000066EC       BLT pipe_write_retry    ;if not full dont block/frezze go write
 
-0x0000655C       BL waitq_sleep_current  ;block anf freeze writer here until reading buffer frees room in pipe!
+0x000066F4       BL waitq_sleep_current  ;block anf freeze writer here until reading buffer frees room in pipe!
 
-0x00006564       B pipe_write_retry      ; unblocked! go write!
+0x000066FC       B pipe_write_retry      ; unblocked! go write!
 
 
 
@@ -5665,39 +5761,39 @@ pipe_write_sleep:
 ;================================================================
 fd_lookup:
     ; Проверка валидности fd
-0x0000656C       CMP R1 3
-0x00006570       BLT fd_lookup_invalid       ; fd 0,1,2 - stdio, нельзя закрыть пользователю
-0x00006578       CMP R1 MAX_FDS
-0x0000657C       BGE fd_lookup_invalid       ; fd >= MAX_FDS - вне диапазона
+0x00006704       CMP R1 3
+0x00006708       BLT fd_lookup_invalid       ; fd 0,1,2 - stdio, нельзя закрыть пользователю
+0x00006710       CMP R1 MAX_FDS
+0x00006714       BGE fd_lookup_invalid       ; fd >= MAX_FDS - вне диапазона
 
-0x00006584       MOV R8 R1                   ; сохраняем fd
+0x0000671C       MOV R8 R1                   ; сохраняем fd
     ; Получаем указатель на fd_table текущего процесса
 ; macro: GET_CURR_TASK_IDX R4
-0x00006588   LI R1 CURRENT_TASK
-0x00006590   LDW R4 [R1]
+0x00006720   LI R1 CURRENT_TASK
+0x00006728   LDW R4 [R1]
 ; macro: GET_TASK_PTR R4, R4
-0x00006594   LI R1 TASK_SIZE
-0x0000659C   MUL R3 R4 R1
-0x000065A0   LI R4 tasks
-0x000065A8   ADD R4 R4 R3
+0x0000672C   LI R1 TASK_SIZE
+0x00006734   MUL R3 R4 R1
+0x00006738   LI R4 tasks
+0x00006740   ADD R4 R4 R3
 ; macro: TASK_GET_FD_TABLE R4, R4    ; R4 = &fd_table[0]
-0x000065AC   LDW R4 [R4 + TASK_FD_TABLE]
+0x00006744   LDW R4 [R4 + TASK_FD_TABLE]
 
     ; Вычисляем адрес fd_table[fd]
-0x000065B0       SHL R5 R8 2                 ; R5 = fd * 4 (размер указателя)
-0x000065B4       ADD R6 R4 R5                ; R6 = &fd_table[fd]
+0x00006748       SHL R5 R8 2                 ; R5 = fd * 4 (размер указателя)
+0x0000674C       ADD R6 R4 R5                ; R6 = &fd_table[fd]
 
-0x000065B8       LDW R1 [R6]                 ; R1 = file* из таблицы
-0x000065BC       CMP R1 0
-0x000065C0       BEQ fd_lookup_invalid       ; если NULL - дескриптор не занят
+0x00006750       LDW R1 [R6]                 ; R1 = file* из таблицы
+0x00006754       CMP R1 0
+0x00006758       BEQ fd_lookup_invalid       ; если NULL - дескриптор не занят
 
-0x000065C8       MOV R2 R6                   ; возвращаем адрес ячейки для fd_remove
-0x000065CC       RET
+0x00006760       MOV R2 R6                   ; возвращаем адрес ячейки для fd_remove
+0x00006764       RET
 
 fd_lookup_invalid:
-0x000065D0       LI R1 0
-0x000065D8       LI R2 0
-0x000065E0       RET
+0x00006768       LI R1 0
+0x00006770       LI R2 0
+0x00006778       RET
 
  ;================================================================
  ;  frees fd_entry of this fd ; fd_table[fd] = null + gives this file_ptr for file_free
@@ -5705,22 +5801,22 @@ fd_lookup_invalid:
  ;  out R1 = file* / R1 = 0 if invalid
  ;================================================================
  fd_remove:
-0x000065E4       PUSH LR
-0x000065E8       BL  fd_lookup
-0x000065F0       CMP R1 0
-0x000065F4       BEQ fd_remove_invalid
+0x0000677C       PUSH LR
+0x00006780       BL  fd_lookup
+0x00006788       CMP R1 0
+0x0000678C       BEQ fd_remove_invalid
 
-0x000065FC       MOV R8 R1          ; сохраняем file*
-0x00006600       LI R3 0
-0x00006608       STW R3 [R2]        ; fd_table[fd] = NULL (R2 из fd_lookup)
-0x0000660C       MOV R1 R8          ; file*
-0x00006610       POP LR
-0x00006614       RET
+0x00006794       MOV R8 R1          ; сохраняем file*
+0x00006798       LI R3 0
+0x000067A0       STW R3 [R2]        ; fd_table[fd] = NULL (R2 из fd_lookup)
+0x000067A4       MOV R1 R8          ; file*
+0x000067A8       POP LR
+0x000067AC       RET
 
 fd_remove_invalid:
-0x00006618       LI R1 0
-0x00006620       POP LR
-0x00006624       RET
+0x000067B0       LI R1 0
+0x000067B8       POP LR
+0x000067BC       RET
 
 
 syscall_read:
@@ -5730,22 +5826,22 @@ syscall_read:
     ; R3 = length
     ;================================================================
 
-0x00006628       LDW R1 [SP + TF_R1]
-0x0000662C       LDW R2 [SP + TF_R2]
-0x00006630       LDW R3 [SP + TF_R3]
+0x000067C0       LDW R1 [SP + TF_R1]
+0x000067C4       LDW R2 [SP + TF_R2]
+0x000067C8       LDW R3 [SP + TF_R3]
 
-0x00006634       BL vfs_read
+0x000067CC       BL vfs_read
 
-0x0000663C       STW R1 [SP + TF_R1]
-0x00006640       B trap_restore
+0x000067D4       STW R1 [SP + TF_R1]
+0x000067D8       B trap_restore
 
 ; to comply with vfs interface
 devfs_open:
-0x00006648       LI R1 0
-0x00006650       RET
+0x000067E0       LI R1 0
+0x000067E8       RET
 devfs_close:
-0x00006654       LI R1 0
-0x0000665C       RET
+0x000067EC       LI R1 0
+0x000067F4       RET
 
 
 devfs_read:
@@ -5756,161 +5852,161 @@ devfs_read:
     ; this is specific con device read loop!
     ;================================================================
 
-0x00006660       PUSH LR
-0x00006664       PUSH R8
-0x00006668       PUSH R9
-0x0000666C       PUSH R10
-0x00006670       PUSH R11
-0x00006674       PUSH R12
-0x00006678       MOV R9 R1
-0x0000667C       MOV R7 R2
-0x00006680       MOV R6 R3
-0x00006684       LI R8 0                    ; total bytes collected
-0x0000668C       LDW R9 [R9 + FILE_INODE]
-0x00006690       LDW R9 [R9 + INODE_PRIVATE] ; console device pointer
-0x00006694       CMP R6 0
-0x00006698       BEQ read_done
+0x000067F8       PUSH LR
+0x000067FC       PUSH R8
+0x00006800       PUSH R9
+0x00006804       PUSH R10
+0x00006808       PUSH R11
+0x0000680C       PUSH R12
+0x00006810       MOV R9 R1
+0x00006814       MOV R7 R2
+0x00006818       MOV R6 R3
+0x0000681C       LI R8 0                    ; total bytes collected
+0x00006824       LDW R9 [R9 + FILE_INODE]
+0x00006828       LDW R9 [R9 + INODE_PRIVATE] ; console device pointer
+0x0000682C       CMP R6 0
+0x00006830       BEQ read_done
 
-0x000066A0       PUSH R7
-0x000066A4       PUSH R6
-0x000066A8       PUSH R9
-0x000066AC       MOV R1 R7
-0x000066B0       MOV R2 R6
-0x000066B4       LI R3 1                ; write access for destination buffer
-0x000066BC       BL user_buffer_valid_range
-0x000066C4       POP R9
-0x000066C8       POP R6
-0x000066CC       POP R7
-0x000066D0       CMP R1 1
-0x000066D4       BNE con_read_fault
+0x00006838       PUSH R7
+0x0000683C       PUSH R6
+0x00006840       PUSH R9
+0x00006844       MOV R1 R7
+0x00006848       MOV R2 R6
+0x0000684C       LI R3 1                ; write access for destination buffer
+0x00006854       BL user_buffer_valid_range
+0x0000685C       POP R9
+0x00006860       POP R6
+0x00006864       POP R7
+0x00006868       CMP R1 1
+0x0000686C       BNE con_read_fault
 
 read_wait_uart_rx:
-0x000066DC       LDW R4 [R9 + UARTDEV_MMIO]  ; UART MMIO Base Address
-0x000066E0       LDW R5 [R4 + 4]             ; read UART_STATUS register
-0x000066E4       AND R5 R5 1                 ; bit 0 = RX_READY
-0x000066E8       CMP R5 0
-0x000066EC       BEQ read_block_uart_rx      ; bit 0=0 no data yet in rx_queue, block this curr user task inside syscall
+0x00006874       LDW R4 [R9 + UARTDEV_MMIO]  ; UART MMIO Base Address
+0x00006878       LDW R5 [R4 + 4]             ; read UART_STATUS register
+0x0000687C       AND R5 R5 1                 ; bit 0 = RX_READY
+0x00006880       CMP R5 0
+0x00006884       BEQ read_block_uart_rx      ; bit 0=0 no data yet in rx_queue, block this curr user task inside syscall
 
 ; macro: GET_CURR_TASK_IDX R4
-0x000066F4   LI R1 CURRENT_TASK
-0x000066FC   LDW R4 [R1]
+0x0000688C   LI R1 CURRENT_TASK
+0x00006894   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00006700   LI R1 TASK_SIZE
-0x00006708   MUL R3 R4 R1
-0x0000670C   LI R5 tasks
-0x00006714   ADD R5 R5 R3
+0x00006898   LI R1 TASK_SIZE
+0x000068A0   MUL R3 R4 R1
+0x000068A4   LI R5 tasks
+0x000068AC   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_RD R1, R5
-0x00006718   LDW R1 [R5 + TASK_KBUF_RD_PTR]
-0x0000671C       MOV R2 R6
-0x00006720       MOV R3 R9
-0x00006724       PUSH R6
-0x00006728       PUSH R7
-0x0000672C       PUSH R8
-0x00006730       PUSH R9
-0x00006734       BL device_read          ;read data from rx_queue to KBUFFER_RD len=R2(<- R6) or if 0xd (enter sign)
-0x0000673C       POP R9
-0x00006740       POP R8
-0x00006744       POP R7
-0x00006748       POP R6
+0x000068B0   LDW R1 [R5 + TASK_KBUF_RD_PTR]
+0x000068B4       MOV R2 R6
+0x000068B8       MOV R3 R9
+0x000068BC       PUSH R6
+0x000068C0       PUSH R7
+0x000068C4       PUSH R8
+0x000068C8       PUSH R9
+0x000068CC       BL device_read          ;read data from rx_queue to KBUFFER_RD len=R2(<- R6) or if 0xd (enter sign)
+0x000068D4       POP R9
+0x000068D8       POP R8
+0x000068DC       POP R7
+0x000068E0       POP R6
 
-0x0000674C       CMP R1 0
-0x00006750       BEQ read_wait_uart_rx
+0x000068E4       CMP R1 0
+0x000068E8       BEQ read_wait_uart_rx
 
-0x00006758       MOV R10 R1             ; actual bytes read
+0x000068F0       MOV R10 R1             ; actual bytes read
 
 ; macro: GET_CURR_TASK_IDX R5
-0x0000675C   LI R1 CURRENT_TASK
-0x00006764   LDW R5 [R1]
+0x000068F4   LI R1 CURRENT_TASK
+0x000068FC   LDW R5 [R1]
 ; macro: GET_TASK_PTR R4, R5
-0x00006768   LI R1 TASK_SIZE
-0x00006770   MUL R3 R5 R1
-0x00006774   LI R4 tasks
-0x0000677C   ADD R4 R4 R3
+0x00006900   LI R1 TASK_SIZE
+0x00006908   MUL R3 R5 R1
+0x0000690C   LI R4 tasks
+0x00006914   ADD R4 R4 R3
 ; macro: TASK_GET_KBUF_RD R4, R4
-0x00006780   LDW R4 [R4 + TASK_KBUF_RD_PTR]
+0x00006918   LDW R4 [R4 + TASK_KBUF_RD_PTR]
 
     ; Remember whether this chunk ended with CR/LF before copy_to_user
     ; clobbers temporary registers.
-0x00006784       LI R11 0
-0x0000678C       SUB R5 R10 1
-0x00006790       ADD R5 R4 R5
-0x00006794       LDB R5 [R5]
-0x00006798       CMP R5 10
-0x0000679C       BEQ read_chunk_line_done
-0x000067A4       CMP R5 13
-0x000067A8       BNE read_chunk_not_newline
+0x0000691C       LI R11 0
+0x00006924       SUB R5 R10 1
+0x00006928       ADD R5 R4 R5
+0x0000692C       LDB R5 [R5]
+0x00006930       CMP R5 10
+0x00006934       BEQ read_chunk_line_done
+0x0000693C       CMP R5 13
+0x00006940       BNE read_chunk_not_newline
 read_chunk_line_done:
-0x000067B0       LI R11 1
+0x00006948       LI R11 1
 
 read_chunk_not_newline:
-0x000067B8       PUSH R6
-0x000067BC       PUSH R7
-0x000067C0       PUSH R8
-0x000067C4       PUSH R9
-0x000067C8       PUSH R10
-0x000067CC       PUSH R11
-0x000067D0       MOV R1 R7              ; user destination
-0x000067D4       MOV R2 R10
-0x000067D8       BL copy_to_user        ; copy from kernel buffer to user buffer
-0x000067E0       POP R11
-0x000067E4       POP R10
-0x000067E8       POP R9
-0x000067EC       POP R8
-0x000067F0       POP R7
-0x000067F4       POP R6
+0x00006950       PUSH R6
+0x00006954       PUSH R7
+0x00006958       PUSH R8
+0x0000695C       PUSH R9
+0x00006960       PUSH R10
+0x00006964       PUSH R11
+0x00006968       MOV R1 R7              ; user destination
+0x0000696C       MOV R2 R10
+0x00006970       BL copy_to_user        ; copy from kernel buffer to user buffer
+0x00006978       POP R11
+0x0000697C       POP R10
+0x00006980       POP R9
+0x00006984       POP R8
+0x00006988       POP R7
+0x0000698C       POP R6
 
-0x000067F8       ADD R7 R7 R10
-0x000067FC       ADD R8 R8 R10
-0x00006800       SUB R6 R6 R10
+0x00006990       ADD R7 R7 R10
+0x00006994       ADD R8 R8 R10
+0x00006998       SUB R6 R6 R10
 
-0x00006804       CMP R11 1
-0x00006808       BEQ read_complete
-0x00006810       CMP R6 0
-0x00006814       BGT read_wait_uart_rx
+0x0000699C       CMP R11 1
+0x000069A0       BEQ read_complete
+0x000069A8       CMP R6 0
+0x000069AC       BGT read_wait_uart_rx
 
 read_complete:
-0x0000681C       MOV R1 R8
-0x00006820       B read_return
+0x000069B4       MOV R1 R8
+0x000069B8       B read_return
 
 read_block_uart_rx:
     ; Put the current task on the UART RX wait queue before the re-check.
     ; This ordering prevents a lost wakeup if an IRQ arrives between the
     ; status check above and the actual scheduler sleep.
-0x00006828       LI R1 uart_rx_waitq
-0x00006830       LI R2 WAIT_UART_RX
-0x00006838       BL waitq_prepare_sleep
+0x000069C0       LI R1 uart_rx_waitq
+0x000069C8       LI R2 WAIT_UART_RX
+0x000069D0       BL waitq_prepare_sleep
 
-0x00006840       LDW R4 [R9 + UARTDEV_MMIO]
-0x00006844       LDW R10 [R4 + 4]             ; re-check uart reg RX-ready bit 0 after marking blocked
-0x00006848       AND R10 R10 1
-0x0000684C       CMP R10 0
-0x00006850       BNE read_unblock_uart_rx     ; if data arrived, cancel sleep and read it
+0x000069D8       LDW R4 [R9 + UARTDEV_MMIO]
+0x000069DC       LDW R10 [R4 + 4]             ; re-check uart reg RX-ready bit 0 after marking blocked
+0x000069E0       AND R10 R10 1
+0x000069E4       CMP R10 0
+0x000069E8       BNE read_unblock_uart_rx     ; if data arrived, cancel sleep and read it
 
-0x00006858       BL waitq_sleep_current       ; save this user task as frozen in kernel space
+0x000069F0       BL waitq_sleep_current       ; save this user task as frozen in kernel space
 
-0x00006860       B read_wait_uart_rx          ;repeat read uart loop
+0x000069F8       B read_wait_uart_rx          ;repeat read uart loop
 
 read_unblock_uart_rx:            ;mark current task as unblocked
-0x00006868       LI R1 uart_rx_waitq
-0x00006870       BL waitq_cancel_sleep_current
+0x00006A00       LI R1 uart_rx_waitq
+0x00006A08       BL waitq_cancel_sleep_current
 
-0x00006878       B read_wait_uart_rx          ;go back and read bytes
+0x00006A10       B read_wait_uart_rx          ;go back and read bytes
 
 read_done:
-0x00006880       LI R1 0
-0x00006888       B read_return
+0x00006A18       LI R1 0
+0x00006A20       B read_return
 
 con_read_fault:
-0x00006890       LI R1 ERR_FAULT
+0x00006A28       LI R1 ERR_FAULT
 
 read_return:
-0x00006898       POP R12
-0x0000689C       POP R11
-0x000068A0       POP R10
-0x000068A4       POP R9
-0x000068A8       POP R8
-0x000068AC       POP LR
-0x000068B0       RET
+0x00006A30       POP R12
+0x00006A34       POP R11
+0x00006A38       POP R10
+0x00006A3C       POP R9
+0x00006A40       POP R8
+0x00006A44       POP LR
+0x00006A48       RET
 
 syscall_write:
     ;================================================================
@@ -5919,14 +6015,14 @@ syscall_write:
     ; R3 = length
     ;================================================================
 
-0x000068B4       LDW R1 [SP + TF_R1]
-0x000068B8       LDW R2 [SP + TF_R2]
-0x000068BC       LDW R3 [SP + TF_R3]
+0x00006A4C       LDW R1 [SP + TF_R1]
+0x00006A50       LDW R2 [SP + TF_R2]
+0x00006A54       LDW R3 [SP + TF_R3]
 
-0x000068C0       BL vfs_write
+0x00006A58       BL vfs_write
 
-0x000068C8       STW R1 [SP + TF_R1]
-0x000068CC       B trap_restore
+0x00006A60       STW R1 [SP + TF_R1]
+0x00006A64       B trap_restore
 
 
 devfs_write:
@@ -5937,27 +6033,27 @@ devfs_write:
     ; this is specific con device write loop!
     ;================================================================
 
-0x000068D4       PUSH LR
-0x000068D8       MOV R9 R1
-0x000068DC       MOV R7 R2
-0x000068E0       MOV R6 R3
-0x000068E4       LDW R9 [R9 + FILE_INODE]
-0x000068E8       LDW R9 [R9 + INODE_PRIVATE] ; console device pointer
-0x000068EC       LI R8 0                    ; total bytes written
+0x00006A6C       PUSH LR
+0x00006A70       MOV R9 R1
+0x00006A74       MOV R7 R2
+0x00006A78       MOV R6 R3
+0x00006A7C       LDW R9 [R9 + FILE_INODE]
+0x00006A80       LDW R9 [R9 + INODE_PRIVATE] ; console device pointer
+0x00006A84       LI R8 0                    ; total bytes written
                                ;also R6-len R7-user buf ptr R9-file struc ptr
 write_loop:
-0x000068F4       CMP R6 0
-0x000068F8       BEQ write_done             ;0 bytes
+0x00006A8C       CMP R6 0
+0x00006A90       BEQ write_done             ;0 bytes
 
-0x00006900       LI R2 KBUFFER_SIZE
-0x00006908       CMP R6 R2                  ;here we write in chunks to dev, last one is small chunk (less then Kbuffer_size)
-0x0000690C       BLT write_chunk_small
-0x00006914       LI R2 KBUFFER_SIZE
+0x00006A98       LI R2 KBUFFER_SIZE
+0x00006AA0       CMP R6 R2                  ;here we write in chunks to dev, last one is small chunk (less then Kbuffer_size)
+0x00006AA4       BLT write_chunk_small
+0x00006AAC       LI R2 KBUFFER_SIZE
 
-0x0000691C       B write_chunk
+0x00006AB4       B write_chunk
 
 write_chunk_small:
-0x00006924       MOV R2 R6
+0x00006ABC       MOV R2 R6
 
 write_chunk:
     ;================================================================
@@ -5966,143 +6062,143 @@ write_chunk:
     ; buffer overflows or invalid memory accesses.
     ;================================================================
 
-0x00006928       PUSH R7
-0x0000692C       PUSH R6
-0x00006930       PUSH R9
-0x00006934       PUSH R8
-0x00006938       MOV R1 R7
-0x0000693C       MOV R2 R2
-0x00006940       LI R3 0                ; read access for source buffer
-0x00006948       BL user_buffer_valid_range ;Validate user buffer and length for this chunk
-0x00006950       POP R8
-0x00006954       POP R9
-0x00006958       POP R6
-0x0000695C       POP R7
-0x00006960       CMP R1 1
-0x00006964       BNE driver_bad_pointer
+0x00006AC0       PUSH R7
+0x00006AC4       PUSH R6
+0x00006AC8       PUSH R9
+0x00006ACC       PUSH R8
+0x00006AD0       MOV R1 R7
+0x00006AD4       MOV R2 R2
+0x00006AD8       LI R3 0                ; read access for source buffer
+0x00006AE0       BL user_buffer_valid_range ;Validate user buffer and length for this chunk
+0x00006AE8       POP R8
+0x00006AEC       POP R9
+0x00006AF0       POP R6
+0x00006AF4       POP R7
+0x00006AF8       CMP R1 1
+0x00006AFC       BNE driver_bad_pointer
 
-0x0000696C       PUSH R7
-0x00006970       PUSH R6
+0x00006B04       PUSH R7
+0x00006B08       PUSH R6
     ;=================================================
     ; access curr task fields to get task kbuffer_wr (to avoid nasty shared buffer things)
     ;=================================================
 ; macro: GET_CURR_TASK_IDX R4
-0x00006974   LI R1 CURRENT_TASK
-0x0000697C   LDW R4 [R1]
+0x00006B0C   LI R1 CURRENT_TASK
+0x00006B14   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00006980   LI R1 TASK_SIZE
-0x00006988   MUL R3 R4 R1
-0x0000698C   LI R5 tasks
-0x00006994   ADD R5 R5 R3
+0x00006B18   LI R1 TASK_SIZE
+0x00006B20   MUL R3 R4 R1
+0x00006B24   LI R5 tasks
+0x00006B2C   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R4, R5
-0x00006998   LDW R4 [R5 + TASK_KBUF_WR_PTR]
-0x0000699C       MOV R1 R7
-0x000069A0       BL copy_from_user      ; copy chunk to tasks kbuffer_wr
-0x000069A8       MOV R10 R1             ; bytes copied
-0x000069AC       POP R6
-0x000069B0       POP R7
+0x00006B30   LDW R4 [R5 + TASK_KBUF_WR_PTR]
+0x00006B34       MOV R1 R7
+0x00006B38       BL copy_from_user      ; copy chunk to tasks kbuffer_wr
+0x00006B40       MOV R10 R1             ; bytes copied
+0x00006B44       POP R6
+0x00006B48       POP R7
 
-0x000069B4       PUSH R7
-0x000069B8       PUSH R9
-0x000069BC       PUSH R6
+0x00006B4C       PUSH R7
+0x00006B50       PUSH R9
+0x00006B54       PUSH R6
 
 ; now actual send to uart chunk from  kbuffer_wr to device
 write_wait_uart_tx:
-0x000069C0       LDW R1 [R9 + UARTDEV_MMIO]
-0x000069C4       LDW R2 [R1 + 4]
-0x000069C8       AND R2 R2 2                     ;check bit 1 - UART_TX rdy
-0x000069CC       CMP R2 0
-0x000069D0       BEQ write_block_uart_tx         ;not rdy go and block this task
+0x00006B58       LDW R1 [R9 + UARTDEV_MMIO]
+0x00006B5C       LDW R2 [R1 + 4]
+0x00006B60       AND R2 R2 2                     ;check bit 1 - UART_TX rdy
+0x00006B64       CMP R2 0
+0x00006B68       BEQ write_block_uart_tx         ;not rdy go and block this task
 
 ; can TX to UART!
 
 ; macro: GET_CURR_TASK_IDX R4
-0x000069D8   LI R1 CURRENT_TASK
-0x000069E0   LDW R4 [R1]
+0x00006B70   LI R1 CURRENT_TASK
+0x00006B78   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x000069E4   LI R1 TASK_SIZE
-0x000069EC   MUL R3 R4 R1
-0x000069F0   LI R5 tasks
-0x000069F8   ADD R5 R5 R3
+0x00006B7C   LI R1 TASK_SIZE
+0x00006B84   MUL R3 R4 R1
+0x00006B88   LI R5 tasks
+0x00006B90   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R1, R5
-0x000069FC   LDW R1 [R5 + TASK_KBUF_WR_PTR]
-0x00006A00       MOV R2 R10
-0x00006A04       MOV R3 R9
+0x00006B94   LDW R1 [R5 + TASK_KBUF_WR_PTR]
+0x00006B98       MOV R2 R10
+0x00006B9C       MOV R3 R9
     ;============================================================================
     ; get R1 - kbuff_wr ptr R2 = R10 amounts to be sent (shunk/small_chunk size)
     ; R9 - ptr to Private (con_device)
     ; r1 - outputs number of written bytes to device
     ;-----------------------------------------------------------------------------
 
-0x00006A08       BL device_write
-0x00006A10       POP R6
-0x00006A14       POP R9
-0x00006A18       POP R7
+0x00006BA0       BL device_write
+0x00006BA8       POP R6
+0x00006BAC       POP R9
+0x00006BB0       POP R7
 
-0x00006A1C       CMP R1 0        ;nothing is written - go again
-0x00006A20       BEQ write_loop
+0x00006BB4       CMP R1 0        ;nothing is written - go again
+0x00006BB8       BEQ write_loop
 
-0x00006A28       ADD R8 R8 R1     ;update ptrs
-0x00006A2C       ADD R7 R7 R1     ;R7 pointer in user buffer R8-who knows?
-0x00006A30       SUB R6 R6 R1     ;decrease amounts for next chunk to send
-0x00006A34       B write_loop     ;chunk is sent go to next one
+0x00006BC0       ADD R8 R8 R1     ;update ptrs
+0x00006BC4       ADD R7 R7 R1     ;R7 pointer in user buffer R8-who knows?
+0x00006BC8       SUB R6 R6 R1     ;decrease amounts for next chunk to send
+0x00006BCC       B write_loop     ;chunk is sent go to next one
 
 write_block_uart_tx:
     ; Queue the task on UART TX before the re-check. If TX becomes ready
     ; immediately after this, cancel the queued sleep without scheduling.
-0x00006A3C       LI R1 uart_tx_waitq
-0x00006A44       LI R2 WAIT_UART_TX
-0x00006A4C       BL waitq_prepare_sleep
+0x00006BD4       LI R1 uart_tx_waitq
+0x00006BDC       LI R2 WAIT_UART_TX
+0x00006BE4       BL waitq_prepare_sleep
 
-0x00006A54       LDW R1 [R9 + UARTDEV_MMIO]
-0x00006A58       LDW R2 [R1 + 4]             ; re-check after marking blocked
-0x00006A5C       AND R2 R2 2
-0x00006A60       CMP R2 0
-0x00006A64       BNE write_unblock_uart_tx   ; if suddenly TX ready - unblock it
+0x00006BEC       LDW R1 [R9 + UARTDEV_MMIO]
+0x00006BF0       LDW R2 [R1 + 4]             ; re-check after marking blocked
+0x00006BF4       AND R2 R2 2
+0x00006BF8       CMP R2 0
+0x00006BFC       BNE write_unblock_uart_tx   ; if suddenly TX ready - unblock it
                                 ; its like to check if we have zero bytes to send at the begining
                                 ; putting on frezze task costs time and effort so we dont need to do it if tx is rdy!!!
 
-0x00006A6C       BL waitq_sleep_current      ; if task is blocked it sleeps here inside syscall line waiting for irq UART handler ublocks it
+0x00006C04       BL waitq_sleep_current      ; if task is blocked it sleeps here inside syscall line waiting for irq UART handler ublocks it
                                 ; (when TX rdy)
                                 ; also this call saves task in trapframe and jumps to schedule and switch other tasks
-0x00006A74       B write_wait_uart_tx        ; task awakes here - jumps send uart again!!
+0x00006C0C       B write_wait_uart_tx        ; task awakes here - jumps send uart again!!
 
 write_unblock_uart_tx:
-0x00006A7C       LI R1 uart_tx_waitq
-0x00006A84       BL waitq_cancel_sleep_current
+0x00006C14       LI R1 uart_tx_waitq
+0x00006C1C       BL waitq_cancel_sleep_current
 
-0x00006A8C       B write_wait_uart_tx
+0x00006C24       B write_wait_uart_tx
 
 write_done:
-0x00006A94       MOV R1 R8
-0x00006A98       POP LR
-0x00006A9C       RET
+0x00006C2C       MOV R1 R8
+0x00006C30       POP LR
+0x00006C34       RET
 
 driver_bad_pointer:
-0x00006AA0       LI R1 ERR_FAULT
-0x00006AA8       POP LR
-0x00006AAC       RET
+0x00006C38       LI R1 ERR_FAULT
+0x00006C40       POP LR
+0x00006C44       RET
 
 bad_fd:
-0x00006AB0       LI R1 ERR_BADF
-0x00006AB8       STW R1 [SP + TF_R1]
+0x00006C48       LI R1 ERR_BADF
+0x00006C50       STW R1 [SP + TF_R1]
 
-0x00006ABC       B trap_restore
+0x00006C54       B trap_restore
 
 bad_pointer:
-0x00006AC4       LI R1 ERR_FAULT
-0x00006ACC       STW R1 [SP + TF_R1]
+0x00006C5C       LI R1 ERR_FAULT
+0x00006C64       STW R1 [SP + TF_R1]
 
-0x00006AD0       B trap_restore
+0x00006C68       B trap_restore
 
 file_read:
     ;================================================================
     ; R1 = file ptr, R2 = user buffer, R3 = len
     ;================================================================
-0x00006AD8       LDW R4 [R1 + FILE_INODE]
-0x00006ADC       LDW R4 [R4 + INODE_OPS]
-0x00006AE0       LDW R4 [R4 + FSOPS_READ]
-0x00006AE4       JR R4
+0x00006C70       LDW R4 [R1 + FILE_INODE]
+0x00006C74       LDW R4 [R4 + INODE_OPS]
+0x00006C78       LDW R4 [R4 + FSOPS_READ]
+0x00006C7C       JR R4
 
    ; LDW R4 [R1 + FILE_OPS]
    ; LDW R4 [R4 + FOPS_READ]     ; get read function xdev_read from ops
@@ -6113,24 +6209,24 @@ file_write:
     ; R1 = file ptr, R2 = user buffer, R3 = len
     ;================================================================
 
-0x00006AE8       LDW R4 [R1 + FILE_INODE]
-0x00006AEC       LDW R4 [R4 + INODE_OPS]
-0x00006AF0       LDW R4 [R4 + FSOPS_WRITE]    ; get write function xdev_write from ops
-0x00006AF4       JR R4                       ; execute it
+0x00006C80       LDW R4 [R1 + FILE_INODE]
+0x00006C84       LDW R4 [R4 + INODE_OPS]
+0x00006C88       LDW R4 [R4 + FSOPS_WRITE]    ; get write function xdev_write from ops
+0x00006C8C       JR R4                       ; execute it
 
 device_read:
     ;================================================================
     ; R1 = kernel buffer, R2 = len, R3 = uart device pointer
     ;================================================================
 
-0x00006AF8       B uart_read_kernel
+0x00006C90       B uart_read_kernel
 
 device_write:
     ;================================================================
     ; R1 = kernel buffer, R2 = len, R3 = uart device pointer
     ;================================================================
 
-0x00006B00       B uart_write_kernel
+0x00006C98       B uart_write_kernel
 
 ;================================================================
 ; read /dev/console - from MMIO UART, consuming currently available RX bytes
@@ -6141,34 +6237,34 @@ uart_read_kernel:
     ; Reads up to R2 bytes from the UART into kernel buffer at R1.
     ; Returns when the UART RX FIFO is empty, without spinning.
     ; Stops early when CR or LF is received.
-0x00006B08       LDW R4 [R3 + UARTDEV_MMIO]  ; UART MMIO Base Address
-0x00006B0C       LI R5 0                     ; index = 0 (bytes read so far)
+0x00006CA0       LDW R4 [R3 + UARTDEV_MMIO]  ; UART MMIO Base Address
+0x00006CA4       LI R5 0                     ; index = 0 (bytes read so far)
 
 dr_loop:
-0x00006B14       CMP R5 R2                   ; have we read enough bytes?
-0x00006B18       BGE dr_done                 ; yes -> return
+0x00006CAC       CMP R5 R2                   ; have we read enough bytes?
+0x00006CB0       BGE dr_done                 ; yes -> return
 
 dr_poll_ready:
-0x00006B20       LDW R6 [R4 + 4]             ; read UART_STATUS register
-0x00006B24       AND R6 R6 1                 ; bit 0 = RX_READY
-0x00006B28       CMP R6 0
-0x00006B2C       BEQ dr_done                 ; no more buffered input available
+0x00006CB8       LDW R6 [R4 + 4]             ; read UART_STATUS register
+0x00006CBC       AND R6 R6 1                 ; bit 0 = RX_READY
+0x00006CC0       CMP R6 0
+0x00006CC4       BEQ dr_done                 ; no more buffered input available
 
-0x00006B34       LDW R7 [R4 + 0]             ; pop character from UART_DATA (RX FIFO)
-0x00006B38       STB R7 [R1 + R5]            ; store it into the kernel buffer
-0x00006B3C       ADD R5 R5 1
+0x00006CCC       LDW R7 [R4 + 0]             ; pop character from UART_DATA (RX FIFO)
+0x00006CD0       STB R7 [R1 + R5]            ; store it into the kernel buffer
+0x00006CD4       ADD R5 R5 1
 
     ; If we received a line terminator, stop reading early.
-0x00006B40       CMP R7 10
-0x00006B44       BEQ dr_done
-0x00006B4C       CMP R7 13
-0x00006B50       BEQ dr_done
+0x00006CD8       CMP R7 10
+0x00006CDC       BEQ dr_done
+0x00006CE4       CMP R7 13
+0x00006CE8       BEQ dr_done
 
-0x00006B58       B dr_loop
+0x00006CF0       B dr_loop
 
 dr_done:
-0x00006B60       MOV R1 R5                   ; return number of bytes actually read
-0x00006B64       RET
+0x00006CF8       MOV R1 R5                   ; return number of bytes actually read
+0x00006CFC       RET
 
 ;=================================================================
 ; write /dev/con - to MMIO UART, polling TX_READY before each byte
@@ -6181,52 +6277,52 @@ uart_write_kernel:
     ; Polls the UART_STATUS TX_READY bit before sending each byte.
     ; This is a simple synchronous write that blocks until all bytes are sent.
     ;================================================================
-0x00006B68       PUSH LR
+0x00006D00       PUSH LR
 
     ; mutex for write to console lock
-0x00006B6C       PUSH R1
-0x00006B70       PUSH R2
-0x00006B74       PUSH R3
+0x00006D04       PUSH R1
+0x00006D08       PUSH R2
+0x00006D0C       PUSH R3
 
     ; Lock console mutex
-0x00006B78       BL console_lock
+0x00006D10       BL console_lock
 
     ; Write to UART
-0x00006B80       POP R3
-0x00006B84       POP R2
-0x00006B88       POP R1
+0x00006D18       POP R3
+0x00006D1C       POP R2
+0x00006D20       POP R1
 
 
-0x00006B8C       LDW R4 [R3 + UARTDEV_MMIO]  ; UART MMIO Base Address
-0x00006B90       LI R5 0                     ; index = 0 (bytes written so far)
+0x00006D24       LDW R4 [R3 + UARTDEV_MMIO]  ; UART MMIO Base Address
+0x00006D28       LI R5 0                     ; index = 0 (bytes written so far)
 
 dcw_loop:
-0x00006B98       CMP R5 R2                   ; have we written all bytes?
-0x00006B9C       BGE dcw_done                ; yes -> return
+0x00006D30       CMP R5 R2                   ; have we written all bytes?
+0x00006D34       BGE dcw_done                ; yes -> return
 
 dcw_poll_tx:
-0x00006BA4       LDW R6 [R4 + 4]             ; read UART_STATUS register
-0x00006BA8       AND R6 R6 2                 ; bit 1 = TX_READY
-0x00006BAC       CMP R6 0
-0x00006BB0       BEQ dcw_done
+0x00006D3C       LDW R6 [R4 + 4]             ; read UART_STATUS register
+0x00006D40       AND R6 R6 2                 ; bit 1 = TX_READY
+0x00006D44       CMP R6 0
+0x00006D48       BEQ dcw_done
 
-0x00006BB8       LDB R7 [R1 + R5]            ; load next byte from kernel buffer
-0x00006BBC       STW R7 [R4 + 0]             ; write to UART_DATA register (transmit)
-0x00006BC0       ADD R5 R5 1
-0x00006BC4       B dcw_loop
+0x00006D50       LDB R7 [R1 + R5]            ; load next byte from kernel buffer
+0x00006D54       STW R7 [R4 + 0]             ; write to UART_DATA register (transmit)
+0x00006D58       ADD R5 R5 1
+0x00006D5C       B dcw_loop
 
 dcw_done:
-0x00006BCC       MOV R1 R5                   ; return number of bytes written
+0x00006D64       MOV R1 R5                   ; return number of bytes written
 
 
  ; Unlock console mutex for exclusive write to uart device
-0x00006BD0       PUSH R1
-0x00006BD4       BL console_unlock
-0x00006BDC       POP R1
+0x00006D68       PUSH R1
+0x00006D6C       BL console_unlock
+0x00006D74       POP R1
 
 
-0x00006BE0       POP LR
-0x00006BE4       RET
+0x00006D78       POP LR
+0x00006D7C       RET
 
 null_read:
     ;================================================================
@@ -6234,8 +6330,8 @@ null_read:
     ; /dev/null always returns EOF without touching the destination.
     ;================================================================
 
-0x00006BE8       LI R1 0
-0x00006BF0       RET
+0x00006D80       LI R1 0
+0x00006D88       RET
 
 null_write:
     ;================================================================
@@ -6243,29 +6339,29 @@ null_write:
     ; /dev/null discards valid input and reports all bytes written.
     ;================================================================
 
-0x00006BF4       PUSH LR
-0x00006BF8       MOV R6 R3
-0x00006BFC       CMP R6 0
-0x00006C00       BEQ null_write_done
+0x00006D8C       PUSH LR
+0x00006D90       MOV R6 R3
+0x00006D94       CMP R6 0
+0x00006D98       BEQ null_write_done
 
-0x00006C08       PUSH R6
-0x00006C0C       MOV R1 R2
-0x00006C10       MOV R2 R6
-0x00006C14       LI R3 0                    ; read access from user source
-0x00006C1C       BL user_buffer_valid_range
-0x00006C24       POP R6
-0x00006C28       CMP R1 1
-0x00006C2C       BNE null_write_badptr
+0x00006DA0       PUSH R6
+0x00006DA4       MOV R1 R2
+0x00006DA8       MOV R2 R6
+0x00006DAC       LI R3 0                    ; read access from user source
+0x00006DB4       BL user_buffer_valid_range
+0x00006DBC       POP R6
+0x00006DC0       CMP R1 1
+0x00006DC4       BNE null_write_badptr
 
 null_write_done:
-0x00006C34       MOV R1 R6
-0x00006C38       POP LR
-0x00006C3C       RET
+0x00006DCC       MOV R1 R6
+0x00006DD0       POP LR
+0x00006DD4       RET
 
 null_write_badptr:
-0x00006C40       LI R1 ERR_FAULT
-0x00006C48       POP LR
-0x00006C4C       RET
+0x00006DD8       LI R1 ERR_FAULT
+0x00006DE0       POP LR
+0x00006DE4       RET
 
 fetch_fd_entry:
     ;================================================================
@@ -6276,60 +6372,60 @@ fetch_fd_entry:
     ; - fd table entry must have at least the required flags set
     ;
     ;================================================================
-0x00006C50       PUSH R5
-0x00006C54       PUSH R6
-0x00006C58       PUSH R8
+0x00006DE8       PUSH R5
+0x00006DEC       PUSH R6
+0x00006DF0       PUSH R8
 
-0x00006C5C       CMP R1 0
-0x00006C60       BLT fd_invalid
-0x00006C68       CMP R1 MAX_FDS
-0x00006C6C       BGE fd_invalid
+0x00006DF4       CMP R1 0
+0x00006DF8       BLT fd_invalid
+0x00006E00       CMP R1 MAX_FDS
+0x00006E04       BGE fd_invalid
 
-0x00006C74       MOV R8 R1                   ; preserve fd across task lookup macros
+0x00006E0C       MOV R8 R1                   ; preserve fd across task lookup macros
 ; macro: GET_CURR_TASK_IDX R4
-0x00006C78   LI R1 CURRENT_TASK
-0x00006C80   LDW R4 [R1]
+0x00006E10   LI R1 CURRENT_TASK
+0x00006E18   LDW R4 [R1]
 ; macro: GET_TASK_PTR R4, R4
-0x00006C84   LI R1 TASK_SIZE
-0x00006C8C   MUL R3 R4 R1
-0x00006C90   LI R4 tasks
-0x00006C98   ADD R4 R4 R3
+0x00006E1C   LI R1 TASK_SIZE
+0x00006E24   MUL R3 R4 R1
+0x00006E28   LI R4 tasks
+0x00006E30   ADD R4 R4 R3
 ; macro: TASK_GET_FD_TABLE R4, R4
-0x00006C9C   LDW R4 [R4 + TASK_FD_TABLE]
+0x00006E34   LDW R4 [R4 + TASK_FD_TABLE]
 
-0x00006CA0       SHL R5 R8 2
-0x00006CA4       ADD R4 R4 R5                ; r4=fd*4+FD_TABLE
-0x00006CA8       LDW R1 [R4]                 ; R1 = file ptr
-0x00006CAC       LDW R6 [R1 + FILE_FLAGS]
-0x00006CB0       AND R6 R6 O_ACCMODE
+0x00006E38       SHL R5 R8 2
+0x00006E3C       ADD R4 R4 R5                ; r4=fd*4+FD_TABLE
+0x00006E40       LDW R1 [R4]                 ; R1 = file ptr
+0x00006E44       LDW R6 [R1 + FILE_FLAGS]
+0x00006E48       AND R6 R6 O_ACCMODE
     ;check func mode for Read/Write access
-0x00006CB4       CMP R2 FD_FLAG_READ
-0x00006CB8       BEQ fd_readaccess
-0x00006CC0       CMP R2 FD_FLAG_WRITE
-0x00006CC4       BEQ fd_writeaccess
+0x00006E4C       CMP R2 FD_FLAG_READ
+0x00006E50       BEQ fd_readaccess
+0x00006E58       CMP R2 FD_FLAG_WRITE
+0x00006E5C       BEQ fd_writeaccess
 
-0x00006CCC       B fd_invalid
+0x00006E64       B fd_invalid
 fd_writeaccess:
-0x00006CD4       CMP R6 O_RDONLY
-0x00006CD8       BEQ fd_invalid
-0x00006CE0       B  fd_all_good
+0x00006E6C       CMP R6 O_RDONLY
+0x00006E70       BEQ fd_invalid
+0x00006E78       B  fd_all_good
 fd_readaccess:
-0x00006CE8       CMP R6 O_WRONLY
-0x00006CEC       BEQ fd_invalid
+0x00006E80       CMP R6 O_WRONLY
+0x00006E84       BEQ fd_invalid
 
 fd_all_good:
-0x00006CF4       POP R8
-0x00006CF8       POP R6
-0x00006CFC       POP R5
-0x00006D00       RET                         ;on exit R1 - has file ptr
+0x00006E8C       POP R8
+0x00006E90       POP R6
+0x00006E94       POP R5
+0x00006E98       RET                         ;on exit R1 - has file ptr
 
 fd_invalid:
-0x00006D04       POP R8
-0x00006D08       POP R6
-0x00006D0C       POP R5
+0x00006E9C       POP R8
+0x00006EA0       POP R6
+0x00006EA4       POP R5
 
-0x00006D10       LI R1 0
-0x00006D18       RET
+0x00006EA8       LI R1 0
+0x00006EB0       RET
 
 
 ;================================================================
@@ -6339,28 +6435,28 @@ fd_invalid:
 ;================================================================
 vfs_read:
 
-0x00006D1C       PUSH LR
-0x00006D20       MOV R7 R2
-0x00006D24       MOV R10 R3
+0x00006EB4       PUSH LR
+0x00006EB8       MOV R7 R2
+0x00006EBC       MOV R10 R3
 
-0x00006D28       LI R2 FD_FLAG_READ  ; func to validate FD reader access
-0x00006D30       BL fetch_fd_entry   ; validate FD and access mode
+0x00006EC0       LI R2 FD_FLAG_READ  ; func to validate FD reader access
+0x00006EC8       BL fetch_fd_entry   ; validate FD and access mode
 
-0x00006D38       CMP R1 0
-0x00006D3C       BEQ vfs_read_badfd
+0x00006ED0       CMP R1 0
+0x00006ED4       BEQ vfs_read_badfd
 
-0x00006D44       MOV R9 R1
-0x00006D48       MOV R1 R9
-0x00006D4C       MOV R2 R7
-0x00006D50       MOV R3 R10
-0x00006D54       BL file_read
-0x00006D5C       POP LR
-0x00006D60       RET
+0x00006EDC       MOV R9 R1
+0x00006EE0       MOV R1 R9
+0x00006EE4       MOV R2 R7
+0x00006EE8       MOV R3 R10
+0x00006EEC       BL file_read
+0x00006EF4       POP LR
+0x00006EF8       RET
 
 vfs_read_badfd:
-0x00006D64       LI R1 ERR_BADF
-0x00006D6C       POP LR
-0x00006D70       RET
+0x00006EFC       LI R1 ERR_BADF
+0x00006F04       POP LR
+0x00006F08       RET
 
 vfs_write:
     ;================================================================
@@ -6368,28 +6464,28 @@ vfs_write:
     ; out: R1 = bytes written or errno
     ;================================================================
 
-0x00006D74       PUSH LR
-0x00006D78       MOV R7 R2
-0x00006D7C       MOV R10 R3
+0x00006F0C       PUSH LR
+0x00006F10       MOV R7 R2
+0x00006F14       MOV R10 R3
 
-0x00006D80       LI R2 FD_FLAG_WRITE ;func to validate FD writer access
-0x00006D88       BL fetch_fd_entry   ;validate FD and access mode
+0x00006F18       LI R2 FD_FLAG_WRITE ;func to validate FD writer access
+0x00006F20       BL fetch_fd_entry   ;validate FD and access mode
 
-0x00006D90       CMP R1 0
-0x00006D94       BEQ vfs_write_badfd
+0x00006F28       CMP R1 0
+0x00006F2C       BEQ vfs_write_badfd
 
-0x00006D9C       MOV R9 R1
-0x00006DA0       MOV R1 R9           ; R1 - file* acc to fd
-0x00006DA4       MOV R2 R7
-0x00006DA8       MOV R3 R10
-0x00006DAC       BL file_write
-0x00006DB4       POP LR
-0x00006DB8       RET
+0x00006F34       MOV R9 R1
+0x00006F38       MOV R1 R9           ; R1 - file* acc to fd
+0x00006F3C       MOV R2 R7
+0x00006F40       MOV R3 R10
+0x00006F44       BL file_write
+0x00006F4C       POP LR
+0x00006F50       RET
 
 vfs_write_badfd:
-0x00006DBC       LI R1 ERR_BADF
-0x00006DC4       POP LR
-0x00006DC8       RET
+0x00006F54       LI R1 ERR_BADF
+0x00006F5C       POP LR
+0x00006F60       RET
 
 
 
@@ -6407,52 +6503,52 @@ user_buffer_valid_range:
     ; - each page spanned by the buffer must be present (P) and user-accessible (U) in the page table
     ; - if access type is write, pages must also have the writable (W) bit set
     ;================================================================
-0x00006DCC       PUSH R5
-0x00006DD0       PUSH R6
-0x00006DD4       PUSH R7
-0x00006DD8       PUSH R8
-0x00006DDC       PUSH R9
-0x00006DE0       PUSH R10
-0x00006DE4       PUSH R11
-0x00006DE8       PUSH R12
+0x00006F64       PUSH R5
+0x00006F68       PUSH R6
+0x00006F6C       PUSH R7
+0x00006F70       PUSH R8
+0x00006F74       PUSH R9
+0x00006F78       PUSH R10
+0x00006F7C       PUSH R11
+0x00006F80       PUSH R12
 
-0x00006DEC       LI R4 0
-0x00006DF4       CMP R2 R4
-0x00006DF8       BEQ uv_valid
+0x00006F84       LI R4 0
+0x00006F8C       CMP R2 R4
+0x00006F90       BEQ uv_valid
 
-0x00006E00       LI R4 USER_BASE
-0x00006E08       CMP R1 R4
-0x00006E0C       BLT uv_invalid
+0x00006F98       LI R4 USER_BASE
+0x00006FA0       CMP R1 R4
+0x00006FA4       BLT uv_invalid
 
-0x00006E14       LI R4 USER_LIMIT
-0x00006E1C       ADD R5 R1 R2
-0x00006E20       SUB R5 R5 1
-0x00006E24       CMP R5 R1
-0x00006E28       BLT uv_invalid
-0x00006E30       CMP R5 R4
-0x00006E34       BGT uv_invalid
-0x00006E3C       MOV R11 R1              ; save start address; task macros clobber R1
-0x00006E40       MOV R12 R5              ; save end address for page calculation
-0x00006E44       MOV R4 R3               ; save access type; task macros clobber R3
+0x00006FAC       LI R4 USER_LIMIT
+0x00006FB4       ADD R5 R1 R2
+0x00006FB8       SUB R5 R5 1
+0x00006FBC       CMP R5 R1
+0x00006FC0       BLT uv_invalid
+0x00006FC8       CMP R5 R4
+0x00006FCC       BGT uv_invalid
+0x00006FD4       MOV R11 R1              ; save start address; task macros clobber R1
+0x00006FD8       MOV R12 R5              ; save end address for page calculation
+0x00006FDC       MOV R4 R3               ; save access type; task macros clobber R3
 
 ; macro: GET_CURR_TASK_IDX R6
-0x00006E48   LI R1 CURRENT_TASK
-0x00006E50   LDW R6 [R1]
+0x00006FE0   LI R1 CURRENT_TASK
+0x00006FE8   LDW R6 [R1]
 ; macro: GET_TASK_PTR R6, R6
-0x00006E54   LI R1 TASK_SIZE
-0x00006E5C   MUL R3 R6 R1
-0x00006E60   LI R6 tasks
-0x00006E68   ADD R6 R6 R3
+0x00006FEC   LI R1 TASK_SIZE
+0x00006FF4   MUL R3 R6 R1
+0x00006FF8   LI R6 tasks
+0x00007000   ADD R6 R6 R3
 ; macro: TASK_GET_PTBR R6, R6
-0x00006E6C   LDW R6 [R6 + TASK_PTBR]
+0x00007004   LDW R6 [R6 + TASK_PTBR]
     ; Dynamic page tables live in the supervisor-only allocator pool,
     ; which is identity-mapped into every task address space.
-0x00006E70       CMP R6 0
-0x00006E74       BEQ uv_invalid
+0x00007008       CMP R6 0
+0x0000700C       BEQ uv_invalid
 
 uv_check_pages:
-0x00006E7C       SHR R7 R11 12
-0x00006E80       SHR R8 R12 12
+0x00007014       SHR R7 R11 12
+0x00007018       SHR R8 R12 12
 uv_loop:
     ;================================================================
     ; For each page spanned by the buffer, check the corresponding PTE in the page table:
@@ -6460,57 +6556,57 @@ uv_loop:
     ; - if access type is write, must also have the writable (W) bit set
     ;================================================================
 
-0x00006E84       CMP R7 R8
-0x00006E88       BGT uv_valid
-0x00006E90       SHL R9 R7 2
-0x00006E94       ADD R9 R9 R6
-0x00006E98       LDW R10 [R9]
-0x00006E9C       AND R5 R10 PTE_P
-0x00006EA0       CMP R5 0
-0x00006EA4       BEQ uv_invalid
-0x00006EAC       AND R5 R10 PTE_U
-0x00006EB0       CMP R5 0
-0x00006EB4       BEQ uv_invalid
-0x00006EBC       CMP R4 0
-0x00006EC0       BEQ uv_check_read
-0x00006EC8       AND R5 R10 PTE_W
-0x00006ECC       CMP R5 0
-0x00006ED0       BEQ uv_invalid
-0x00006ED8       B uv_next
+0x0000701C       CMP R7 R8
+0x00007020       BGT uv_valid
+0x00007028       SHL R9 R7 2
+0x0000702C       ADD R9 R9 R6
+0x00007030       LDW R10 [R9]
+0x00007034       AND R5 R10 PTE_P
+0x00007038       CMP R5 0
+0x0000703C       BEQ uv_invalid
+0x00007044       AND R5 R10 PTE_U
+0x00007048       CMP R5 0
+0x0000704C       BEQ uv_invalid
+0x00007054       CMP R4 0
+0x00007058       BEQ uv_check_read
+0x00007060       AND R5 R10 PTE_W
+0x00007064       CMP R5 0
+0x00007068       BEQ uv_invalid
+0x00007070       B uv_next
 
 uv_check_read:
-0x00006EE0       AND R5 R10 PTE_R
-0x00006EE4       CMP R5 0
-0x00006EE8       BEQ uv_invalid
+0x00007078       AND R5 R10 PTE_R
+0x0000707C       CMP R5 0
+0x00007080       BEQ uv_invalid
 
 uv_next:
-0x00006EF0       ADD R7 R7 1
-0x00006EF4       B uv_loop
+0x00007088       ADD R7 R7 1
+0x0000708C       B uv_loop
 
 uv_valid:
-0x00006EFC       LI R1 1
-0x00006F04       POP R12
-0x00006F08       POP R11
-0x00006F0C       POP R10
-0x00006F10       POP R9
-0x00006F14       POP R8
-0x00006F18       POP R7
-0x00006F1C       POP R6
-0x00006F20       POP R5
-0x00006F24       RET
+0x00007094       LI R1 1
+0x0000709C       POP R12
+0x000070A0       POP R11
+0x000070A4       POP R10
+0x000070A8       POP R9
+0x000070AC       POP R8
+0x000070B0       POP R7
+0x000070B4       POP R6
+0x000070B8       POP R5
+0x000070BC       RET
 
 uv_invalid:
-0x00006F28       LI R1 0
+0x000070C0       LI R1 0
 
-0x00006F30       POP R12
-0x00006F34       POP R11
-0x00006F38       POP R10
-0x00006F3C       POP R9
-0x00006F40       POP R8
-0x00006F44       POP R7
-0x00006F48       POP R6
-0x00006F4C       POP R5
-0x00006F50       RET
+0x000070C8       POP R12
+0x000070CC       POP R11
+0x000070D0       POP R10
+0x000070D4       POP R9
+0x000070D8       POP R8
+0x000070DC       POP R7
+0x000070E0       POP R6
+0x000070E4       POP R5
+0x000070E8       RET
 
 copy_from_user:
     ;================================================================
@@ -6521,50 +6617,50 @@ copy_from_user:
     ;================================================================
 
    ; DEBUG 2
-0x00006F54       PUSH R5
-0x00006F58       PUSH R6
-0x00006F5C       PUSH R7
-0x00006F60       LI R5 0
+0x000070EC       PUSH R5
+0x000070F0       PUSH R6
+0x000070F4       PUSH R7
+0x000070F8       LI R5 0
 cfu_head:
-0x00006F68       CMP R2 0
-0x00006F6C       BEQ cfu_done
-0x00006F74       OR R6 R1 R4
-0x00006F78       AND R6 R6 3
-0x00006F7C       CMP R6 0
-0x00006F80       BEQ cfu_word
-0x00006F88       LDB R7 [R1]
-0x00006F8C       STB R7 [R4]
-0x00006F90       ADD R1 R1 1
-0x00006F94       ADD R4 R4 1
-0x00006F98       ADD R5 R5 1
-0x00006F9C       SUB R2 R2 1
-0x00006FA0       B cfu_head
+0x00007100       CMP R2 0
+0x00007104       BEQ cfu_done
+0x0000710C       OR R6 R1 R4
+0x00007110       AND R6 R6 3
+0x00007114       CMP R6 0
+0x00007118       BEQ cfu_word
+0x00007120       LDB R7 [R1]
+0x00007124       STB R7 [R4]
+0x00007128       ADD R1 R1 1
+0x0000712C       ADD R4 R4 1
+0x00007130       ADD R5 R5 1
+0x00007134       SUB R2 R2 1
+0x00007138       B cfu_head
 cfu_word:
-0x00006FA8       CMP R2 4
-0x00006FAC       BLT cfu_tail
-0x00006FB4       LDW R7 [R1]
-0x00006FB8       STW R7 [R4]
-0x00006FBC       ADD R1 R1 4
-0x00006FC0       ADD R4 R4 4
-0x00006FC4       ADD R5 R5 4
-0x00006FC8       SUB R2 R2 4
-0x00006FCC       B cfu_word
+0x00007140       CMP R2 4
+0x00007144       BLT cfu_tail
+0x0000714C       LDW R7 [R1]
+0x00007150       STW R7 [R4]
+0x00007154       ADD R1 R1 4
+0x00007158       ADD R4 R4 4
+0x0000715C       ADD R5 R5 4
+0x00007160       SUB R2 R2 4
+0x00007164       B cfu_word
 cfu_tail:
-0x00006FD4       CMP R2 0
-0x00006FD8       BEQ cfu_done
-0x00006FE0       LDB R7 [R1]
-0x00006FE4       STB R7 [R4]
-0x00006FE8       ADD R1 R1 1
-0x00006FEC       ADD R4 R4 1
-0x00006FF0       ADD R5 R5 1
-0x00006FF4       SUB R2 R2 1
-0x00006FF8       B cfu_tail
+0x0000716C       CMP R2 0
+0x00007170       BEQ cfu_done
+0x00007178       LDB R7 [R1]
+0x0000717C       STB R7 [R4]
+0x00007180       ADD R1 R1 1
+0x00007184       ADD R4 R4 1
+0x00007188       ADD R5 R5 1
+0x0000718C       SUB R2 R2 1
+0x00007190       B cfu_tail
 cfu_done:
-0x00007000       MOV R1 R5
-0x00007004       POP R7
-0x00007008       POP R6
-0x0000700C       POP R5
-0x00007010       RET
+0x00007198       MOV R1 R5
+0x0000719C       POP R7
+0x000071A0       POP R6
+0x000071A4       POP R5
+0x000071A8       RET
 
 copy_to_user:
     ;================================================================
@@ -6575,54 +6671,54 @@ copy_to_user:
     ;================================================================
 
    ; DEBUG 2
-0x00007014       PUSH R5
-0x00007018       PUSH R6
-0x0000701C       PUSH R7
-0x00007020       LI R5 0
+0x000071AC       PUSH R5
+0x000071B0       PUSH R6
+0x000071B4       PUSH R7
+0x000071B8       LI R5 0
 ctu_head:
-0x00007028       CMP R2 0
-0x0000702C       BEQ ctu_done
-0x00007034       OR R6 R1 R4
-0x00007038       AND R6 R6 3
-0x0000703C       CMP R6 0
-0x00007040       BEQ ctu_word
-0x00007048       LDB R7 [R4]
-0x0000704C       STB R7 [R1]
-0x00007050       ADD R1 R1 1
-0x00007054       ADD R4 R4 1
-0x00007058       ADD R5 R5 1
-0x0000705C       SUB R2 R2 1
-0x00007060       B ctu_head
+0x000071C0       CMP R2 0
+0x000071C4       BEQ ctu_done
+0x000071CC       OR R6 R1 R4
+0x000071D0       AND R6 R6 3
+0x000071D4       CMP R6 0
+0x000071D8       BEQ ctu_word
+0x000071E0       LDB R7 [R4]
+0x000071E4       STB R7 [R1]
+0x000071E8       ADD R1 R1 1
+0x000071EC       ADD R4 R4 1
+0x000071F0       ADD R5 R5 1
+0x000071F4       SUB R2 R2 1
+0x000071F8       B ctu_head
 ctu_word:
-0x00007068       CMP R2 4
-0x0000706C       BLT ctu_tail
-0x00007074       LDW R7 [R4]
-0x00007078       STW R7 [R1]
-0x0000707C       ADD R1 R1 4
-0x00007080       ADD R4 R4 4
-0x00007084       ADD R5 R5 4
-0x00007088       SUB R2 R2 4
-0x0000708C       B ctu_word
+0x00007200       CMP R2 4
+0x00007204       BLT ctu_tail
+0x0000720C       LDW R7 [R4]
+0x00007210       STW R7 [R1]
+0x00007214       ADD R1 R1 4
+0x00007218       ADD R4 R4 4
+0x0000721C       ADD R5 R5 4
+0x00007220       SUB R2 R2 4
+0x00007224       B ctu_word
 ctu_tail:
-0x00007094       CMP R2 0
-0x00007098       BEQ ctu_done
-0x000070A0       LDB R7 [R4]
-0x000070A4       STB R7 [R1]
-0x000070A8       ADD R1 R1 1
-0x000070AC       ADD R4 R4 1
-0x000070B0       ADD R5 R5 1
-0x000070B4       SUB R2 R2 1
-0x000070B8       B ctu_tail
+0x0000722C       CMP R2 0
+0x00007230       BEQ ctu_done
+0x00007238       LDB R7 [R4]
+0x0000723C       STB R7 [R1]
+0x00007240       ADD R1 R1 1
+0x00007244       ADD R4 R4 1
+0x00007248       ADD R5 R5 1
+0x0000724C       SUB R2 R2 1
+0x00007250       B ctu_tail
 ctu_done:
-0x000070C0       MOV R1 R5
-0x000070C4       POP R7
-0x000070C8       POP R6
-0x000070CC       POP R5
-0x000070D0       RET
+0x00007258       MOV R1 R5
+0x0000725C       POP R7
+0x00007260       POP R6
+0x00007264       POP R5
+0x00007268       RET
 
 handle_debug:
     ; Debug trap - just return
-0x000070D4       B trap_restore
+0x0000726C       B trap_restore
 
 handle_irq:
     ;================================================================
@@ -6632,19 +6728,19 @@ handle_irq:
     ; - IRQ 1 = UART RX
     ;================================================================
 
-0x000070DC       CSRR R1 STVAL
+0x00007274       CSRR R1 STVAL
 
-0x000070E0       CMP R1 0
-0x000070E4       BEQ handle_timer_irq
+0x00007278       CMP R1 0
+0x0000727C       BEQ handle_timer_irq
 
-0x000070EC       CMP R1 1
-0x000070F0       BEQ handle_uart_irq
+0x00007284       CMP R1 1
+0x00007288       BEQ handle_uart_irq
     ;================================================================
     ; Default IRQ handling: acknowledge PIC and restore
     ;================================================================
-0x000070F8       LI R2 0x00102000
-0x00007100       STW R1 [R2 + 8]             ; PIC_ACK = R1
-0x00007104       B trap_restore
+0x00007290       LI R2 0x00102000
+0x00007298       STW R1 [R2 + 8]             ; PIC_ACK = R1
+0x0000729C       B trap_restore
 
 handle_timer_irq:
 
@@ -6652,68 +6748,68 @@ handle_timer_irq:
     ; Acknowledge IRQ 0 (Timer) in PIC MMIO
     ;================================================================
 
-0x0000710C       LI R2 0x00102000
-0x00007114       LI R3 0
-0x0000711C       STW R3 [R2 + 8]             ; PIC_ACK = 0
+0x000072A4       LI R2 0x00102000
+0x000072AC       LI R3 0
+0x000072B4       STW R3 [R2 + 8]             ; PIC_ACK = 0
 
     ; Increment timer tick counter
-0x00007120       LI R1 timer_ticks
-0x00007128       LDW R2 [R1]
-0x0000712C       ADD R2 R2 1
-0x00007130       STW R2 [R1]
+0x000072B8       LI R1 timer_ticks
+0x000072C0       LDW R2 [R1]
+0x000072C4       ADD R2 R2 1
+0x000072C8       STW R2 [R1]
 
     ;================================================================
     ; Wake sleeping tasks whose time has expired
     ;================================================================
 
-0x00007134       LI R1 sleep_waitq
-0x0000713C       LDW R8 [R1]                ; R8 = current sleep_waitq mask
-0x00007140       LI R9 0                    ; R9 = tasks to wake bitmask
-0x00007148       LI R3 0                    ; task index
+0x000072CC       LI R1 sleep_waitq
+0x000072D4       LDW R8 [R1]                ; R8 = current sleep_waitq mask
+0x000072D8       LI R9 0                    ; R9 = tasks to wake bitmask
+0x000072E0       LI R3 0                    ; task index
 
 timer_wake_scan:
-0x00007150       CMP R3 MAX_TASKS
-0x00007154       BGE timer_wake_scan_done
+0x000072E8       CMP R3 MAX_TASKS
+0x000072EC       BGE timer_wake_scan_done
 
     ; Check if this task is in the sleep wait queue
-0x0000715C       LI R6 1
-0x00007164       SHL R6 R6 R3               ; bit for this task
-0x00007168       AND R7 R8 R6
-0x0000716C       CMP R7 0
-0x00007170       BEQ timer_wake_next        ; not in sleep queue
+0x000072F4       LI R6 1
+0x000072FC       SHL R6 R6 R3               ; bit for this task
+0x00007300       AND R7 R8 R6
+0x00007304       CMP R7 0
+0x00007308       BEQ timer_wake_next        ; not in sleep queue
 
     ; Task is sleeping, check if it's time to wake
 ; macro: GET_TASK_PTR R5, R3
-0x00007178   LI R1 TASK_SIZE
-0x00007180   MUL R3 R3 R1
-0x00007184   LI R5 tasks
-0x0000718C   ADD R5 R5 R3
+0x00007310   LI R1 TASK_SIZE
+0x00007318   MUL R3 R3 R1
+0x0000731C   LI R5 tasks
+0x00007324   ADD R5 R5 R3
 ; macro: TASK_GET_WAKE_TIME R7, R5
-0x00007190   LDW R7 [R5 + TASK_WAKE_TIME]
-0x00007194       CMP R2 R7                  ; current time >= wake time?
-0x00007198       BLT timer_wake_next
+0x00007328   LDW R7 [R5 + TASK_WAKE_TIME]
+0x0000732C       CMP R2 R7                  ; current time >= wake time?
+0x00007330       BLT timer_wake_next
 
     ; Mark this task for wakeup
-0x000071A0       OR R9 R9 R6                 ; add to wake bitmask bitwize
+0x00007338       OR R9 R9 R6                 ; add to wake bitmask bitwize
 
 timer_wake_next:
-0x000071A4       ADD R3 R3 1
-0x000071A8       B timer_wake_scan
+0x0000733C       ADD R3 R3 1
+0x00007340       B timer_wake_scan
 
 timer_wake_scan_done:
     ; If no tasks to wake, skip
-0x000071B0       CMP R9 0
-0x000071B4       BEQ timer_no_wake
+0x00007348       CMP R9 0
+0x0000734C       BEQ timer_no_wake
 
     ; Wake the expired tasks using our new function
-0x000071BC       LI R1 sleep_waitq
-0x000071C4       MOV R2 R9
-0x000071C8       BL waitq_wake_bitmask
+0x00007354       LI R1 sleep_waitq
+0x0000735C       MOV R2 R9
+0x00007360       BL waitq_wake_bitmask
 
 timer_no_wake:
 
     ; Yield the CPU (reschedule and switch tasks)
-0x000071D0       B schedule_and_switch
+0x00007368       B schedule_and_switch
 
 handle_uart_irq:
     ;================================================================
@@ -6723,20 +6819,20 @@ handle_uart_irq:
     ; decodes TASK_WAIT reasons by hand.
     ;================================================================
 
-0x000071D8       LI R2 0x00102000
-0x000071E0       LI R3 1
-0x000071E8       STW R3 [R2 + 8]             ; PIC_ACK = 1
+0x00007370       LI R2 0x00102000
+0x00007378       LI R3 1
+0x00007380       STW R3 [R2 + 8]             ; PIC_ACK = 1
 
     ; Current UART interrupt source is coarse, so wake both sides.
     ; The resumed syscall loops re-check hardware status before doing I/O.
-0x000071EC       LI R1 uart_rx_waitq
-0x000071F4       BL waitq_wake_all
-0x000071FC       LI R1 uart_tx_waitq
-0x00007204       BL waitq_wake_all
+0x00007384       LI R1 uart_rx_waitq
+0x0000738C       BL waitq_wake_all
+0x00007394       LI R1 uart_tx_waitq
+0x0000739C       BL waitq_wake_all
 
 uart_wake_done:
     ; Resume the interrupted task immediately
-0x0000720C       B trap_restore
+0x000073A4       B trap_restore
 
 trap_restore:
     ;================================================================
@@ -6746,40 +6842,40 @@ trap_restore:
     ; Restore privileged state saved after the GPRs.
     ;================================================================
 
-0x00007214       POP R1                  ; stval, informational only
-0x00007218       POP R1                  ; scause, informational only
-0x0000721C       POP R1
-0x00007220       CSRW SSTATUS R1
-0x00007224       POP R1
-0x00007228       CSRW SFLAGS R1
-0x0000722C       POP R1
-0x00007230       CSRW SEPC R1
-0x00007234       POP R1                  ; interrupted task SP
-0x00007238       CSRW SSCRATCH R1        ; task SP goes to SSCRATCH
+0x000073AC       POP R1                  ; stval, informational only
+0x000073B0       POP R1                  ; scause, informational only
+0x000073B4       POP R1
+0x000073B8       CSRW SSTATUS R1
+0x000073BC       POP R1
+0x000073C0       CSRW SFLAGS R1
+0x000073C4       POP R1
+0x000073C8       CSRW SEPC R1
+0x000073CC       POP R1                  ; interrupted task SP
+0x000073D0       CSRW SSCRATCH R1        ; task SP goes to SSCRATCH
 
     ; Restore interrupted GPR state in reverse order.
-0x0000723C       POP R15
-0x00007240       POP R14
-0x00007244       POP R12
-0x00007248       POP R11
-0x0000724C       POP R10
-0x00007250       POP R9
-0x00007254       POP R8
-0x00007258       POP R7
-0x0000725C       POP R6
-0x00007260       POP R5
-0x00007264       POP R4
-0x00007268       POP R3
-0x0000726C       POP R2
-0x00007270       POP R1
+0x000073D4       POP R15
+0x000073D8       POP R14
+0x000073DC       POP R12
+0x000073E0       POP R11
+0x000073E4       POP R10
+0x000073E8       POP R9
+0x000073EC       POP R8
+0x000073F0       POP R7
+0x000073F4       POP R6
+0x000073F8       POP R5
+0x000073FC       POP R4
+0x00007400       POP R3
+0x00007404       POP R2
+0x00007408       POP R1
     ;================================================================
     ; Switch back from kernel stack to interrupted task stack.
     ; Before: SP=kernel stack top, SSCRATCH=task SP.
     ; After:  SP=task SP, SSCRATCH=kernel stack top for next trap.
     ;================================================================
 
-0x00007274       CSRRW SP SSCRATCH SP
-0x00007278       SRET
+0x0000740C       CSRRW SP SSCRATCH SP
+0x00007410       SRET
 
 
 ; ================================================================
@@ -7411,12 +7507,12 @@ tar_dir_count:      ; number of directories in the tarfs image,
 
 
 tarfs_open:
-0x0000FE51       LI R1 0
-0x0000FE59       RET
+0x0000FFE9       LI R1 0
+0x0000FFF1       RET
 
 tarfs_close:
-0x0000FE5D       LI R1 0
-0x0000FE65       RET
+0x0000FFF5       LI R1 0
+0x0000FFFD       RET
 
 ; --------------------------------------------------
 ; tarfs_lookup - lookup a file in the tar index by name, for open and read operations
@@ -7430,100 +7526,100 @@ tarfs_close:
 
 tarfs_lookup:
 
-0x0000FE69       PUSH LR
-0x0000FE6D       PUSH R8
-0x0000FE71       PUSH R9
-0x0000FE75       PUSH R10
+0x00010001       PUSH LR
+0x00010005       PUSH R8
+0x00010009       PUSH R9
+0x0001000D       PUSH R10
 
-0x0000FE79       MOV R8 R1              ; pathname
-0x0000FE7D       LDB R2 [R8]
-0x0000FE81       LI R3 47               ; accept normal absolute paths: "/etc/motd"
-0x0000FE89       CMP R2 R3
-0x0000FE8D       BNE lookup_path_ready
+0x00010011       MOV R8 R1              ; pathname
+0x00010015       LDB R2 [R8]
+0x00010019       LI R3 47               ; accept normal absolute paths: "/etc/motd"
+0x00010021       CMP R2 R3
+0x00010025       BNE lookup_path_ready
    ; ADD R8 R8 1           ; correction we dont skip leading / all paths for tarfs start from /...
 
 lookup_path_ready:
 
-0x0000FE95       LI R9 0                ; index
+0x0001002D       LI R9 0                ; index
 
-0x0000FE9D       LI R10 tar_count
-0x0000FEA5       LDW R10 [R10]
+0x00010035       LI R10 tar_count
+0x0001003D       LDW R10 [R10]
 
 tar_lookup_loop:
 
-0x0000FEA9       CMP R9 R10
-0x0000FEAD       BGE tar_lookup_not_found
+0x00010041       CMP R9 R10
+0x00010045       BGE tar_lookup_not_found
 
     ; entry address
 
-0x0000FEB5       LI R1 tar_index
+0x0001004D       LI R1 tar_index
 
-0x0000FEBD       LI R2 TAR_IDX_SIZEOF
-0x0000FEC5       MUL R3 R9 R2
-0x0000FEC9       ADD R1 R1 R3            ;
+0x00010055       LI R2 TAR_IDX_SIZEOF
+0x0001005D       MUL R3 R9 R2
+0x00010061       ADD R1 R1 R3            ;
 
     ; compare names, allowing the tar index's directory slash to be omitted
     ; by the caller while preserving the original index path for readdir.
 
-0x0000FECD       LDW R3 [R1 + TAR_IDX_TYPE]
-0x0000FED1       LDW R2 [R1 + TAR_IDX_NAME]
-0x0000FED5       MOV R1 R8
+0x00010065       LDW R3 [R1 + TAR_IDX_TYPE]
+0x00010069       LDW R2 [R1 + TAR_IDX_NAME]
+0x0001006D       MOV R1 R8
 
-0x0000FED9       BL path_match
+0x00010071       BL path_match
 
-0x0000FEE1       CMP R1 1
-0x0000FEE5       BNE tar_lookup_next
-0x0000FEED       CMP R2 0
-0x0000FEF1       BEQ tar_lookup_found
-0x0000FEF9       LI R1 INODE_DIR
-0x0000FF01       CMP R3 R1
-0x0000FF05       BEQ tar_lookup_found
+0x00010079       CMP R1 1
+0x0001007D       BNE tar_lookup_next
+0x00010085       CMP R2 0
+0x00010089       BEQ tar_lookup_found
+0x00010091       LI R1 INODE_DIR
+0x00010099       CMP R3 R1
+0x0001009D       BEQ tar_lookup_found
 
 tar_lookup_next:
-0x0000FF0D       ADD R9 R9 1
-0x0000FF11       B tar_lookup_loop
+0x000100A5       ADD R9 R9 1
+0x000100A9       B tar_lookup_loop
 
 tar_lookup_found:
 
-0x0000FF19       LI R1 tar_index
-0x0000FF21       LI R2 TAR_IDX_SIZEOF
-0x0000FF29       MUL R3 R9 R2
-0x0000FF2D       ADD R11 R1 R3        ; R11 = &tar_index[R9]
+0x000100B1       LI R1 tar_index
+0x000100B9       LI R2 TAR_IDX_SIZEOF
+0x000100C1       MUL R3 R9 R2
+0x000100C5       ADD R11 R1 R3        ; R11 = &tar_index[R9]
 
     ;alloc node for this file
 
-0x0000FF31       BL inode_alloc
-0x0000FF39       CMP R1 0
-0x0000FF3D       BEQ tar_lookup_not_found
-0x0000FF45       MOV R10 R1              ; r10 = new inode ptr
+0x000100C9       BL inode_alloc
+0x000100D1       CMP R1 0
+0x000100D5       BEQ tar_lookup_not_found
+0x000100DD       MOV R10 R1              ; r10 = new inode ptr
 
     ; init this node with data from &tar_index[R9]
 
-0x0000FF49       MOV R1 R10              ; inode
-0x0000FF4D       LI  R2 tarfs_ops        ; ops table
-0x0000FF55       MOV R3 R11              ; private = tar entry
+0x000100E1       MOV R1 R10              ; inode
+0x000100E5       LI  R2 tarfs_ops        ; ops table
+0x000100ED       MOV R3 R11              ; private = tar entry
 
-0x0000FF59       LDW R4 [R11 + TAR_IDX_TYPE] ; FILE type
-0x0000FF5D       LDW R5 [R11 + TAR_IDX_SIZE] ; file size
-0x0000FF61       BL inode_init
+0x000100F1       LDW R4 [R11 + TAR_IDX_TYPE] ; FILE type
+0x000100F5       LDW R5 [R11 + TAR_IDX_SIZE] ; file size
+0x000100F9       BL inode_init
 
-0x0000FF69       MOV R1 R10              ;R1 = new node ptr inited for file found in lookup
+0x00010101       MOV R1 R10              ;R1 = new node ptr inited for file found in lookup
 
-0x0000FF6D       POP R10
-0x0000FF71       POP R9
-0x0000FF75       POP R8
-0x0000FF79       POP LR
-0x0000FF7D       RET
+0x00010105       POP R10
+0x00010109       POP R9
+0x0001010D       POP R8
+0x00010111       POP LR
+0x00010115       RET
 
 tar_lookup_not_found:
 
-0x0000FF81       LI R1 0             ; R1 = NULL
+0x00010119       LI R1 0             ; R1 = NULL
 
-0x0000FF89       POP R10
-0x0000FF8D       POP R9
-0x0000FF91       POP R8
-0x0000FF95       POP LR
-0x0000FF99       RET
+0x00010121       POP R10
+0x00010125       POP R9
+0x00010129       POP R8
+0x0001012D       POP LR
+0x00010131       RET
 
 
 ; --------------------------------------------------
@@ -7534,14 +7630,14 @@ tar_lookup_not_found:
 ; --------------------------------------------------
 
 tarfs_init:
-0x0000FF9D       PUSH LR
+0x00010135       PUSH LR
 
-0x0000FFA1       BL tar_scan_archive
-0x0000FFA9       BL tar_build_dir_table
-0x0000FFB1       BL tar_build_dir_index
+0x00010139       BL tar_scan_archive
+0x00010141       BL tar_build_dir_table
+0x00010149       BL tar_build_dir_index
 
-0x0000FFB9       POP LR
-0x0000FFBD       RET
+0x00010151       POP LR
+0x00010155       RET
 
 ;=-------------------------------------------------=
 ; tar_build_dir_index - build the directory index for tarfs
@@ -7550,32 +7646,32 @@ tarfs_init:
 ;=-------------------------------------------------=
 
 tar_build_dir_index:
-0x0000FFC1       PUSH LR
-0x0000FFC5       PUSH R8
-0x0000FFC9       PUSH R9
-0x0000FFCD       PUSH R10
-0x0000FFD1       PUSH R11
-0x0000FFD5       PUSH R12
+0x00010159       PUSH LR
+0x0001015D       PUSH R8
+0x00010161       PUSH R9
+0x00010165       PUSH R10
+0x00010169       PUSH R11
+0x0001016D       PUSH R12
 
-0x0000FFD9       LI R8 tar_index
-0x0000FFE1       LI R9 0                  ; TAR index number
+0x00010171       LI R8 tar_index
+0x00010179       LI R9 0                  ; TAR index number
 
 dir_index_loop:
-0x0000FFE9       LI R1 tar_count
-0x0000FFF1       LDW R1 [R1]
+0x00010181       LI R1 tar_count
+0x00010189       LDW R1 [R1]
 
-0x0000FFF5       CMP R9 R1
-0x0000FFF9       BGE dir_index_done
+0x0001018D       CMP R9 R1
+0x00010191       BGE dir_index_done
 
-0x00010001       MOV R1 R9
-0x00010005       BL tar_find_parent_dir
+0x00010199       MOV R1 R9
+0x0001019D       BL tar_find_parent_dir
 
     ; ------------------------------------------------------------
     ; Did we find a parent?
     ; ------------------------------------------------------------
-0x0001000D       li R4 -1
-0x00010015       CMP R1 R4
-0x00010019       BEQ dir_index_next
+0x000101A5       li R4 -1
+0x000101AD       CMP R1 R4
+0x000101B1       BEQ dir_index_next
 
     ; ------------------------------------------------------------
     ; R1 = parent DIR_ID
@@ -7593,13 +7689,13 @@ dir_index_loop:
     ; R8 = pointer to TAR index (R1) entry
     ; ------------------------------------------------------------
 
-0x00010021       LI R4 tar_dir_index ;dir-index base
+0x000101B9       LI R4 tar_dir_index ;dir-index base
 
     ; R4 = R4 + R9 * DIR_IDX_SIZEOF
     ; compute address to struct item in tar_dir_index
-0x00010029       LI R5 DIR_IDX_SIZEOF
-0x00010031       MUL R5 R9 R5
-0x00010035       ADD R4 R4 R5    ; R4 = &tar_dir_index[R1]
+0x000101C1       LI R5 DIR_IDX_SIZEOF
+0x000101C9       MUL R5 R9 R5
+0x000101CD       ADD R4 R4 R5    ; R4 = &tar_dir_index[R1]
 
     ; R1 = parent directory ID
     ; R9 = TAR index number
@@ -7607,24 +7703,24 @@ dir_index_loop:
     ; R3 = TAR type
     ; add entry to tar_dir_index
 
-0x00010039       STW R1 [R4 + DIR_IDX_PARENT]
-0x0001003D       STW R9 [R4 + DIR_IDX_TAR]
-0x00010041       STW R2 [R4 + DIR_IDX_NAME]
-0x00010045       STW R3 [R4 + DIR_IDX_TYPE]
+0x000101D1       STW R1 [R4 + DIR_IDX_PARENT]
+0x000101D5       STW R9 [R4 + DIR_IDX_TAR]
+0x000101D9       STW R2 [R4 + DIR_IDX_NAME]
+0x000101DD       STW R3 [R4 + DIR_IDX_TYPE]
 
 dir_index_next:
-0x00010049       ADD R9 R9 1
-0x0001004D       B dir_index_loop
+0x000101E1       ADD R9 R9 1
+0x000101E5       B dir_index_loop
 
 dir_index_done:
 
-0x00010055       POP R12
-0x00010059       POP R11
-0x0001005D       POP R10
-0x00010061       POP R9
-0x00010065       POP R8
-0x00010069       POP LR
-0x0001006D       RET
+0x000101ED       POP R12
+0x000101F1       POP R11
+0x000101F5       POP R10
+0x000101F9       POP R9
+0x000101FD       POP R8
+0x00010201       POP LR
+0x00010205       RET
 
 ; ================================================================
 ; tar_find_parent_dir
@@ -7640,46 +7736,46 @@ dir_index_done:
 ; ================================================================
 
 tar_find_parent_dir:
-0x00010071       PUSH LR
-0x00010075       PUSH R8
-0x00010079       PUSH R9
-0x0001007D       PUSH R10
-0x00010081       PUSH R11
-0x00010085       PUSH R12
+0x00010209       PUSH LR
+0x0001020D       PUSH R8
+0x00010211       PUSH R9
+0x00010215       PUSH R10
+0x00010219       PUSH R11
+0x0001021D       PUSH R12
 
     ; ------------------------------------------------------------
     ; R8 = pointer to TAR index (R1) entry
     ; ------------------------------------------------------------
 
-0x00010089       LI R8 tar_index
+0x00010221       LI R8 tar_index
 
     ; R9 = R1 * TAR_IDX_SIZEOF
-0x00010091       LI R9 TAR_IDX_SIZEOF
-0x00010099       MUL R9 R1 R9
-0x0001009D       ADD R8 R8 R9    ; R8 = &tar_index[R1]
+0x00010229       LI R9 TAR_IDX_SIZEOF
+0x00010231       MUL R9 R1 R9
+0x00010235       ADD R8 R8 R9    ; R8 = &tar_index[R1]
 
     ; ------------------------------------------------------------
     ; Save information about the TAR object
     ; ------------------------------------------------------------
 
-0x000100A1       LDW R10 [R8 + TAR_IDX_NAME]     ; R10 = full pathname
-0x000100A5       LDW R11 [R8 + TAR_IDX_TYPE]     ; R11 = type
+0x00010239       LDW R10 [R8 + TAR_IDX_NAME]     ; R10 = full pathname
+0x0001023D       LDW R11 [R8 + TAR_IDX_TYPE]     ; R11 = type
 
     ; ------------------------------------------------------------
     ; R12 = directory ID we are testing
     ; ------------------------------------------------------------
 
-0x000100A9       LI R12 0
+0x00010241       LI R12 0
 
 dir_find_table_loop:
 
     ; Have we checked all directories?
 
-0x000100B1       LI R9 tar_dir_count
-0x000100B9       LDW R9 [R9]
+0x00010249       LI R9 tar_dir_count
+0x00010251       LDW R9 [R9]
 
-0x000100BD       CMP R12 R9
-0x000100C1       BGE dir_find_parent_fail
+0x00010255       CMP R12 R9
+0x00010259       BGE dir_find_parent_fail
 
     ; ------------------------------------------------------------
     ; Get directory pathname
@@ -7687,12 +7783,12 @@ dir_find_table_loop:
     ; tar_dir_table[DIR_ID]
     ; ------------------------------------------------------------
 
-0x000100C9       LI R9 tar_dir_table
+0x00010261       LI R9 tar_dir_table
 
-0x000100D1       SHL R1 R12 2
-0x000100D5       ADD R9 R9 R1
+0x00010269       SHL R1 R12 2
+0x0001026D       ADD R9 R9 R1
 
-0x000100D9       LDW R9 [R9]                     ; R9 = directory path
+0x00010271       LDW R9 [R9]                     ; R9 = directory path
 
     ; ------------------------------------------------------------
     ; Ask:
@@ -7709,16 +7805,16 @@ dir_find_table_loop:
     ;
     ; ------------------------------------------------------------
 
-0x000100DD       MOV R1 R9                       ; parent path
-0x000100E1       MOV R2 R10                      ; object path
+0x00010275       MOV R1 R9                       ; parent path
+0x00010279       MOV R2 R10                      ; object path
 
-0x000100E5       BL tar_path_is_child    ;check object path is child of parent path
+0x0001027D       BL tar_path_is_child    ;check object path is child of parent path
 
-0x000100ED       CMP R1 0
-0x000100F1       BNE dir_found_parent
+0x00010285       CMP R1 0
+0x00010289       BNE dir_found_parent
 
-0x000100F9       ADD R12 R12 1
-0x000100FD       B dir_find_table_loop
+0x00010291       ADD R12 R12 1
+0x00010295       B dir_find_table_loop
 
 
 dir_found_parent:
@@ -7731,12 +7827,12 @@ dir_found_parent:
     ; R3 = TAR type
     ;=------------------------------------------------------------=
 
-0x00010105       MOV R1 R12
-0x00010109       MOV R3 R11
+0x0001029D       MOV R1 R12
+0x000102A1       MOV R3 R11
 
     ; R2 already returned by tar_path_is_child
 
-0x0001010D       B dir_find_parent_done
+0x000102A5       B dir_find_parent_done
 
 
 dir_find_parent_fail:
@@ -7746,17 +7842,17 @@ dir_find_parent_fail:
     ; For now return -1.
     ;
 
-0x00010115       LI R1 -1
-0x0001011D       LI R2 0
-0x00010125       LI R3 0
+0x000102AD       LI R1 -1
+0x000102B5       LI R2 0
+0x000102BD       LI R3 0
 dir_find_parent_done:
-0x0001012D       POP R12
-0x00010131       POP R11
-0x00010135       POP R10
-0x00010139       POP R9
-0x0001013D       POP R8
-0x00010141       POP LR
-0x00010145       RET
+0x000102C5       POP R12
+0x000102C9       POP R11
+0x000102CD       POP R10
+0x000102D1       POP R9
+0x000102D5       POP R8
+0x000102D9       POP LR
+0x000102DD       RET
 
 ; ================================================================
 ; tar_path_is_child
@@ -7774,14 +7870,14 @@ dir_find_parent_done:
 
 
 tar_path_is_child:
-0x00010149       PUSH LR
-0x0001014D       PUSH R8
-0x00010151       PUSH R9
-0x00010155       PUSH R10
-0x00010159       PUSH R11
+0x000102E1       PUSH LR
+0x000102E5       PUSH R8
+0x000102E9       PUSH R9
+0x000102ED       PUSH R10
+0x000102F1       PUSH R11
 
-0x0001015D       MOV R8 R1              ; R8 = parent path
-0x00010161       MOV R9 R2              ; R9 = object path
+0x000102F5       MOV R8 R1              ; R8 = parent path
+0x000102F9       MOV R9 R2              ; R9 = object path
 
 
 ; ------------------------------------------------
@@ -7789,15 +7885,15 @@ tar_path_is_child:
 ; ------------------------------------------------
 
 compare_loop:
-0x00010165       LDB R10 [R8]
-0x00010169       LDB R11 [R9]
-0x0001016D       CMP R10 0
-0x00010171       BEQ parent_finished ;if parent path is empty, we have matched the parent path
-0x00010179       CMP R10 R11
-0x0001017D       BNE not_child       ;if chars dont match, not a child
-0x00010185       ADD R8 R8 1
-0x00010189       ADD R9 R9 1
-0x0001018D       B compare_loop
+0x000102FD       LDB R10 [R8]
+0x00010301       LDB R11 [R9]
+0x00010305       CMP R10 0
+0x00010309       BEQ parent_finished ;if parent path is empty, we have matched the parent path
+0x00010311       CMP R10 R11
+0x00010315       BNE not_child       ;if chars dont match, not a child
+0x0001031D       ADD R8 R8 1
+0x00010321       ADD R9 R9 1
+0x00010325       B compare_loop
 
 
 ; ------------------------------------------------
@@ -7816,12 +7912,12 @@ compare_loop:
 parent_finished:
 
     ; Empty remainder?
-0x00010195       LDB R10 [R9]
-0x00010199       CMP R10 0
-0x0001019D       BEQ not_child   ;if object path is empty, not a child
+0x0001032D       LDB R10 [R9]
+0x00010331       CMP R10 0
+0x00010335       BEQ not_child   ;if object path is empty, not a child
 
     ; Save child-name pointer
-0x000101A5       MOV R2 R9       ;when successful, R2 = child name pointer on return
+0x0001033D       MOV R2 R9       ;when successful, R2 = child name pointer on return
 
 
 ; ------------------------------------------------
@@ -7836,18 +7932,18 @@ parent_finished:
 
 child_loop:
 
-0x000101A9       LDB R10 [R9]
+0x00010341       LDB R10 [R9]
 
     ; End of string = one component
-0x000101AD       CMP R10 0
-0x000101B1       BEQ child_found ; ie "/bin/cat" is an immediate child of "/bin/"
+0x00010345       CMP R10 0
+0x00010349       BEQ child_found ; ie "/bin/cat" is an immediate child of "/bin/"
 
     ; Another '/' means another component
-0x000101B9       LI  R5 47
-0x000101C1       CMP R10 R5
-0x000101C5       BEQ child_slash   ; check after slash ie "/bin/sub/cat" "c" - not imm child "null" imm child
-0x000101CD       ADD R9 R9 1
-0x000101D1       B child_loop
+0x00010351       LI  R5 47
+0x00010359       CMP R10 R5
+0x0001035D       BEQ child_slash   ; check after slash ie "/bin/sub/cat" "c" - not imm child "null" imm child
+0x00010365       ADD R9 R9 1
+0x00010369       B child_loop
 ; ------------------------------------------------
 ; We found '/'
 ;
@@ -7858,36 +7954,36 @@ child_loop:
 ; ------------------------------------------------
 
 child_slash:
-0x000101D9       ADD R9 R9 1
-0x000101DD       LDB R10 [R9]
+0x00010371       ADD R9 R9 1
+0x00010375       LDB R10 [R9]
     ; '/' was the last character
     ; therefore this is a directory name
-0x000101E1       CMP R10 0
-0x000101E5       BEQ child_found
+0x00010379       CMP R10 0
+0x0001037D       BEQ child_found
 
     ; Something follows '/'
     ; therefore there is another component
-0x000101ED       B not_child
+0x00010385       B not_child
 
 ; ------------------------------------------------
 ; Success
 ; ------------------------------------------------
 child_found:
-0x000101F5       LI R1 1
-0x000101FD       B tar_path_is_child_done
+0x0001038D       LI R1 1
+0x00010395       B tar_path_is_child_done
 ; ------------------------------------------------
 ; Not an immediate child
 ; ------------------------------------------------
 
 not_child:
-0x00010205       LI R1 0
+0x0001039D       LI R1 0
 tar_path_is_child_done:
-0x0001020D       POP R11
-0x00010211       POP R10
-0x00010215       POP R9
-0x00010219       POP R8
-0x0001021D       POP LR
-0x00010221       RET
+0x000103A5       POP R11
+0x000103A9       POP R10
+0x000103AD       POP R9
+0x000103B1       POP R8
+0x000103B5       POP LR
+0x000103B9       RET
 
 ;--------------------------------------------------
 ; build_dir_table - build the directory table for tarfs
@@ -7895,61 +7991,61 @@ tar_path_is_child_done:
 ;--------------------------------------------------
 
 tar_build_dir_table:
-0x00010225       PUSH LR
-0x00010229       PUSH R8
-0x0001022D       PUSH R9
-0x00010231       PUSH R10
-0x00010235       PUSH R11
-0x00010239       PUSH R12
+0x000103BD       PUSH LR
+0x000103C1       PUSH R8
+0x000103C5       PUSH R9
+0x000103C9       PUSH R10
+0x000103CD       PUSH R11
+0x000103D1       PUSH R12
 
     ; root is always directory 0
-0x0001023D       LI R8 tar_dir_table
-0x00010245       LI R9 root_path             ;put root path in dir_table[0]
-0x0001024D       STW R9 [R8]
+0x000103D5       LI R8 tar_dir_table
+0x000103DD       LI R9 root_path             ;put root path in dir_table[0]
+0x000103E5       STW R9 [R8]
 
-0x00010251       LI R10 1                    ; R10 = next dir id to assign
-0x00010259       LI R11 tar_index            ; R11 = &tar_index[0]
-0x00010261       LI R12 0                    ; R12 = tar_count
+0x000103E9       LI R10 1                    ; R10 = next dir id to assign
+0x000103F1       LI R11 tar_index            ; R11 = &tar_index[0]
+0x000103F9       LI R12 0                    ; R12 = tar_count
 
 dir_table_loop:
 
-0x00010269       LI  R1 tar_count
-0x00010271       LDW R1 [R1]
-0x00010275       CMP R12 R1
-0x00010279       BGE dir_table_done
+0x00010401       LI  R1 tar_count
+0x00010409       LDW R1 [R1]
+0x0001040D       CMP R12 R1
+0x00010411       BGE dir_table_done
 
     ; Is this TAR entry a directory?
-0x00010281       LDW R1 [R11 + TAR_IDX_TYPE]     ;scan index to check if this tar entry is a directory
-0x00010285       CMP R1 53                       ; 35 hex = '5' = directory type in tar header
-0x00010289       BNE dir_table_next
+0x00010419       LDW R1 [R11 + TAR_IDX_TYPE]     ;scan index to check if this tar entry is a directory
+0x0001041D       CMP R1 53                       ; 35 hex = '5' = directory type in tar header
+0x00010421       BNE dir_table_next
 
     ; Add its pathname to tar_dir_table
-0x00010291       LDW R1 [R11 + TAR_IDX_NAME]     ; get pathname of this directory from tar_index
+0x00010429       LDW R1 [R11 + TAR_IDX_NAME]     ; get pathname of this directory from tar_index
 
-0x00010295       LI R8 tar_dir_table
-0x0001029D       SHL R9 R10 2
-0x000102A1       ADD R8 R8 R9
-0x000102A5       STW R1 [R8]                     ; put pathname in tar_dir_table[R10]
+0x0001042D       LI R8 tar_dir_table
+0x00010435       SHL R9 R10 2
+0x00010439       ADD R8 R8 R9
+0x0001043D       STW R1 [R8]                     ; put pathname in tar_dir_table[R10]
 
-0x000102A9       ADD R10 R10 1
+0x00010441       ADD R10 R10 1
 
 dir_table_next:
-0x000102AD       ADD R11 R11 TAR_IDX_SIZEOF
-0x000102B1       ADD R12 R12 1
-0x000102B5       B dir_table_loop
+0x00010445       ADD R11 R11 TAR_IDX_SIZEOF
+0x00010449       ADD R12 R12 1
+0x0001044D       B dir_table_loop
 
 dir_table_done:
 
-0x000102BD       LI R8 tar_dir_count
-0x000102C5       STW R10 [R8]                    ; finish storing total directory count in tar_dir_count
+0x00010455       LI R8 tar_dir_count
+0x0001045D       STW R10 [R8]                    ; finish storing total directory count in tar_dir_count
 
-0x000102C9       POP R12
-0x000102CD       POP R11
-0x000102D1       POP R10
-0x000102D5       POP R9
-0x000102D9       POP R8
-0x000102DD       POP LR
-0x000102E1       RET
+0x00010461       POP R12
+0x00010465       POP R11
+0x00010469       POP R10
+0x0001046D       POP R9
+0x00010471       POP R8
+0x00010475       POP LR
+0x00010479       RET
 
 ;tarfs_init0:
 ; ------------------------------------------------
@@ -7964,117 +8060,117 @@ dir_table_done:
 ; ------------------------------------------------
 tar_scan_archive:
 
-0x000102E5       PUSH LR
-0x000102E9       PUSH R8
-0x000102ED       PUSH R9
-0x000102F1       PUSH R10
-0x000102F5       PUSH R11
-0x000102F9       PUSH R12
+0x0001047D       PUSH LR
+0x00010481       PUSH R8
+0x00010485       PUSH R9
+0x00010489       PUSH R10
+0x0001048D       PUSH R11
+0x00010491       PUSH R12
 
-0x000102FD       MOV R8 R1                  ; current tar header
-0x00010301       LI R11 tar_limit
-0x00010309       ADD R2 R1 R2
-0x0001030D       STW R2 [R11]               ; exclusive end of archive
-0x00010311       LI R9 tar_index            ; current index entry
-0x00010319       LI R10 0                   ; file count
+0x00010495       MOV R8 R1                  ; current tar header
+0x00010499       LI R11 tar_limit
+0x000104A1       ADD R2 R1 R2
+0x000104A5       STW R2 [R11]               ; exclusive end of archive
+0x000104A9       LI R9 tar_index            ; current index entry
+0x000104B1       LI R10 0                   ; file count
 
 tar_scan_loop:
-0x00010321       CMP R10 MAX_TAR_FILES
-0x00010325       BGE tar_done                ; check before writing the next index entry
+0x000104B9       CMP R10 MAX_TAR_FILES
+0x000104BD       BGE tar_done                ; check before writing the next index entry
 
-0x0001032D       LI R11 tar_limit
-0x00010335       LDW R11 [R11]
-0x00010339       LI R12 TAR_HEADER_SIZE
-0x00010341       ADD R12 R8 R12
-0x00010345       CMP R12 R11
-0x00010349       BGTU tar_done               ; truncated/corrupt header
+0x000104C5       LI R11 tar_limit
+0x000104CD       LDW R11 [R11]
+0x000104D1       LI R12 TAR_HEADER_SIZE
+0x000104D9       ADD R12 R8 R12
+0x000104DD       CMP R12 R11
+0x000104E1       BGTU tar_done               ; truncated/corrupt header
 
     ; ------------------------------------
     ; end of archive?
     ; ------------------------------------
 
-0x00010351       LDB R11 [R8 + TAR_NAME_OFF]
-0x00010355       CMP R11 0                   ; if name[0] == 0, this is the end of the archive
+0x000104E9       LDB R11 [R8 + TAR_NAME_OFF]
+0x000104ED       CMP R11 0                   ; if name[0] == 0, this is the end of the archive
                                 ; (two consecutive zero 512-byte blocks)
-0x00010359       BEQ tar_done
+0x000104F1       BEQ tar_done
 
     ; ------------------------------------
     ; name pointer
     ; ------------------------------------
 
-0x00010361       MOV R11 R8
-0x00010365       ADD R11 R11 TAR_NAME_OFF
-0x00010369       STW R11 [R9 + TAR_IDX_NAME]
+0x000104F9       MOV R11 R8
+0x000104FD       ADD R11 R11 TAR_NAME_OFF
+0x00010501       STW R11 [R9 + TAR_IDX_NAME]
 
     ; ------------------------------------
     ; size
     ; ------------------------------------
 
-0x0001036D       MOV R1 R8
-0x00010371       ADD R1 R1 TAR_SIZE_OFF
+0x00010505       MOV R1 R8
+0x00010509       ADD R1 R1 TAR_SIZE_OFF
     ;R1 = ptr to TAR size field
-0x00010375       BL tar_parse_octal         ; parse octal size from tar header field to binary integer
-0x0001037D       MOV R12 R1                 ; save file resulted binary size
-0x00010381       STW R12 [R9 + TAR_IDX_SIZE]
+0x0001050D       BL tar_parse_octal         ; parse octal size from tar header field to binary integer
+0x00010515       MOV R12 R1                 ; save file resulted binary size
+0x00010519       STW R12 [R9 + TAR_IDX_SIZE]
 
     ; ------------------------------------
     ; data pointer
     ; ------------------------------------
 
-0x00010385       MOV R11 R8
-0x00010389       LI R2 TAR_HEADER_SIZE
-0x00010391       ADD R11 R11 R2
-0x00010395       STW R11 [R9 + TAR_IDX_DATA]
+0x0001051D       MOV R11 R8
+0x00010521       LI R2 TAR_HEADER_SIZE
+0x00010529       ADD R11 R11 R2
+0x0001052D       STW R11 [R9 + TAR_IDX_DATA]
 
     ; ------------------------------------
     ; type - file or directory 0 for file, 5 for directory
     ; ------------------------------------
 
-0x00010399       LI R2 TAR_TYPE_OFF
-0x000103A1       ADD R2 R8 R2
-0x000103A5       LDB R11 [R2]
-0x000103A9       STW R11 [R9 + TAR_IDX_TYPE]
+0x00010531       LI R2 TAR_TYPE_OFF
+0x00010539       ADD R2 R8 R2
+0x0001053D       LDB R11 [R2]
+0x00010541       STW R11 [R9 + TAR_IDX_TYPE]
 
     ; ------------------------------------
     ; next index entry
     ; ------------------------------------
 
-0x000103AD       ADD R10 R10 1               ; othewise go to next file count
-0x000103B1       ADD R9 R9 TAR_IDX_SIZEOF
+0x00010545       ADD R10 R10 1               ; othewise go to next file count
+0x00010549       ADD R9 R9 TAR_IDX_SIZEOF
 
     ; ------------------------------------
     ; advance to next tar header
     ; ------------------------------------
-0x000103B5       MOV R11 R12
+0x0001054D       MOV R11 R12
     ; round up to 512 boundary
 
-0x000103B9       LI R2 511
-0x000103C1       ADD R11 R11 R2
-0x000103C5       SHR R11 R11 9
-0x000103C9       SHL R11 R11 9           ; R11 = size rounded up to next 512 multiple
+0x00010551       LI R2 511
+0x00010559       ADD R11 R11 R2
+0x0001055D       SHR R11 R11 9
+0x00010561       SHL R11 R11 9           ; R11 = size rounded up to next 512 multiple
 
-0x000103CD       LI R2 TAR_HEADER_SIZE
-0x000103D5       ADD R8 R8 R2
-0x000103D9       ADD R8 R8 R11           ; advance to next tar header
-0x000103DD       LI R12 tar_limit
-0x000103E5       LDW R12 [R12]
-0x000103E9       CMP R8 R12
-0x000103ED       BGTU tar_done            ; file data/padding extends beyond archive
-0x000103F5       B tar_scan_loop
+0x00010565       LI R2 TAR_HEADER_SIZE
+0x0001056D       ADD R8 R8 R2
+0x00010571       ADD R8 R8 R11           ; advance to next tar header
+0x00010575       LI R12 tar_limit
+0x0001057D       LDW R12 [R12]
+0x00010581       CMP R8 R12
+0x00010585       BGTU tar_done            ; file data/padding extends beyond archive
+0x0001058D       B tar_scan_loop
 
 tar_done:
 
-0x000103FD       LI R11 tar_count        ; store total file count for this tar archive in global variable
-0x00010405       STW R10 [R11]
+0x00010595       LI R11 tar_count        ; store total file count for this tar archive in global variable
+0x0001059D       STW R10 [R11]
 
-0x00010409       POP R12
-0x0001040D       POP R11
-0x00010411       POP R10
-0x00010415       POP R9
-0x00010419       POP R8
-0x0001041D       POP LR
+0x000105A1       POP R12
+0x000105A5       POP R11
+0x000105A9       POP R10
+0x000105AD       POP R9
+0x000105B1       POP R8
+0x000105B5       POP LR
 
-0x00010421       RET
+0x000105B9       RET
 
 ; --------------------------------------------------
 ; tar_parse_octal - a history of bit of unix code now in our kenrel!
@@ -8091,42 +8187,42 @@ tar_done:
 
 tar_parse_octal:
 
-0x00010425       PUSH R2
-0x00010429       PUSH R3
-0x0001042D       PUSH R4
-0x00010431       LI   R2 0                  ; result
+0x000105BD       PUSH R2
+0x000105C1       PUSH R3
+0x000105C5       PUSH R4
+0x000105C9       LI   R2 0                  ; result
 octal_loop:
-0x00010439       LDB  R3 [R1]
+0x000105D1       LDB  R3 [R1]
     ; end of field?
     ;
     ; ASCII NUL = 0
     ; ASCII SPACE = 32
-0x0001043D       CMP  R3 0
-0x00010441       BEQ  octal_done
-0x00010449       LI   R4 32                 ; ' '
-0x00010451       CMP  R3 R4
-0x00010455       BEQ  octal_done
+0x000105D5       CMP  R3 0
+0x000105D9       BEQ  octal_done
+0x000105E1       LI   R4 32                 ; ' '
+0x000105E9       CMP  R3 R4
+0x000105ED       BEQ  octal_done
 
     ; digit = ascii - '0'
     ;
     ; ASCII '0' = 48
 
-0x0001045D       LI   R4 48
-0x00010465       SUB  R3 R3 R4
+0x000105F5       LI   R4 48
+0x000105FD       SUB  R3 R3 R4
 
     ; result = result * 8 + digit
 
-0x00010469       SHL  R2 R2 3               ; multiply by 8
-0x0001046D       ADD  R2 R2 R3              ; add digit
-0x00010471       ADD  R1 R1 1               ; advance to next octal character
-0x00010475       B    octal_loop
+0x00010601       SHL  R2 R2 3               ; multiply by 8
+0x00010605       ADD  R2 R2 R3              ; add digit
+0x00010609       ADD  R1 R1 1               ; advance to next octal character
+0x0001060D       B    octal_loop
 octal_done:
-0x0001047D       MOV  R1 R2                 ; return binary result in R1
+0x00010615       MOV  R1 R2                 ; return binary result in R1
 
-0x00010481       POP  R4
-0x00010485       POP  R3
-0x00010489       POP  R2
-0x0001048D       RET
+0x00010619       POP  R4
+0x0001061D       POP  R3
+0x00010621       POP  R2
+0x00010625       RET
 
 ; for kputs
 newline:
@@ -8155,47 +8251,47 @@ root_path:
 ;   R1 = DIR_ID or -1 if not found
 ;=-------------------------------------------------------------=
 tar_find_dir_id:
-0x000104B8       PUSH LR
-0x000104BC       PUSH R8
-0x000104C0       PUSH R9
-0x000104C4       PUSH R10
+0x00010650       PUSH LR
+0x00010654       PUSH R8
+0x00010658       PUSH R9
+0x0001065C       PUSH R10
 
-0x000104C8       MOV R8 R1              ; directory pathname
-0x000104CC       LI R9 0                ; index
+0x00010660       MOV R8 R1              ; directory pathname
+0x00010664       LI R9 0                ; index
 
 tar_find_dir_loop:
 
-0x000104D4       LI R10 tar_dir_count
-0x000104DC       LDW R10 [R10]
-0x000104E0       CMP R9 R10
-0x000104E4       BGE tar_find_dir_not_found
+0x0001066C       LI R10 tar_dir_count
+0x00010674       LDW R10 [R10]
+0x00010678       CMP R9 R10
+0x0001067C       BGE tar_find_dir_not_found
 
     ; entry = tar_dir_table + i*sizeof(4)
-0x000104EC       LI R1 tar_dir_table
-0x000104F4       SHL R2 R9 2
-0x000104F8       ADD R1 R1 R2
+0x00010684       LI R1 tar_dir_table
+0x0001068C       SHL R2 R9 2
+0x00010690       ADD R1 R1 R2
 
-0x000104FC       LDW R2 [R1]            ; directory pathname from table
-0x00010500       MOV R1 R8              ; input pathname
-0x00010504       BL strcmp              ; compare pathnames
-0x0001050C       CMP R1 1               ; strcmp returns 1 if match
-0x00010510       BEQ tar_find_dir_found
+0x00010694       LDW R2 [R1]            ; directory pathname from table
+0x00010698       MOV R1 R8              ; input pathname
+0x0001069C       BL strcmp              ; compare pathnames
+0x000106A4       CMP R1 1               ; strcmp returns 1 if match
+0x000106A8       BEQ tar_find_dir_found
 
-0x00010518       ADD R9 R9 1
-0x0001051C       B tar_find_dir_loop
+0x000106B0       ADD R9 R9 1
+0x000106B4       B tar_find_dir_loop
 
 tar_find_dir_found:
-0x00010524       MOV R1 R9              ; return DIR_ID
-0x00010528       B tar_find_dir_done
+0x000106BC       MOV R1 R9              ; return DIR_ID
+0x000106C0       B tar_find_dir_done
 
 tar_find_dir_not_found:
-0x00010530       LI R1 -1               ; not found
+0x000106C8       LI R1 -1               ; not found
 tar_find_dir_done:
-0x00010538       POP R10
-0x0001053C       POP R9
-0x00010540       POP R8
-0x00010544       POP LR
-0x00010548       RET
+0x000106D0       POP R10
+0x000106D4       POP R9
+0x000106D8       POP R8
+0x000106DC       POP LR
+0x000106E0       RET
 
 ;==============================================================
 ; tarfs_dump_index - a simple debug function to print the contents of the tar index
@@ -8205,76 +8301,76 @@ tar_find_dir_done:
 ;==============================================================
 tarfs_dump_index:
 
-0x0001054C       PUSH LR
-0x00010550       PUSH R8
-0x00010554       PUSH R9
-0x00010558       PUSH R10
-0x0001055C       LI R8 0
-0x00010564       LI R10 tar_count
-0x0001056C       LDW R10 [R10]
+0x000106E4       PUSH LR
+0x000106E8       PUSH R8
+0x000106EC       PUSH R9
+0x000106F0       PUSH R10
+0x000106F4       LI R8 0
+0x000106FC       LI R10 tar_count
+0x00010704       LDW R10 [R10]
 
-0x00010570       LI R1 tarfs_banner
-0x00010578       BL kputs
+0x00010708       LI R1 tarfs_banner
+0x00010710       BL kputs
 dump_loop:
-0x00010580       CMP R8 R10
-0x00010584       BGE dump_done
+0x00010718       CMP R8 R10
+0x0001071C       BGE dump_done
     ; entry = tar_index + i*sizeof(entry)
-0x0001058C       LI R1 tar_index
-0x00010594       LI R2 TAR_IDX_SIZEOF
-0x0001059C       MUL R3 R8 R2
-0x000105A0       ADD R9 R1 R3
+0x00010724       LI R1 tar_index
+0x0001072C       LI R2 TAR_IDX_SIZEOF
+0x00010734       MUL R3 R8 R2
+0x00010738       ADD R9 R1 R3
     ; filename
-0x000105A4       LDW R2 [R9 + TAR_IDX_NAME]
+0x0001073C       LDW R2 [R9 + TAR_IDX_NAME]
     ; print string somehow
-0x000105A8       MOV R1 R2
-0x000105AC       BL kputs
+0x00010740       MOV R1 R2
+0x00010744       BL kputs
     ; newline
-0x000105B4       LI R1 newline
-0x000105BC       BL kputs
-0x000105C4       ADD R8 R8 1
-0x000105C8       B dump_loop
+0x0001074C       LI R1 newline
+0x00010754       BL kputs
+0x0001075C       ADD R8 R8 1
+0x00010760       B dump_loop
 dump_done:
-0x000105D0       POP R10
-0x000105D4       POP R9
-0x000105D8       POP R8
-0x000105DC       POP LR
-0x000105E0       RET
+0x00010768       POP R10
+0x0001076C       POP R9
+0x00010770       POP R8
+0x00010774       POP LR
+0x00010778       RET
 
 tarfs_dump_dir_index:
-0x000105E4       PUSH LR
-0x000105E8       PUSH R8
-0x000105EC       PUSH R9
-0x000105F0       PUSH R10
-0x000105F4       LI R8 0
-0x000105FC       LI R10 tar_count
-0x00010604       LDW R10 [R10]
+0x0001077C       PUSH LR
+0x00010780       PUSH R8
+0x00010784       PUSH R9
+0x00010788       PUSH R10
+0x0001078C       LI R8 0
+0x00010794       LI R10 tar_count
+0x0001079C       LDW R10 [R10]
 
-0x00010608       LI R1 tarfs_dir_banner
-0x00010610       BL kputs
+0x000107A0       LI R1 tarfs_dir_banner
+0x000107A8       BL kputs
 dir_dump_loop:
-0x00010618       CMP R8 R10
-0x0001061C       BGE dir_dump_done
+0x000107B0       CMP R8 R10
+0x000107B4       BGE dir_dump_done
     ; entry = tar_index + i*sizeof(entry)
-0x00010624       LI R1 tar_dir_index
-0x0001062C       LI R2 DIR_IDX_SIZEOF
-0x00010634       MUL R3 R8 R2
-0x00010638       ADD R9 R1 R3
+0x000107BC       LI R1 tar_dir_index
+0x000107C4       LI R2 DIR_IDX_SIZEOF
+0x000107CC       MUL R3 R8 R2
+0x000107D0       ADD R9 R1 R3
     ; filename
-0x0001063C       LDW R2 [R9 + DIR_IDX_NAME]
+0x000107D4       LDW R2 [R9 + DIR_IDX_NAME]
     ; print string somehow
-0x00010640       MOV R1 R2
-0x00010644       BL kputs
+0x000107D8       MOV R1 R2
+0x000107DC       BL kputs
     ; newline
-0x0001064C       LI R1 newline
-0x00010654       BL kputs
-0x0001065C       ADD R8 R8 1
-0x00010660       B dir_dump_loop
+0x000107E4       LI R1 newline
+0x000107EC       BL kputs
+0x000107F4       ADD R8 R8 1
+0x000107F8       B dir_dump_loop
 dir_dump_done:
-0x00010668       POP R10
-0x0001066C       POP R9
-0x00010670       POP R8
-0x00010674       POP LR
-0x00010678       RET
+0x00010800       POP R10
+0x00010804       POP R9
+0x00010808       POP R8
+0x0001080C       POP LR
+0x00010810       RET
 
 
 ;==============================================================
@@ -8292,89 +8388,89 @@ dir_dump_done:
 
 tarfs_read:
 
-0x0001067C       PUSH LR
-0x00010680       PUSH R8
-0x00010684       PUSH R9
-0x00010688       PUSH R10
-0x0001068C       PUSH R11
-0x00010690       PUSH R12
+0x00010814       PUSH LR
+0x00010818       PUSH R8
+0x0001081C       PUSH R9
+0x00010820       PUSH R10
+0x00010824       PUSH R11
+0x00010828       PUSH R12
 
-0x00010694       MOV R8 R1
-0x00010698       MOV R9 R2
-0x0001069C       MOV R10 R3
+0x0001082C       MOV R8 R1
+0x00010830       MOV R9 R2
+0x00010834       MOV R10 R3
 
-0x000106A0       CMP R10 0
-0x000106A4       BEQ tarfs_read_eof
+0x00010838       CMP R10 0
+0x0001083C       BEQ tarfs_read_eof
 
-0x000106AC       PUSH R8
-0x000106B0       PUSH R9
-0x000106B4       MOV R1 R9
-0x000106B8       MOV R2 R10
-0x000106BC       LI R3 1                    ; destination must be user-writable
-0x000106C4       BL user_buffer_valid_range
-0x000106CC       POP R9
-0x000106D0       POP R8
-0x000106D4       CMP R1 1
-0x000106D8       BNE tarfs_read_fault
+0x00010844       PUSH R8
+0x00010848       PUSH R9
+0x0001084C       MOV R1 R9
+0x00010850       MOV R2 R10
+0x00010854       LI R3 1                    ; destination must be user-writable
+0x0001085C       BL user_buffer_valid_range
+0x00010864       POP R9
+0x00010868       POP R8
+0x0001086C       CMP R1 1
+0x00010870       BNE tarfs_read_fault
 
-0x000106E0       LDW R11 [R8 + FILE_INODE]
-0x000106E4       LDW R5  [R11 + INODE_TYPE]
-0x000106E8       LDW R11 [R11 + INODE_PRIVATE]
+0x00010878       LDW R11 [R8 + FILE_INODE]
+0x0001087C       LDW R5  [R11 + INODE_TYPE]
+0x00010880       LDW R11 [R11 + INODE_PRIVATE]
      ; ---- check if this is a directory ----
-0x000106EC       LI  R2 INODE_DIR
-0x000106F4       CMP R5 R2
+0x00010884       LI  R2 INODE_DIR
+0x0001088C       CMP R5 R2
     ; CMP R5 INODE_DIR - this will result inerror as command will be assembled in decimal number
-0x000106F8       BEQ tarfs_read_dir
+0x00010890       BEQ tarfs_read_dir
 
-0x00010700       LDW R12 [R8 + FILE_OFFSET]
-0x00010704       LDW R4  [R11 + TAR_IDX_SIZE]
+0x00010898       LDW R12 [R8 + FILE_OFFSET]
+0x0001089C       LDW R4  [R11 + TAR_IDX_SIZE]
 
-0x00010708       CMP R12 R4
-0x0001070C       BGEU tarfs_read_eof
+0x000108A0       CMP R12 R4
+0x000108A4       BGEU tarfs_read_eof
 
-0x00010714       SUB R4 R4 R12             ; bytes remaining
-0x00010718       CMP R10 R4
-0x0001071C       BLEU tarfs_read_count_ready
-0x00010724       MOV R10 R4
+0x000108AC       SUB R4 R4 R12             ; bytes remaining
+0x000108B0       CMP R10 R4
+0x000108B4       BLEU tarfs_read_count_ready
+0x000108BC       MOV R10 R4
 
 tarfs_read_count_ready:
-0x00010728       LDW R4 [R11 + TAR_IDX_DATA]
-0x0001072C       ADD R4 R4 R12             ; kernel source
-0x00010730       MOV R1 R9                 ; user destination
-0x00010734       MOV R2 R10
-0x00010738       BL copy_to_user
+0x000108C0       LDW R4 [R11 + TAR_IDX_DATA]
+0x000108C4       ADD R4 R4 R12             ; kernel source
+0x000108C8       MOV R1 R9                 ; user destination
+0x000108CC       MOV R2 R10
+0x000108D0       BL copy_to_user
 
-0x00010740       ADD R12 R12 R1
-0x00010744       STW R12 [R8 + FILE_OFFSET]
-0x00010748       B tarfs_read_done
+0x000108D8       ADD R12 R12 R1
+0x000108DC       STW R12 [R8 + FILE_OFFSET]
+0x000108E0       B tarfs_read_done
 
 tarfs_read_dir:
     ; directory read – call our dir read function
-0x00010750       MOV R1 R8
-0x00010754       MOV R2 R9
-0x00010758       MOV R3 R10
-0x0001075C       BL tarfs_readdir
-0x00010764       B tarfs_read_done   ; jump to the common return path
+0x000108E8       MOV R1 R8
+0x000108EC       MOV R2 R9
+0x000108F0       MOV R3 R10
+0x000108F4       BL tarfs_readdir
+0x000108FC       B tarfs_read_done   ; jump to the common return path
 
 tarfs_read_fault:
-0x0001076C       LI R1 ERR_FAULT
-0x00010774       B tarfs_read_done
+0x00010904       LI R1 ERR_FAULT
+0x0001090C       B tarfs_read_done
 
 tarfs_read_eof:
-0x0001077C       LI R1 0
+0x00010914       LI R1 0
 
 tarfs_read_done:
-0x00010784       POP R12
-0x00010788       POP R11
-0x0001078C       POP R10
-0x00010790       POP R9
-0x00010794       POP R8
-0x00010798       POP LR
-0x0001079C       RET
+0x0001091C       POP R12
+0x00010920       POP R11
+0x00010924       POP R10
+0x00010928       POP R9
+0x0001092C       POP R8
+0x00010930       POP LR
+0x00010934       RET
 
 tarfs_write:
-0x000107A0       LI R1 ERR_ACCES
-0x000107A8       RET
+0x00010938       LI R1 ERR_ACCES
+0x00010940       RET
 
 ;=--------------------------------------------------------------=
 ; tarfs_readdir
@@ -8390,50 +8486,50 @@ tarfs_write:
 
 tarfs_readdir:
 
-0x000107AC       PUSH LR
-0x000107B0       PUSH R8
-0x000107B4       PUSH R9
-0x000107B8       PUSH R10
-0x000107BC       PUSH R11
-0x000107C0       PUSH R12
+0x00010944       PUSH LR
+0x00010948       PUSH R8
+0x0001094C       PUSH R9
+0x00010950       PUSH R10
+0x00010954       PUSH R11
+0x00010958       PUSH R12
 
     ; ------------------------------------------------------------
     ; Validate user buffer
     ; ------------------------------------------------------------
 
-0x000107C4       MOV R8 R2                  ; save user buffer
-0x000107C8       PUSH R8
+0x0001095C       MOV R8 R2                  ; save user buffer
+0x00010960       PUSH R8
 
-0x000107CC       MOV R9 R3                  ; save buffer length
-0x000107D0       MOV R12 R1                 ; save file*
+0x00010964       MOV R9 R3                  ; save buffer length
+0x00010968       MOV R12 R1                 ; save file*
 
-0x000107D4       CMP R9 DIRENT_SIZEOF
-0x000107D8       BLT readdir_short
+0x0001096C       CMP R9 DIRENT_SIZEOF
+0x00010970       BLT readdir_short
 
-0x000107E0       MOV R1 R8
-0x000107E4       LI  R2 DIRENT_SIZEOF
-0x000107EC       LI  R3 1
-0x000107F4       BL  user_buffer_valid_range
+0x00010978       MOV R1 R8
+0x0001097C       LI  R2 DIRENT_SIZEOF
+0x00010984       LI  R3 1
+0x0001098C       BL  user_buffer_valid_range
 
-0x000107FC       CMP R1 1
-0x00010800       BNE readdir_fault
+0x00010994       CMP R1 1
+0x00010998       BNE readdir_fault
 
     ; ------------------------------------------------------------
     ; Get directory ID
     ; ------------------------------------------------------------
 
-0x00010808       LDW R4 [R12 + FILE_INODE]
-0x0001080C       LDW R5 [R4 + INODE_PRIVATE]
-0x00010810       CMP R5 0
-0x00010814       BEQ readdir_eof
+0x000109A0       LDW R4 [R12 + FILE_INODE]
+0x000109A4       LDW R5 [R4 + INODE_PRIVATE]
+0x000109A8       CMP R5 0
+0x000109AC       BEQ readdir_eof
 
-0x0001081C       LDW R10 [R5 + TAR_IDX_NAME] ; R10 = full path of directory (with trailing /)
-0x00010820       MOV R1 R10
-0x00010824       BL tar_find_dir_id
-0x0001082C       LI  r2 -1
-0x00010834       cmp r1 r2
-0x00010838       beq readdir_fault
-0x00010840       mov r5 r1
+0x000109B4       LDW R10 [R5 + TAR_IDX_NAME] ; R10 = full path of directory (with trailing /)
+0x000109B8       MOV R1 R10
+0x000109BC       BL tar_find_dir_id
+0x000109C4       LI  r2 -1
+0x000109CC       cmp r1 r2
+0x000109D0       beq readdir_fault
+0x000109D8       mov r5 r1
     ; R5 = DIR_ID
 
     ; ------------------------------------------------------------
@@ -8442,7 +8538,7 @@ tarfs_readdir:
     ; FILE_OFFSET is now an index into tar_dir_index[]
     ; ------------------------------------------------------------
 
-0x00010844       LDW R11 [R12 + FILE_OFFSET]             ;R11 index
+0x000109DC       LDW R11 [R12 + FILE_OFFSET]             ;R11 index
 
     ; ================================================================
     ; Scan tar_dir_index
@@ -8450,21 +8546,21 @@ tarfs_readdir:
 
 readdir_tar_dir_index_scan:
 
-0x00010848       LI R1 tar_count
-0x00010850       LDW R1 [R1]
-0x00010854       MOV R6 R11 ; just for this test
+0x000109E0       LI R1 tar_count
+0x000109E8       LDW R1 [R1]
+0x000109EC       MOV R6 R11 ; just for this test
     ;we will use R6 to hold the current index in previos readdir(0)
-0x00010858       CMP R11 R1
-0x0001085C       BGE readdir_nsfs_start
+0x000109F0       CMP R11 R1
+0x000109F4       BGE readdir_nsfs_start
 
     ; ------------------------------------------------------------
     ; R7 = &tar_dir_index[R11]
     ; ------------------------------------------------------------
 
-0x00010864       LI R7 tar_dir_index
-0x0001086C       LI R1 DIR_IDX_SIZEOF
-0x00010874       MUL R3 R11 R1
-0x00010878       ADD R7 R7 R3
+0x000109FC       LI R7 tar_dir_index
+0x00010A04       LI R1 DIR_IDX_SIZEOF
+0x00010A0C       MUL R3 R11 R1
+0x00010A10       ADD R7 R7 R3
 
     ; ------------------------------------------------------------
     ; Is this entry a child of our directory?
@@ -8472,9 +8568,9 @@ readdir_tar_dir_index_scan:
     ; tar_dir_index.parent == DIR_ID
     ; ------------------------------------------------------------
 
-0x0001087C       LDW R1 [R7 + DIR_IDX_PARENT]
-0x00010880       CMP R1 R5
-0x00010884       BNE readdir_tar_skip
+0x00010A14       LDW R1 [R7 + DIR_IDX_PARENT]
+0x00010A18       CMP R1 R5
+0x00010A1C       BNE readdir_tar_skip
 
     ; ------------------------------------------------------------
     ; Found directory entry
@@ -8482,7 +8578,7 @@ readdir_tar_dir_index_scan:
     ; R7 = tar_dir_index entry
     ; ------------------------------------------------------------
 
-0x0001088C       LDW R9 [R7 + DIR_IDX_NAME]     ; child name
+0x00010A24       LDW R9 [R7 + DIR_IDX_NAME]     ; child name
 
     ; ------------------------------------------------------------
     ; Get TAR entry
@@ -8490,30 +8586,30 @@ readdir_tar_dir_index_scan:
     ; We still need size/type, so use TAR index number.
     ; ------------------------------------------------------------
 
-0x00010890       LDW R6 [R7 + DIR_IDX_TAR]
+0x00010A28       LDW R6 [R7 + DIR_IDX_TAR]
 
-0x00010894       LI R1 TAR_IDX_SIZEOF
-0x0001089C       MUL R3 R6 R1
-0x000108A0       LI R1 tar_index
-0x000108A8       ADD R1 R1 R3
+0x00010A2C       LI R1 TAR_IDX_SIZEOF
+0x00010A34       MUL R3 R6 R1
+0x00010A38       LI R1 tar_index
+0x00010A40       ADD R1 R1 R3
     ; R1 = &tar_index[tar_number]
-0x000108AC       PUSH R1 ;save tar entry pointer
+0x00010A44       PUSH R1 ;save tar entry pointer
     ; ------------------------------------------------------------
     ; Build dirent in kernel buffer
     ; ------------------------------------------------------------
 
 ; macro: GET_CURR_TASK_IDX R4
-0x000108B0   LI R1 CURRENT_TASK
-0x000108B8   LDW R4 [R1]
+0x00010A48   LI R1 CURRENT_TASK
+0x00010A50   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x000108BC   LI R1 TASK_SIZE
-0x000108C4   MUL R3 R4 R1
-0x000108C8   LI R5 tasks
-0x000108D0   ADD R5 R5 R3
+0x00010A54   LI R1 TASK_SIZE
+0x00010A5C   MUL R3 R4 R1
+0x00010A60   LI R5 tasks
+0x00010A68   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R2, R5
-0x000108D4   LDW R2 [R5 + TASK_KBUF_WR_PTR]
+0x00010A6C   LDW R2 [R5 + TASK_KBUF_WR_PTR]
 
-0x000108D8       POP R1  ;restore tar entry pointer
+0x00010A70       POP R1  ;restore tar entry pointer
 
     ; R2 = kernel write buffer
     ; ------------------------------------------------------------
@@ -8522,70 +8618,70 @@ readdir_tar_dir_index_scan:
     ; For now use TAR index + 1
     ; ------------------------------------------------------------
 
-0x000108DC       ADD R3 R6 1
-0x000108E0       STW R3 [R2 + DIRENT_INODE]
+0x00010A74       ADD R3 R6 1
+0x00010A78       STW R3 [R2 + DIRENT_INODE]
 
     ; ------------------------------------------------------------
     ; d_size
     ; ------------------------------------------------------------
 
-0x000108E4       LDW R3 [R1 + TAR_IDX_SIZE]
-0x000108E8       STW R3 [R2 + DIRENT_SIZE]
+0x00010A7C       LDW R3 [R1 + TAR_IDX_SIZE]
+0x00010A80       STW R3 [R2 + DIRENT_SIZE]
 
     ; ------------------------------------------------------------
     ; d_type
     ; ------------------------------------------------------------
 
-0x000108EC       LDW R3 [R7 + DIR_IDX_TYPE]
-0x000108F0       LI R1 INODE_DIR
+0x00010A84       LDW R3 [R7 + DIR_IDX_TYPE]
+0x00010A88       LI R1 INODE_DIR
 
-0x000108F8       CMP R3 R1
-0x000108FC       BEQ readdir_tar_type_dir
+0x00010A90       CMP R3 R1
+0x00010A94       BEQ readdir_tar_type_dir
 
-0x00010904       LI R3 DT_REG
-0x0001090C       B readdir_tar_type_done
+0x00010A9C       LI R3 DT_REG
+0x00010AA4       B readdir_tar_type_done
 
 readdir_tar_type_dir:
 
-0x00010914       LI R3 DT_DIR
+0x00010AAC       LI R3 DT_DIR
 
 readdir_tar_type_done:
 
-0x0001091C       STW R3 [R2 + DIRENT_TYPE]
+0x00010AB4       STW R3 [R2 + DIRENT_TYPE]
 
     ; ------------------------------------------------------------
     ; d_name
     ; ------------------------------------------------------------
 
-0x00010920       MOV R3 R2
-0x00010924       ADD R3 R3 DIRENT_NAME
+0x00010AB8       MOV R3 R2
+0x00010ABC       ADD R3 R3 DIRENT_NAME
 
     ; child name is R9
 
-0x00010928       LI R6 0
+0x00010AC0       LI R6 0
 
 readdir_tar_copy_name:
 
-0x00010930       CMP R6 63
-0x00010934       BGE readdir_tar_copy_name_done
+0x00010AC8       CMP R6 63
+0x00010ACC       BGE readdir_tar_copy_name_done
 
-0x0001093C       LDB R10 [R9 + R6]
+0x00010AD4       LDB R10 [R9 + R6]
 
-0x00010940       CMP R10 0
-0x00010944       BEQ readdir_tar_copy_name_done
-0x0001094C       LI R1 47
-0x00010954       CMP R10 R1
-0x00010958       BEQ readdir_tar_copy_name_done
+0x00010AD8       CMP R10 0
+0x00010ADC       BEQ readdir_tar_copy_name_done
+0x00010AE4       LI R1 47
+0x00010AEC       CMP R10 R1
+0x00010AF0       BEQ readdir_tar_copy_name_done
 
-0x00010960       STB R10 [R3 + R6]
+0x00010AF8       STB R10 [R3 + R6]
 
-0x00010964       ADD R6 R6 1
-0x00010968       B readdir_tar_copy_name
+0x00010AFC       ADD R6 R6 1
+0x00010B00       B readdir_tar_copy_name
 
 readdir_tar_copy_name_done:
 
-0x00010970       LI R10 0
-0x00010978       STB R10 [R3 + R6]
+0x00010B08       LI R10 0
+0x00010B10       STB R10 [R3 + R6]
 
     ; ------------------------------------------------------------
     ; Advance FILE_OFFSET
@@ -8594,23 +8690,23 @@ readdir_tar_copy_name_done:
     ; FILE_OFFSET is tar_dir_index position now.
     ; ------------------------------------------------------------
 
-0x0001097C       ADD R11 R11 1
-0x00010980       STW R11 [R12 + FILE_OFFSET]
+0x00010B14       ADD R11 R11 1
+0x00010B18       STW R11 [R12 + FILE_OFFSET]
     ;special for this test R2 - kernel buffer pointer
-0x00010984       MOV R1 R2
-0x00010988       b readdir_ops_go_on
+0x00010B1C       MOV R1 R2
+0x00010B20       b readdir_ops_go_on
 
 readdir_tar_skip:
 
-0x00010990       ADD R11 R11 1
-0x00010994       B readdir_tar_dir_index_scan
+0x00010B28       ADD R11 R11 1
+0x00010B2C       B readdir_tar_dir_index_scan
 
     ; ------------------------------------------------------------
     ; Copy dirent to user
     ; ------------------------------------------------------------
 
-0x0001099C       LI R2 DIRENT_SIZEOF
-0x000109A4       MOV R4 R1              ; <-- careful: R1 currently tar entry
+0x00010B34       LI R2 DIRENT_SIZEOF
+0x00010B3C       MOV R4 R1              ; <-- careful: R1 currently tar entry
     ; We need kernel buffer instead.
 
     ; We need to preserve the kernel buffer pointer here.
@@ -8628,118 +8724,118 @@ readdir_tar_skip:
 ; --------------------------------------------------
 
 tarfs_readdir0:
-0x000109A8       PUSH LR
-0x000109AC       PUSH R8
-0x000109B0       PUSH R9
-0x000109B4       PUSH R10
-0x000109B8       PUSH R11
-0x000109BC       PUSH R12
+0x00010B40       PUSH LR
+0x00010B44       PUSH R8
+0x00010B48       PUSH R9
+0x00010B4C       PUSH R10
+0x00010B50       PUSH R11
+0x00010B54       PUSH R12
 
     ; ---- validate user buffer ----
-0x000109C0       MOV R8 R2                 ; save user buffer + to stack
-0x000109C4       PUSH R8
-0x000109C8       MOV R9 R3                 ; save length
-0x000109CC       MOV R12 R1                ; save file ptr
-0x000109D0       CMP R9 DIRENT_SIZEOF
-0x000109D4       BLT readdir_short         ; not enough space for one entry
+0x00010B58       MOV R8 R2                 ; save user buffer + to stack
+0x00010B5C       PUSH R8
+0x00010B60       MOV R9 R3                 ; save length
+0x00010B64       MOV R12 R1                ; save file ptr
+0x00010B68       CMP R9 DIRENT_SIZEOF
+0x00010B6C       BLT readdir_short         ; not enough space for one entry
 
     ;PUSH R9
-0x000109DC       MOV R1 R8
-0x000109E0       LI  R2 DIRENT_SIZEOF
-0x000109E8       LI  R3 1                  ; write access
-0x000109F0       BL  user_buffer_valid_range
+0x00010B74       MOV R1 R8
+0x00010B78       LI  R2 DIRENT_SIZEOF
+0x00010B80       LI  R3 1                  ; write access
+0x00010B88       BL  user_buffer_valid_range
     ;POP R9
-0x000109F8       CMP R1 1
-0x000109FC       BNE readdir_fault
+0x00010B90       CMP R1 1
+0x00010B94       BNE readdir_fault
 
     ; ---- get inode and private data ----
-0x00010A04       LDW R4 [R12 + FILE_INODE]    ; R4 = inode* r12 -file ptf
-0x00010A08       LDW R5 [R4 + INODE_PRIVATE] ; R5 = tar index entry for the directory itself
-0x00010A0C       CMP R5 0
-0x00010A10       BEQ readdir_eof
+0x00010B9C       LDW R4 [R12 + FILE_INODE]    ; R4 = inode* r12 -file ptf
+0x00010BA0       LDW R5 [R4 + INODE_PRIVATE] ; R5 = tar index entry for the directory itself
+0x00010BA4       CMP R5 0
+0x00010BA8       BEQ readdir_eof
 
     ; get directory prefix from that tar entry (e.g., "etc/")
-0x00010A18       LDW R10 [R5 + TAR_IDX_NAME] ; R10 = full path of directory (with trailing /)
+0x00010BB0       LDW R10 [R5 + TAR_IDX_NAME] ; R10 = full path of directory (with trailing /)
 
     ; load current entry index from file offset
-0x00010A1C       LDW R11 [R12 + FILE_OFFSET] ; R11 = index (number of entries already returned)
+0x00010BB4       LDW R11 [R12 + FILE_OFFSET] ; R11 = index (number of entries already returned)
 
     ; ---- scan tar index from this index ----
     ;LI R12 tar_count
     ;LDW R12 [R12]             ; total number of tar entries
-0x00010A20       MOV R6 R11                ; current scan index
+0x00010BB8       MOV R6 R11                ; current scan index
 
 readdir_scan:
-0x00010A24       LI  R1 tar_count          ;total number entryes in index count
-0x00010A2C       LDW R1 [R1]
-0x00010A30       CMP R6 R1
-0x00010A34       BGE readdir_nsfs_start    ; no more tar entries; append overlay entries
+0x00010BBC       LI  R1 tar_count          ;total number entryes in index count
+0x00010BC4       LDW R1 [R1]
+0x00010BC8       CMP R6 R1
+0x00010BCC       BGE readdir_nsfs_start    ; no more tar entries; append overlay entries
 
     ; entry = tar_index + R6 * TAR_IDX_SIZEOF
-0x00010A3C       LI R1 tar_index
-0x00010A44       LI R2 TAR_IDX_SIZEOF
-0x00010A4C       MUL R3 R6 R2
-0x00010A50       ADD R7 R1 R3              ; R7 = &tar_index[R6]
+0x00010BD4       LI R1 tar_index
+0x00010BDC       LI R2 TAR_IDX_SIZEOF
+0x00010BE4       MUL R3 R6 R2
+0x00010BE8       ADD R7 R1 R3              ; R7 = &tar_index[R6]
 
     ; check if this entry's name starts with the directory prefix
-0x00010A54       LDW R1 [R7 + TAR_IDX_NAME]
-0x00010A58       MOV R2 R10
-0x00010A5C       BL str_prefix            ; check if tar_index entry name ie etc/motd matches prefix etc/
-0x00010A64       CMP R1 1
-0x00010A68       BNE readdir_skip
+0x00010BEC       LDW R1 [R7 + TAR_IDX_NAME]
+0x00010BF0       MOV R2 R10
+0x00010BF4       BL str_prefix            ; check if tar_index entry name ie etc/motd matches prefix etc/
+0x00010BFC       CMP R1 1
+0x00010C00       BNE readdir_skip
 
     ; skip the directory entry itself (exact match)
-0x00010A70       LDW R1 [R7 + TAR_IDX_NAME]
-0x00010A74       MOV R2 R10
-0x00010A78       BL strcmp                ; ie skip if we read 'etc/' == etc/
-0x00010A80       CMP R1 1
-0x00010A84       BEQ readdir_skip
+0x00010C08       LDW R1 [R7 + TAR_IDX_NAME]
+0x00010C0C       MOV R2 R10
+0x00010C10       BL strcmp                ; ie skip if we read 'etc/' == etc/
+0x00010C18       CMP R1 1
+0x00010C1C       BEQ readdir_skip
 
     ; ---- found a matching file/directory ----
     ; skip the prefix to get the relative component
-0x00010A8C       LDW R1 [R7 + TAR_IDX_NAME]
-0x00010A90       MOV R2 R10
-0x00010A94       BL skip_prefix            ; R1 = pointer after prefix omit prefix - just filename 'etc/bin' -> bin
-0x00010A9C       MOV R9 R1                 ; R9 = component name (e.g., "motd" (file) or "network/ (subdir)")
+0x00010C24       LDW R1 [R7 + TAR_IDX_NAME]
+0x00010C28       MOV R2 R10
+0x00010C2C       BL skip_prefix            ; R1 = pointer after prefix omit prefix - just filename 'etc/bin' -> bin
+0x00010C34       MOV R9 R1                 ; R9 = component name (e.g., "motd" (file) or "network/ (subdir)")
 
     ; compute the component length up to next '/'
-0x00010AA0       MOV R1 R9
-0x00010AA4       BL path_component_len     ; R1 = component length (L)
-0x00010AAC       MOV R8 R1                 ; R8 = component name length
+0x00010C38       MOV R1 R9
+0x00010C3C       BL path_component_len     ; R1 = component length (L)
+0x00010C44       MOV R8 R1                 ; R8 = component name length
 
     ; clamp to DIRENT_NAME_LEN - 1 to avoid overflow
-0x00010AB0       LI R2 63
-0x00010AB8       CMP R8 R2
-0x00010ABC       BLE readdir_name_ok
-0x00010AC4       MOV R8 63
+0x00010C48       LI R2 63
+0x00010C50       CMP R8 R2
+0x00010C54       BLE readdir_name_ok
+0x00010C5C       MOV R8 63
 readdir_name_ok:
     ; save R6 cureent entry index
-0x00010AC8       MOV R11 R6
+0x00010C60       MOV R11 R6
     ;get type
-0x00010ACC       LDW R6  [R7 + TAR_IDX_TYPE]  ;R6  R11 = tar type (0=file, 5=dir)
+0x00010C64       LDW R6  [R7 + TAR_IDX_TYPE]  ;R6  R11 = tar type (0=file, 5=dir)
 
     ; map tar type to DT_* constants
-0x00010AD0       LI  R1 INODE_DIR     ;adapted 35hex yess
-0x00010AD8       CMP R6 R1
+0x00010C68       LI  R1 INODE_DIR     ;adapted 35hex yess
+0x00010C70       CMP R6 R1
     ;CMP R6 5            ;needs to be adapted 35hex
-0x00010ADC       BEQ readdir_type_dir
-0x00010AE4       LI R6 DT_REG               ; default type to regular r11 - file
-0x00010AEC       B readdir_type_done
+0x00010C74       BEQ readdir_type_dir
+0x00010C7C       LI R6 DT_REG               ; default type to regular r11 - file
+0x00010C84       B readdir_type_done
 readdir_type_dir:
-0x00010AF4       LI R6 DT_DIR               ; switch type R11 - dir
+0x00010C8C       LI R6 DT_DIR               ; switch type R11 - dir
 readdir_type_done:
 
     ; ---- build struct dirent in KBUF_WR ----
 ; macro: GET_CURR_TASK_IDX R4
-0x00010AFC   LI R1 CURRENT_TASK
-0x00010B04   LDW R4 [R1]
+0x00010C94   LI R1 CURRENT_TASK
+0x00010C9C   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00010B08   LI R1 TASK_SIZE
-0x00010B10   MUL R3 R4 R1
-0x00010B14   LI R5 tasks
-0x00010B1C   ADD R5 R5 R3
+0x00010CA0   LI R1 TASK_SIZE
+0x00010CA8   MUL R3 R4 R1
+0x00010CAC   LI R5 tasks
+0x00010CB4   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R1, R5
-0x00010B20   LDW R1 [R5 + TASK_KBUF_WR_PTR]
+0x00010CB8   LDW R1 [R5 + TASK_KBUF_WR_PTR]
 
 
    ; GET_CURR_TASK_IDX R2
@@ -8747,207 +8843,207 @@ readdir_type_done:
    ; TASK_GET_KBUF_WR R5, R2    ; R5 = kernel write buffer
 
     ; d_ino = index + 1 (dummy); R1 = kernel write buffer - form dirent stuc with read dir-entry
-0x00010B24       ADD R3 R11 1
-0x00010B28       STW R3 [R1 + DIRENT_INODE]
+0x00010CBC       ADD R3 R11 1
+0x00010CC0       STW R3 [R1 + DIRENT_INODE]
     ; d_type = DT_REG or DT_DIR
-0x00010B2C       STW R6 [R1 + DIRENT_TYPE]
+0x00010CC4       STW R6 [R1 + DIRENT_TYPE]
 
     ; get size from tar entry
-0x00010B30       LDW R2  [R7 + TAR_IDX_SIZE]  ; R12 = file size
+0x00010CC8       LDW R2  [R7 + TAR_IDX_SIZE]  ; R12 = file size
     ; d_size = file size
-0x00010B34       STW R2  [R1 + DIRENT_SIZE]
+0x00010CCC       STW R2  [R1 + DIRENT_SIZE]
 
     ; ---- update file offset to next entry ----
     ;ADD R6 R6 1
-0x00010B38       STW R3 [R12 + FILE_OFFSET] ; store new index R11+1 for next read
+0x00010CD0       STW R3 [R12 + FILE_OFFSET] ; store new index R11+1 for next read
 
 
     ; d_name = component name (copy up to 64 bytes)
-0x00010B3C       MOV R2 R9                  ; source name R9 = component name (e.g., "motd" (file) or "network/ (subdir)")
-0x00010B40       ADD R3 R1 DIRENT_NAME      ; destination dirent struc in KBUF_WR
-0x00010B44       LI  R6 0                   ; index
+0x00010CD4       MOV R2 R9                  ; source name R9 = component name (e.g., "motd" (file) or "network/ (subdir)")
+0x00010CD8       ADD R3 R1 DIRENT_NAME      ; destination dirent struc in KBUF_WR
+0x00010CDC       LI  R6 0                   ; index
 
 readdir_copy_name:
-0x00010B4C       CMP R6 R8                  ;R8 = component name length
-0x00010B50       BGE readdir_copy_name_done
-0x00010B58       LDB R10 [R2 + R6]
-0x00010B5C       LI R1 47
-0x00010B64       CMP R10 R1
-0x00010B68       BEQ readdir_copy_name_done
-0x00010B70       STB R10 [R3 + R6]
-0x00010B74       ADD R6 R6 1
-0x00010B78       B readdir_copy_name
+0x00010CE4       CMP R6 R8                  ;R8 = component name length
+0x00010CE8       BGE readdir_copy_name_done
+0x00010CF0       LDB R10 [R2 + R6]
+0x00010CF4       LI R1 47
+0x00010CFC       CMP R10 R1
+0x00010D00       BEQ readdir_copy_name_done
+0x00010D08       STB R10 [R3 + R6]
+0x00010D0C       ADD R6 R6 1
+0x00010D10       B readdir_copy_name
 
 readdir_copy_name_done:
     ; NUL-terminate
-0x00010B80       LI R10 0
-0x00010B88       STB R10 [R3 + R6]
+0x00010D18       LI R10 0
+0x00010D20       STB R10 [R3 + R6]
 
  ; new readdir func jumps here
 readdir_ops_go_on:
     ; ---- copy whole dirent (DIRENT_SIZEOF bytes) to user buffer ----
 
-0x00010B8C       LI  R2 DIRENT_SIZEOF      ; len dirent
-0x00010B94       MOV R4 R1                 ; kernel source (KBUF_WR)
-0x00010B98       POP R1                    ; user buffer (original)
+0x00010D24       LI  R2 DIRENT_SIZEOF      ; len dirent
+0x00010D2C       MOV R4 R1                 ; kernel source (KBUF_WR)
+0x00010D30       POP R1                    ; user buffer (original)
     ;MOV R1 R8                 ; user buffer (original)
-0x00010B9C       BL copy_to_user
-0x00010BA4       CMP R1 DIRENT_SIZEOF
-0x00010BA8       BNE readdir_fault
+0x00010D34       BL copy_to_user
+0x00010D3C       CMP R1 DIRENT_SIZEOF
+0x00010D40       BNE readdir_fault
 
     ; return number of bytes written (DIRENT_SIZEOF)
-0x00010BB0       MOV R1 DIRENT_SIZEOF
-0x00010BB4       POP R12
-0x00010BB8       POP R11
-0x00010BBC       POP R10
-0x00010BC0       POP R9
-0x00010BC4       POP R8
-0x00010BC8       POP LR
-0x00010BCC       RET
+0x00010D48       MOV R1 DIRENT_SIZEOF
+0x00010D4C       POP R12
+0x00010D50       POP R11
+0x00010D54       POP R10
+0x00010D58       POP R9
+0x00010D5C       POP R8
+0x00010D60       POP LR
+0x00010D64       RET
 
 readdir_skip:
-0x00010BD0       ADD R6 R6 1
-0x00010BD4       B readdir_scan
+0x00010D68       ADD R6 R6 1
+0x00010D6C       B readdir_scan
 
 readdir_nsfs_start:
-0x00010BDC       LI R1 tar_count
-0x00010BE4       LDW R1 [R1]
-0x00010BE8       SUB R6 R6 R1              ; convert merged offset to child-index position
+0x00010D74       LI R1 tar_count
+0x00010D7C       LDW R1 [R1]
+0x00010D80       SUB R6 R6 R1              ; convert merged offset to child-index position
 
     ; Resolve this directory in the default namespace. The child index stores
     ; parent IDs, so descendants cannot leak into an ancestor's listing.
-0x00010BEC       LI R1 NSFS_DEFAULT_NS
-0x00010BF4       MOV R2 R10
-0x00010BF8       BL nsfs_find_dir_id
-0x00010C00       LI R2 -1
-0x00010C08       CMP R1 R2
-0x00010C0C       BEQ readdir_eof
-0x00010C14       MOV R5 R1                  ; NSFS parent directory ID
+0x00010D84       LI R1 NSFS_DEFAULT_NS
+0x00010D8C       MOV R2 R10
+0x00010D90       BL nsfs_find_dir_id
+0x00010D98       LI R2 -1
+0x00010DA0       CMP R1 R2
+0x00010DA4       BEQ readdir_eof
+0x00010DAC       MOV R5 R1                  ; NSFS parent directory ID
 
 readdir_nsfs_scan:
-0x00010C18       LI R1 nsfs_dir_index_count
-0x00010C20       LDW R1 [R1]
-0x00010C24       CMP R6 R1
-0x00010C28       BGE readdir_eof
+0x00010DB0       LI R1 nsfs_dir_index_count
+0x00010DB8       LDW R1 [R1]
+0x00010DBC       CMP R6 R1
+0x00010DC0       BGE readdir_eof
 
     ; R6 walks the derived child records, not all object paths.
-0x00010C30       LI R1 NSFS_DIR_IDX_SIZEOF
-0x00010C38       MUL R3 R6 R1
-0x00010C3C       LI R7 nsfs_dir_index
-0x00010C44       ADD R7 R7 R3              ; R7 = &nsfs_dir_index[R6]
+0x00010DC8       LI R1 NSFS_DIR_IDX_SIZEOF
+0x00010DD0       MUL R3 R6 R1
+0x00010DD4       LI R7 nsfs_dir_index
+0x00010DDC       ADD R7 R7 R3              ; R7 = &nsfs_dir_index[R6]
 
-0x00010C48       LDW R1 [R7 + NSFS_DIR_IDX_NS]
-0x00010C4C       CMP R1 NSFS_DEFAULT_NS
-0x00010C50       BNE readdir_nsfs_skip
+0x00010DE0       LDW R1 [R7 + NSFS_DIR_IDX_NS]
+0x00010DE4       CMP R1 NSFS_DEFAULT_NS
+0x00010DE8       BNE readdir_nsfs_skip
 
-0x00010C58       LDW R1 [R7 + NSFS_DIR_IDX_PARENT]
-0x00010C5C       CMP R1 R5
-0x00010C60       BNE readdir_nsfs_skip
+0x00010DF0       LDW R1 [R7 + NSFS_DIR_IDX_PARENT]
+0x00010DF4       CMP R1 R5
+0x00010DF8       BNE readdir_nsfs_skip
 
     ; The matched child record provides its basename and object-table index.
-0x00010C68       LDW R8 [R7 + NSFS_DIR_IDX_INDEX]
-0x00010C6C       MOV R11 R6                 ; retain child-index cursor for FILE_OFFSET
+0x00010E00       LDW R8 [R7 + NSFS_DIR_IDX_INDEX]
+0x00010E04       MOV R11 R6                 ; retain child-index cursor for FILE_OFFSET
 
 ; macro: GET_CURR_TASK_IDX R4
-0x00010C70   LI R1 CURRENT_TASK
-0x00010C78   LDW R4 [R1]
+0x00010E08   LI R1 CURRENT_TASK
+0x00010E10   LDW R4 [R1]
 ; macro: GET_TASK_PTR R5, R4
-0x00010C7C   LI R1 TASK_SIZE
-0x00010C84   MUL R3 R4 R1
-0x00010C88   LI R5 tasks
-0x00010C90   ADD R5 R5 R3
+0x00010E14   LI R1 TASK_SIZE
+0x00010E1C   MUL R3 R4 R1
+0x00010E20   LI R5 tasks
+0x00010E28   ADD R5 R5 R3
 ; macro: TASK_GET_KBUF_WR R1, R5
-0x00010C94   LDW R1 [R5 + TASK_KBUF_WR_PTR]
+0x00010E2C   LDW R1 [R5 + TASK_KBUF_WR_PTR]
 
     ; Resolve size from the source object; the child record supplies name/type.
-0x00010C98       LI R2 NSFS_INDEX_ENTRY_SIZEOF
-0x00010CA0       MUL R2 R8 R2
-0x00010CA4       LI R4 nsfs_index_table
-0x00010CAC       ADD R4 R4 R2              ; R4 = matching NSFS object entry
-0x00010CB0       MOV R3 R8
-0x00010CB4       ADD R3 R3 1
-0x00010CB8       STW R3 [R1 + DIRENT_INODE]
+0x00010E30       LI R2 NSFS_INDEX_ENTRY_SIZEOF
+0x00010E38       MUL R2 R8 R2
+0x00010E3C       LI R4 nsfs_index_table
+0x00010E44       ADD R4 R4 R2              ; R4 = matching NSFS object entry
+0x00010E48       MOV R3 R8
+0x00010E4C       ADD R3 R3 1
+0x00010E50       STW R3 [R1 + DIRENT_INODE]
 
-0x00010CBC       LDW R2 [R4 + NSFS_INDEX_SIZE]
-0x00010CC0       STW R2 [R1 + DIRENT_SIZE]
-0x00010CC4       LDW R2 [R7 + NSFS_DIR_IDX_TYPE]
-0x00010CC8       CMP R2 NSFS_TYPE_DIR
-0x00010CCC       BEQ readdir_nsfs_type_dir
-0x00010CD4       LI R2 DT_REG
-0x00010CDC       B readdir_nsfs_type_done
+0x00010E54       LDW R2 [R4 + NSFS_INDEX_SIZE]
+0x00010E58       STW R2 [R1 + DIRENT_SIZE]
+0x00010E5C       LDW R2 [R7 + NSFS_DIR_IDX_TYPE]
+0x00010E60       CMP R2 NSFS_TYPE_DIR
+0x00010E64       BEQ readdir_nsfs_type_dir
+0x00010E6C       LI R2 DT_REG
+0x00010E74       B readdir_nsfs_type_done
 readdir_nsfs_type_dir:
-0x00010CE4       LI R2 DT_DIR
+0x00010E7C       LI R2 DT_DIR
 readdir_nsfs_type_done:
-0x00010CEC       STW R2 [R1 + DIRENT_TYPE]
+0x00010E84       STW R2 [R1 + DIRENT_TYPE]
 
-0x00010CF0       LDW R2 [R7 + NSFS_DIR_IDX_NAME]
-0x00010CF4       ADD R3 R1 DIRENT_NAME
-0x00010CF8       LI R6 0
+0x00010E88       LDW R2 [R7 + NSFS_DIR_IDX_NAME]
+0x00010E8C       ADD R3 R1 DIRENT_NAME
+0x00010E90       LI R6 0
 readdir_nsfs_copy_name:
-0x00010D00       CMP R6 63
-0x00010D04       BGE readdir_nsfs_copy_done
-0x00010D0C       LDB R10 [R2 + R6]
-0x00010D10       CMP R10 0
-0x00010D14       BEQ readdir_nsfs_copy_done
-0x00010D1C       CMP R10 47
-0x00010D20       BEQ readdir_nsfs_copy_done
-0x00010D28       STB R10 [R3 + R6]
-0x00010D2C       ADD R6 R6 1
-0x00010D30       B readdir_nsfs_copy_name
+0x00010E98       CMP R6 63
+0x00010E9C       BGE readdir_nsfs_copy_done
+0x00010EA4       LDB R10 [R2 + R6]
+0x00010EA8       CMP R10 0
+0x00010EAC       BEQ readdir_nsfs_copy_done
+0x00010EB4       CMP R10 47
+0x00010EB8       BEQ readdir_nsfs_copy_done
+0x00010EC0       STB R10 [R3 + R6]
+0x00010EC4       ADD R6 R6 1
+0x00010EC8       B readdir_nsfs_copy_name
 readdir_nsfs_copy_done:
-0x00010D38       LI R10 0
-0x00010D40       STB R10 [R3 + R6]
+0x00010ED0       LI R10 0
+0x00010ED8       STB R10 [R3 + R6]
 
     ; Persist the next global merged position before copying the dirent out.
-0x00010D44       LI R2 tar_count
-0x00010D4C       LDW R2 [R2]
-0x00010D50       ADD R2 R2 R11
-0x00010D54       ADD R2 R2 1
-0x00010D58       STW R2 [R12 + FILE_OFFSET]
+0x00010EDC       LI R2 tar_count
+0x00010EE4       LDW R2 [R2]
+0x00010EE8       ADD R2 R2 R11
+0x00010EEC       ADD R2 R2 1
+0x00010EF0       STW R2 [R12 + FILE_OFFSET]
 
-0x00010D5C       B readdir_ops_go_on
+0x00010EF4       B readdir_ops_go_on
 
 readdir_nsfs_skip:
-0x00010D64       ADD R6 R6 1
-0x00010D68       LI R1 tar_count
-0x00010D70       LDW R1 [R1]
-0x00010D74       ADD R2 R1 R6
-0x00010D78       STW R2 [R12 + FILE_OFFSET]
-0x00010D7C       B readdir_nsfs_scan
+0x00010EFC       ADD R6 R6 1
+0x00010F00       LI R1 tar_count
+0x00010F08       LDW R1 [R1]
+0x00010F0C       ADD R2 R1 R6
+0x00010F10       STW R2 [R12 + FILE_OFFSET]
+0x00010F14       B readdir_nsfs_scan
 
 readdir_eof:
-0x00010D84       Pop R1          ;bc we saved r8 inside loop
-0x00010D88       LI R1 0
-0x00010D90       POP R12
-0x00010D94       POP R11
-0x00010D98       POP R10
-0x00010D9C       POP R9
-0x00010DA0       POP R8
-0x00010DA4       POP LR
-0x00010DA8       RET
+0x00010F1C       Pop R1          ;bc we saved r8 inside loop
+0x00010F20       LI R1 0
+0x00010F28       POP R12
+0x00010F2C       POP R11
+0x00010F30       POP R10
+0x00010F34       POP R9
+0x00010F38       POP R8
+0x00010F3C       POP LR
+0x00010F40       RET
 
 readdir_short:
-0x00010DAC       Pop R1
-0x00010DB0       LI R1 ERR_FAULT
-0x00010DB8       POP R12
-0x00010DBC       POP R11
-0x00010DC0       POP R10
-0x00010DC4       POP R9
-0x00010DC8       POP R8
-0x00010DCC       POP LR
-0x00010DD0       RET
+0x00010F44       Pop R1
+0x00010F48       LI R1 ERR_FAULT
+0x00010F50       POP R12
+0x00010F54       POP R11
+0x00010F58       POP R10
+0x00010F5C       POP R9
+0x00010F60       POP R8
+0x00010F64       POP LR
+0x00010F68       RET
 
 readdir_fault:
-0x00010DD4       Pop R1
+0x00010F6C       Pop R1
 readdir_fault_after_user_pop:
-0x00010DD8       LI R1 ERR_FAULT
-0x00010DE0       POP R12
-0x00010DE4       POP R11
-0x00010DE8       POP R10
-0x00010DEC       POP R9
-0x00010DF0       POP R8
-0x00010DF4       POP LR
-0x00010DF8       RET
+0x00010F70       LI R1 ERR_FAULT
+0x00010F78       POP R12
+0x00010F7C       POP R11
+0x00010F80       POP R10
+0x00010F84       POP R9
+0x00010F88       POP R8
+0x00010F8C       POP LR
+0x00010F90       RET
 
 
 ;==========================================================================
@@ -8966,57 +9062,57 @@ readdir_fault_after_user_pop:
 
 tarfs_readdir1:
 
-0x00010DFC       PUSH LR
-0x00010E00       PUSH R8
-0x00010E04       PUSH R9
-0x00010E08       PUSH R10
-0x00010E0C       PUSH R11
+0x00010F94       PUSH LR
+0x00010F98       PUSH R8
+0x00010F9C       PUSH R9
+0x00010FA0       PUSH R10
+0x00010FA4       PUSH R11
 
-0x00010E10       MOV R8 R1              ; save directory path
-0x00010E14       LI R9 0                ; index
+0x00010FA8       MOV R8 R1              ; save directory path
+0x00010FAC       LI R9 0                ; index
 
-0x00010E1C       LI R10 tar_count
-0x00010E24       LDW R10 [R10]
+0x00010FB4       LI R10 tar_count
+0x00010FBC       LDW R10 [R10]
 tr_loop:
-0x00010E28       CMP R9 R10
-0x00010E2C       BGE tr_done                     ;if all tar index scanned
+0x00010FC0       CMP R9 R10
+0x00010FC4       BGE tr_done                     ;if all tar index scanned
 
     ; entry = &tar_index[i]
-0x00010E34       LI R1 tar_index
-0x00010E3C       LI R2 TAR_IDX_SIZEOF
-0x00010E44       MUL R3 R9 R2
-0x00010E48       ADD R11 R1 R3
+0x00010FCC       LI R1 tar_index
+0x00010FD4       LI R2 TAR_IDX_SIZEOF
+0x00010FDC       MUL R3 R9 R2
+0x00010FE0       ADD R11 R1 R3
     ; entry name
-0x00010E4C       LDW R1 [R11 + TAR_IDX_NAME]
-0x00010E50       MOV R2 R8                       ; src dirname "etc/"
-0x00010E54       BL str_prefix                   ; check if tar_index entry name ie etc/motd matches prefix etc/
-0x00010E5C       CMP R1 1
-0x00010E60       BNE tr_next                     ;r1=0 no match
+0x00010FE4       LDW R1 [R11 + TAR_IDX_NAME]
+0x00010FE8       MOV R2 R8                       ; src dirname "etc/"
+0x00010FEC       BL str_prefix                   ; check if tar_index entry name ie etc/motd matches prefix etc/
+0x00010FF4       CMP R1 1
+0x00010FF8       BNE tr_next                     ;r1=0 no match
 
     ; print matching name
-0x00010E68       LDW R1 [R11 + TAR_IDX_NAME]
-0x00010E6C       MOV R2 R8                       ; prefix
-0x00010E70       BL skip_prefix                  ; omit prefix nd print just filename
+0x00011000       LDW R1 [R11 + TAR_IDX_NAME]
+0x00011004       MOV R2 R8                       ; prefix
+0x00011008       BL skip_prefix                  ; omit prefix nd print just filename
 
-0x00010E78       MOV R12 R1         ; save component ptr
-0x00010E7C       BL path_component_len ; out R1-length
-0x00010E84       MOV R2 R1
-0x00010E88       MOV R1 R12
-0x00010E8C       BL kputsn   ; r1-ptr r2-len of string
+0x00011010       MOV R12 R1         ; save component ptr
+0x00011014       BL path_component_len ; out R1-length
+0x0001101C       MOV R2 R1
+0x00011020       MOV R1 R12
+0x00011024       BL kputsn   ; r1-ptr r2-len of string
 
-0x00010E94       LI R1 newline
-0x00010E9C       BL kputs
+0x0001102C       LI R1 newline
+0x00011034       BL kputs
 
 tr_next:
-0x00010EA4       ADD R9 R9 1                     ;to next entry for check
-0x00010EA8       B tr_loop
+0x0001103C       ADD R9 R9 1                     ;to next entry for check
+0x00011040       B tr_loop
 tr_done:
-0x00010EB0       POP R11
-0x00010EB4       POP R10
-0x00010EB8       POP R9
-0x00010EBC       POP R8
-0x00010EC0       POP LR
-0x00010EC4       RET
+0x00011048       POP R11
+0x0001104C       POP R10
+0x00011050       POP R9
+0x00011054       POP R8
+0x00011058       POP LR
+0x0001105C       RET
 
 ;==============================================================
 ; kputs - Simple kernel printf for debugging - prints a zero-terminated string
@@ -9025,26 +9121,26 @@ tr_done:
 ;==============================================================
 
 kputs:
-0x00010EC8       PUSH LR
-0x00010ECC       PUSH R8
-0x00010ED0       MOV R8 R1
+0x00011060       PUSH LR
+0x00011064       PUSH R8
+0x00011068       MOV R8 R1
 
 kputs_loop:
-0x00010ED4       LDB R1 [R8]
+0x0001106C       LDB R1 [R8]
 
-0x00010ED8       CMP R1 0
-0x00010EDC       BEQ kputs_done
+0x00011070       CMP R1 0
+0x00011074       BEQ kputs_done
 
-0x00010EE4       BL uart_putc
+0x0001107C       BL uart_putc
 
-0x00010EEC       ADD R8 R8 1
+0x00011084       ADD R8 R8 1
 
-0x00010EF0       B kputs_loop
+0x00011088       B kputs_loop
 
 kputs_done:
-0x00010EF8       POP R8
-0x00010EFC       POP LR
-0x00010F00       RET
+0x00011090       POP R8
+0x00011094       POP LR
+0x00011098       RET
 
 ;==============================================================
 ; kputsn - Simple kernel printf for debugging - prints n chars of string
@@ -9054,41 +9150,41 @@ kputs_done:
 ;==============================================================
 
 kputsn:
-0x00010F04       PUSH LR
-0x00010F08       PUSH R8
-0x00010F0C       PUSH R9
-0x00010F10       MOV R8 R1
-0x00010F14       MOV R9 R2
+0x0001109C       PUSH LR
+0x000110A0       PUSH R8
+0x000110A4       PUSH R9
+0x000110A8       MOV R8 R1
+0x000110AC       MOV R9 R2
 kputsn_loop:
-0x00010F18       CMP R9 0
-0x00010F1C       BEQ kputsn_done
-0x00010F24       LDB R1 [R8]
+0x000110B0       CMP R9 0
+0x000110B4       BEQ kputsn_done
+0x000110BC       LDB R1 [R8]
    ; CMP R1 0
    ; BEQ kputs_done
-0x00010F28       BL uart_putc
-0x00010F30       ADD R8 R8 1
-0x00010F34       SUB R9 R9 1
-0x00010F38       B kputsn_loop
+0x000110C0       BL uart_putc
+0x000110C8       ADD R8 R8 1
+0x000110CC       SUB R9 R9 1
+0x000110D0       B kputsn_loop
 kputsn_done:
-0x00010F40       POP R9
-0x00010F44       POP R8
-0x00010F48       POP LR
-0x00010F4C       RET
+0x000110D8       POP R9
+0x000110DC       POP R8
+0x000110E0       POP LR
+0x000110E4       RET
 
 ;=====================================
 ; debug put char to uart from kernel
 ;=====================================
 uart_putc:
 
-0x00010F50       LI R3 0x00100000  ; UART MMIO Base Address
+0x000110E8       LI R3 0x00100000  ; UART MMIO Base Address
 poll:
-0x00010F58       LDW R2 [R3 + 4]   ; read UART status register
-0x00010F5C       AND R2 R2 2       ; check if TX ready (bit 1)
-0x00010F60       CMP R2 0
-0x00010F64       BEQ poll
+0x000110F0       LDW R2 [R3 + 4]   ; read UART status register
+0x000110F4       AND R2 R2 2       ; check if TX ready (bit 1)
+0x000110F8       CMP R2 0
+0x000110FC       BEQ poll
 
-0x00010F6C       STW R1 [R3 + 0]   ; R1 is the character value
-0x00010F70       RET
+0x00011104       STW R1 [R3 + 0]   ; R1 is the character value
+0x00011108       RET
 
 
 
@@ -9106,47 +9202,47 @@ waitq_prepare_sleep:
     ; Device code must re-check hardware readiness after this call. If
     ; the condition is already true, call waitq_cancel_sleep_current.
     ;================================================================
-0x00010F74       PUSH R8
-0x00010F78       PUSH R9
-0x00010F7C       PUSH R10
+0x0001110C       PUSH R8
+0x00011110       PUSH R9
+0x00011114       PUSH R10
 
-0x00010F80       MOV R9 R1                  ; preserve wait queue pointer
-0x00010F84       MOV R10 R2                 ; preserve debug wait reason
-0x00010F88       MOV R8 R3                  ; preserve task state to set
+0x00011118       MOV R9 R1                  ; preserve wait queue pointer
+0x0001111C       MOV R10 R2                 ; preserve debug wait reason
+0x00011120       MOV R8 R3                  ; preserve task state to set
 
 ; macro: GET_CURR_TASK_IDX R2       ; R2 = current task index
-0x00010F8C   LI R1 CURRENT_TASK
-0x00010F94   LDW R2 [R1]
+0x00011124   LI R1 CURRENT_TASK
+0x0001112C   LDW R2 [R1]
 
-0x00010F98       LI R4 1
-0x00010FA0       SHL R4 R4 R2               ; R4 = bit for current task
-0x00010FA4       LDW R5 [R9 + WQ_MASK]
-0x00010FA8       OR R5 R5 R4
-0x00010FAC       STW R5 [R9 + WQ_MASK]
+0x00011130       LI R4 1
+0x00011138       SHL R4 R4 R2               ; R4 = bit for current task
+0x0001113C       LDW R5 [R9 + WQ_MASK]
+0x00011140       OR R5 R5 R4
+0x00011144       STW R5 [R9 + WQ_MASK]
 
 ; macro: GET_TASK_PTR R5, R2
-0x00010FB0   LI R1 TASK_SIZE
-0x00010FB8   MUL R3 R2 R1
-0x00010FBC   LI R5 tasks
-0x00010FC4   ADD R5 R5 R3
+0x00011148   LI R1 TASK_SIZE
+0x00011150   MUL R3 R2 R1
+0x00011154   LI R5 tasks
+0x0001115C   ADD R5 R5 R3
 ; macro: TASK_SET_STATE R5, TASK_BLOCKED_IO
-0x00010FC8   LI R1 TASK_BLOCKED_IO
-0x00010FD0   STW R1 [R5 + TASK_STATE]
+0x00011160   LI R1 TASK_BLOCKED_IO
+0x00011168   STW R1 [R5 + TASK_STATE]
 ; macro: TASK_SET_WAIT R5, R10
-0x00010FD4   STW R10 [R5 + TASK_WAIT]
+0x0001116C   STW R10 [R5 + TASK_WAIT]
 
 ; addition trick if R3 is set as TASK_SLEEPING then we also set the state to TASK_SLEEPING for syscall sleep/waitpid
-0x00010FD8       CMP R8 TASK_SLEEPING
-0x00010FDC       BNE waitq_prepare_done
+0x00011170       CMP R8 TASK_SLEEPING
+0x00011174       BNE waitq_prepare_done
 ; macro: TASK_SET_STATE R5, TASK_SLEEPING
-0x00010FE4   LI R1 TASK_SLEEPING
-0x00010FEC   STW R1 [R5 + TASK_STATE]
+0x0001117C   LI R1 TASK_SLEEPING
+0x00011184   STW R1 [R5 + TASK_STATE]
 
 waitq_prepare_done:
-0x00010FF0       POP R10
-0x00010FF4       POP R9
-0x00010FF8       POP R8
-0x00010FFC       RET
+0x00011188       POP R10
+0x0001118C       POP R9
+0x00011190       POP R8
+0x00011194       RET
 
 waitq_cancel_sleep_current:
     ;================================================================
@@ -9157,40 +9253,40 @@ waitq_cancel_sleep_current:
     ; ready before the task actually entered schedule_call.
     ;================================================================
 
-0x00011000       PUSH R9
+0x00011198       PUSH R9
 
-0x00011004       MOV R9 R1
+0x0001119C       MOV R9 R1
 
 ; macro: GET_CURR_TASK_IDX R2
-0x00011008   LI R1 CURRENT_TASK
-0x00011010   LDW R2 [R1]
+0x000111A0   LI R1 CURRENT_TASK
+0x000111A8   LDW R2 [R1]
 
-0x00011014       LDW R4 [R9 + WQ_MASK]
+0x000111AC       LDW R4 [R9 + WQ_MASK]
 
-0x00011018       LI  R5 1
-0x00011020       SHL R5 R5 R2        ;shift to position of current task bit
+0x000111B0       LI  R5 1
+0x000111B8       SHL R5 R5 R2        ;shift to position of current task bit
 
-0x00011024       NOT R5 R5           ; invert to get mask for clearing this bit
+0x000111BC       NOT R5 R5           ; invert to get mask for clearing this bit
 
-0x00011028       AND R4 R4 R5        ; clear current task bit
+0x000111C0       AND R4 R4 R5        ; clear current task bit
 
-0x0001102C       STW R4 [R9 + WQ_MASK]   ; store back updated bitmask
+0x000111C4       STW R4 [R9 + WQ_MASK]   ; store back updated bitmask
 
 ; macro: GET_TASK_PTR R5, R2
-0x00011030   LI R1 TASK_SIZE
-0x00011038   MUL R3 R2 R1
-0x0001103C   LI R5 tasks
-0x00011044   ADD R5 R5 R3
+0x000111C8   LI R1 TASK_SIZE
+0x000111D0   MUL R3 R2 R1
+0x000111D4   LI R5 tasks
+0x000111DC   ADD R5 R5 R3
 
 ; macro: TASK_SET_STATE R5, TASK_READY   ;update task state to ready
-0x00011048   LI R1 TASK_READY
-0x00011050   STW R1 [R5 + TASK_STATE]
+0x000111E0   LI R1 TASK_READY
+0x000111E8   STW R1 [R5 + TASK_STATE]
 ; macro: TASK_SET_WAIT  R5, WAIT_NONE    ;clear wait reason
-0x00011054   LI R1 WAIT_NONE
-0x0001105C   STW R1 [R5 + TASK_WAIT]
+0x000111EC   LI R1 WAIT_NONE
+0x000111F4   STW R1 [R5 + TASK_WAIT]
 
-0x00011060       POP R9
-0x00011064       RET
+0x000111F8       POP R9
+0x000111FC       RET
 
 waitq_sleep_current:
     ;================================================================
@@ -9199,10 +9295,10 @@ waitq_sleep_current:
     ; runnable and the scheduler switches back to it.
     ;================================================================
 
-0x00011068       PUSH LR
-0x0001106C       BL schedule_call
-0x00011074       POP LR
-0x00011078       RET
+0x00011200       PUSH LR
+0x00011204       BL schedule_call
+0x0001120C       POP LR
+0x00011210       RET
 
 waitq_wake_all:
     ;================================================================
@@ -9213,44 +9309,44 @@ waitq_wake_all:
     ; not keep waking stale entries.
     ;================================================================
 
-0x0001107C       PUSH LR
+0x00011214       PUSH LR
 
-0x00011080       MOV R9 R1
-0x00011084       LDW R8 [R9 + WQ_MASK]      ; snapshot queued tasks
-0x00011088       LI R10 0
-0x00011090       STW R10 [R9 + WQ_MASK]     ; consume all queue entries
+0x00011218       MOV R9 R1
+0x0001121C       LDW R8 [R9 + WQ_MASK]      ; snapshot queued tasks
+0x00011220       LI R10 0
+0x00011228       STW R10 [R9 + WQ_MASK]     ; consume all queue entries
 
-0x00011094       LI R2 0                    ; task index
+0x0001122C       LI R2 0                    ; task index
 
 wq_wake_loop:
-0x0001109C       CMP R2 MAX_TASKS           ;check if we processed all tasks in bitmask
-0x000110A0       BGE wq_wake_done
+0x00011234       CMP R2 MAX_TASKS           ;check if we processed all tasks in bitmask
+0x00011238       BGE wq_wake_done
 
-0x000110A8       LI R3 1
-0x000110B0       SHL R3 R3 R2               ; R3 = bit for task R2
-0x000110B4       AND R4 R8 R3
-0x000110B8       CMP R4 0
-0x000110BC       BEQ wq_wake_next
+0x00011240       LI R3 1
+0x00011248       SHL R3 R3 R2               ; R3 = bit for task R2
+0x0001124C       AND R4 R8 R3
+0x00011250       CMP R4 0
+0x00011254       BEQ wq_wake_next
 
 ; macro: GET_TASK_PTR R5, R2
-0x000110C4   LI R1 TASK_SIZE
-0x000110CC   MUL R3 R2 R1
-0x000110D0   LI R5 tasks
-0x000110D8   ADD R5 R5 R3
+0x0001125C   LI R1 TASK_SIZE
+0x00011264   MUL R3 R2 R1
+0x00011268   LI R5 tasks
+0x00011270   ADD R5 R5 R3
 ; macro: TASK_SET_STATE R5, TASK_READY
-0x000110DC   LI R1 TASK_READY
-0x000110E4   STW R1 [R5 + TASK_STATE]
+0x00011274   LI R1 TASK_READY
+0x0001127C   STW R1 [R5 + TASK_STATE]
 ; macro: TASK_SET_WAIT R5, WAIT_NONE
-0x000110E8   LI R1 WAIT_NONE
-0x000110F0   STW R1 [R5 + TASK_WAIT]
+0x00011280   LI R1 WAIT_NONE
+0x00011288   STW R1 [R5 + TASK_WAIT]
 
 wq_wake_next:
-0x000110F4       ADD R2 R2 1
-0x000110F8       B wq_wake_loop
+0x0001128C       ADD R2 R2 1
+0x00011290       B wq_wake_loop
 
 wq_wake_done:
-0x00011100       POP LR
-0x00011104       RET
+0x00011298       POP LR
+0x0001129C       RET
 
 waitq_wake_bitmask:
     ;================================================================
@@ -9259,47 +9355,47 @@ waitq_wake_bitmask:
     ; Wakes every task currently recorded in the R2 bitmask.
     ;================================================================
 
-0x00011108       PUSH LR
+0x000112A0       PUSH LR
 
-0x0001110C       MOV R9 R1
-0x00011110       LDW R8 [R9 + WQ_MASK]      ; snapshot queued tasks
-0x00011114       MOV R10 R2                 ;
-0x00011118       NOT R10 R10                ; invert bitmask to clear only specified tasks
-0x0001111C       AND R10 R8 R10             ; clear only specified tasks
-0x00011120       STW R10 [R9 + WQ_MASK]     ; update queue entries to remove (tobe) woken  tasks
+0x000112A4       MOV R9 R1
+0x000112A8       LDW R8 [R9 + WQ_MASK]      ; snapshot queued tasks
+0x000112AC       MOV R10 R2                 ;
+0x000112B0       NOT R10 R10                ; invert bitmask to clear only specified tasks
+0x000112B4       AND R10 R8 R10             ; clear only specified tasks
+0x000112B8       STW R10 [R9 + WQ_MASK]     ; update queue entries to remove (tobe) woken  tasks
 
-0x00011124       MOV R8 R2                  ; R8 = bitmask of tasks to wake
-0x00011128       LI R2 0                    ; task index
+0x000112BC       MOV R8 R2                  ; R8 = bitmask of tasks to wake
+0x000112C0       LI R2 0                    ; task index
 
 wq_wake_b_loop:
-0x00011130       CMP R2 MAX_TASKS           ; check if we processed all tasks in bitmask
-0x00011134       BGE wq_wake_b_done
+0x000112C8       CMP R2 MAX_TASKS           ; check if we processed all tasks in bitmask
+0x000112CC       BGE wq_wake_b_done
 
-0x0001113C       LI R3 1
-0x00011144       SHL R3 R3 R2               ; R3 = bit for task R2
-0x00011148       AND R4 R8 R3               ; check if this task is in the wake bitmask
-0x0001114C       CMP R4 0
-0x00011150       BEQ wq_wake_b_next
+0x000112D4       LI R3 1
+0x000112DC       SHL R3 R3 R2               ; R3 = bit for task R2
+0x000112E0       AND R4 R8 R3               ; check if this task is in the wake bitmask
+0x000112E4       CMP R4 0
+0x000112E8       BEQ wq_wake_b_next
 
 ; macro: GET_TASK_PTR R5, R2        ; wake task R2 if its in the bitmask
-0x00011158   LI R1 TASK_SIZE
-0x00011160   MUL R3 R2 R1
-0x00011164   LI R5 tasks
-0x0001116C   ADD R5 R5 R3
+0x000112F0   LI R1 TASK_SIZE
+0x000112F8   MUL R3 R2 R1
+0x000112FC   LI R5 tasks
+0x00011304   ADD R5 R5 R3
 ; macro: TASK_SET_STATE R5, TASK_READY
-0x00011170   LI R1 TASK_READY
-0x00011178   STW R1 [R5 + TASK_STATE]
+0x00011308   LI R1 TASK_READY
+0x00011310   STW R1 [R5 + TASK_STATE]
 ; macro: TASK_SET_WAIT R5, WAIT_NONE
-0x0001117C   LI R1 WAIT_NONE
-0x00011184   STW R1 [R5 + TASK_WAIT]
+0x00011314   LI R1 WAIT_NONE
+0x0001131C   STW R1 [R5 + TASK_WAIT]
 
 wq_wake_b_next:
-0x00011188       ADD R2 R2 1
-0x0001118C       B wq_wake_b_loop
+0x00011320       ADD R2 R2 1
+0x00011324       B wq_wake_b_loop
 
 wq_wake_b_done:
-0x00011194       POP LR
-0x00011198       RET
+0x0001132C       POP LR
+0x00011330       RET
 
 ;==============================================================
 ; Stack tops
@@ -9357,37 +9453,37 @@ inode_used:
 ;      R1 = 0 if none
 ;=================================================================
 inode_alloc:
-0x0001179C       LI R2 0                      ; index
+0x00011934       LI R2 0                      ; index
 
 ia_loop:
-0x000117A4       CMP R2 MAX_INODES
-0x000117A8       BGE ia_fail
+0x0001193C       CMP R2 MAX_INODES
+0x00011940       BGE ia_fail
 
-0x000117B0       SHL R3 R2 2                   ; index * 4 (inode_used is u32 array)
-0x000117B4       LI R4 inode_used
-0x000117BC       ADD R4 R4 R3                  ; &inode_used[index]
+0x00011948       SHL R3 R2 2                   ; index * 4 (inode_used is u32 array)
+0x0001194C       LI R4 inode_used
+0x00011954       ADD R4 R4 R3                  ; &inode_used[index]
 
-0x000117C0       LDW R5 [R4]                   ; load used marker
-0x000117C4       CMP R5 0
-0x000117C8       BEQ ia_found
+0x00011958       LDW R5 [R4]                   ; load used marker
+0x0001195C       CMP R5 0
+0x00011960       BEQ ia_found
 
-0x000117D0       ADD R2 R2 1
-0x000117D4       B ia_loop
+0x00011968       ADD R2 R2 1
+0x0001196C       B ia_loop
 
 ia_found:
-0x000117DC       LI R5 1
-0x000117E4       STW R5 [R4]                  ; mark used
+0x00011974       LI R5 1
+0x0001197C       STW R5 [R4]                  ; mark used
 
-0x000117E8       LI R3 INODE_SIZEOF
-0x000117F0       MUL R6 R2 R3                 ; offset bytes into inode_pool
+0x00011980       LI R3 INODE_SIZEOF
+0x00011988       MUL R6 R2 R3                 ; offset bytes into inode_pool
 
-0x000117F4       LI R1 inode_pool
-0x000117FC       ADD R1 R1 R6                 ; return inode ptr
-0x00011800       RET
+0x0001198C       LI R1 inode_pool
+0x00011994       ADD R1 R1 R6                 ; return inode ptr
+0x00011998       RET
 
 ia_fail:
-0x00011804       LI R1 0
-0x0001180C       RET
+0x0001199C       LI R1 0
+0x000119A4       RET
 
 ;=================================================================
 ;
@@ -9410,20 +9506,20 @@ ia_fail:
 inode_free:
     ; in R1 = inode ptr
 
-0x00011810       LI R2 inode_pool
-0x00011818       SUB R3 R1 R2                  ; offset from pool base
+0x000119A8       LI R2 inode_pool
+0x000119B0       SUB R3 R1 R2                  ; offset from pool base
 
-0x0001181C       LI R4 INODE_SIZEOF
-0x00011824       DIV R5 R3 R4                 ; index
+0x000119B4       LI R4 INODE_SIZEOF
+0x000119BC       DIV R5 R3 R4                 ; index
 
-0x00011828       SHL R5 R5 2                  ; index * 4 (u32 array)
-0x0001182C       LI R6 inode_used
-0x00011834       ADD R6 R6 R5                 ; &inode_used[index]
+0x000119C0       SHL R5 R5 2                  ; index * 4 (u32 array)
+0x000119C4       LI R6 inode_used
+0x000119CC       ADD R6 R6 R5                 ; &inode_used[index]
 
-0x00011838       LI R7 0
-0x00011840       STW R7 [R6]                  ; mark free
+0x000119D0       LI R7 0
+0x000119D8       STW R7 [R6]                  ; mark free
 
-0x00011844       RET
+0x000119DC       RET
 
 ;=================================================================
 ; inode_init
@@ -9439,13 +9535,13 @@ inode_free:
 ;=================================================================
 inode_init:
 
-0x00011848       STW R2 [R1 + INODE_OPS]
-0x0001184C       STW R3 [R1 + INODE_PRIVATE]
-0x00011850       STW R4 [R1 + INODE_TYPE]
-0x00011854       STW R5 [R1 + INODE_SIZE]
-0x00011858       LI R2 1
-0x00011860       STW R2 [R1 + INODE_REFCNT]
-0x00011864       RET
+0x000119E0       STW R2 [R1 + INODE_OPS]
+0x000119E4       STW R3 [R1 + INODE_PRIVATE]
+0x000119E8       STW R4 [R1 + INODE_TYPE]
+0x000119EC       STW R5 [R1 + INODE_SIZE]
+0x000119F0       LI R2 1
+0x000119F8       STW R2 [R1 + INODE_REFCNT]
+0x000119FC       RET
 
 ;=================================================================
 ; inode_get
@@ -9460,10 +9556,10 @@ inode_init:
 ;=================================================================
 
 inode_get:
-0x00011868       LDW R2 [R1 + INODE_REFCNT]
-0x0001186C       ADD R2 R2 1
-0x00011870       STW R2 [R1 + INODE_REFCNT]
-0x00011874       RET
+0x00011A00       LDW R2 [R1 + INODE_REFCNT]
+0x00011A04       ADD R2 R2 1
+0x00011A08       STW R2 [R1 + INODE_REFCNT]
+0x00011A0C       RET
 
 ;=================================================================
 ; inode_put
@@ -9476,68 +9572,68 @@ inode_get:
 ;=================================================================
 
 inode_put:
-0x00011878       PUSH LR
-0x0001187C       LDW R2 [R1 + INODE_REFCNT]
-0x00011880       SUB R2 R2 1
-0x00011884       STW R2 [R1 + INODE_REFCNT]
-0x00011888       CMP R2 0
-0x0001188C       BNE inode_put_done
+0x00011A10       PUSH LR
+0x00011A14       LDW R2 [R1 + INODE_REFCNT]
+0x00011A18       SUB R2 R2 1
+0x00011A1C       STW R2 [R1 + INODE_REFCNT]
+0x00011A20       CMP R2 0
+0x00011A24       BNE inode_put_done
     ; destroy inode
-0x00011894       BL inode_free
+0x00011A2C       BL inode_free
 
 inode_put_done:
-0x0001189C       POP LR
-0x000118A0       RET
+0x00011A34       POP LR
+0x00011A38       RET
 
 ; ----------------------------------
 ; file_get - increase file refcnt++
 ; in R1-file*
 ; ----------------------------------
 file_get:
-0x000118A4       LI R2 file_stdin
-0x000118AC       CMP R1 R2
-0x000118B0       BEQ file_get_static
-0x000118B8       LI R2 file_stdout
-0x000118C0       CMP R1 R2
-0x000118C4       BEQ file_get_static
-0x000118CC       LI R2 file_stderr
-0x000118D4       CMP R1 R2
-0x000118D8       BEQ file_get_static
-0x000118E0       LDW R2 [R1 + FILE_REFCNT]
-0x000118E4       ADD R2 R2 1
-0x000118E8       STW R2 [R1 + FILE_REFCNT]
-0x000118EC       RET
+0x00011A3C       LI R2 file_stdin
+0x00011A44       CMP R1 R2
+0x00011A48       BEQ file_get_static
+0x00011A50       LI R2 file_stdout
+0x00011A58       CMP R1 R2
+0x00011A5C       BEQ file_get_static
+0x00011A64       LI R2 file_stderr
+0x00011A6C       CMP R1 R2
+0x00011A70       BEQ file_get_static
+0x00011A78       LDW R2 [R1 + FILE_REFCNT]
+0x00011A7C       ADD R2 R2 1
+0x00011A80       STW R2 [R1 + FILE_REFCNT]
+0x00011A84       RET
 file_get_static:
-0x000118F0       RET
+0x00011A88       RET
 ; ----------------------------------
 ; file_put - decrease file refcnt--
 ; in R1-file*. (if file.refcnt=0 - free_file and its inode (if inode.refcnt also =0))
 ; ----------------------------------
 file_put:
-0x000118F4       LI R2 file_stdin
-0x000118FC       CMP R1 R2
-0x00011900       BEQ file_put_static
-0x00011908       LI R2 file_stdout
-0x00011910       CMP R1 R2
-0x00011914       BEQ file_put_static
-0x0001191C       LI R2 file_stderr
-0x00011924       CMP R1 R2
-0x00011928       BEQ file_put_static
-0x00011930       PUSH LR
-0x00011934       LDW R2 [R1 + FILE_REFCNT]
-0x00011938       SUB R2 R2 1
-0x0001193C       STW R2 [R1 + FILE_REFCNT]
-0x00011940       CMP R2 0
-0x00011944       BNE file_put_done
+0x00011A8C       LI R2 file_stdin
+0x00011A94       CMP R1 R2
+0x00011A98       BEQ file_put_static
+0x00011AA0       LI R2 file_stdout
+0x00011AA8       CMP R1 R2
+0x00011AAC       BEQ file_put_static
+0x00011AB4       LI R2 file_stderr
+0x00011ABC       CMP R1 R2
+0x00011AC0       BEQ file_put_static
+0x00011AC8       PUSH LR
+0x00011ACC       LDW R2 [R1 + FILE_REFCNT]
+0x00011AD0       SUB R2 R2 1
+0x00011AD4       STW R2 [R1 + FILE_REFCNT]
+0x00011AD8       CMP R2 0
+0x00011ADC       BNE file_put_done
     ; file refcnt=0 - destroy file
     ; R1-file*
-0x0001194C       BL file_free
+0x00011AE4       BL file_free
 
 file_put_done:
-0x00011954       POP LR
-0x00011958       RET
+0x00011AEC       POP LR
+0x00011AF0       RET
 file_put_static:
-0x0001195C       RET
+0x00011AF4       RET
 
 
 ; ----------------------------------
@@ -9552,86 +9648,86 @@ file_put_static:
 ; ----------------------------------
 
 vfs_lookup:
-0x00011960       PUSH LR
-0x00011964       PUSH R8
-0x00011968       PUSH R9
+0x00011AF8       PUSH LR
+0x00011AFC       PUSH R8
+0x00011B00       PUSH R9
 
-0x0001196C       MOV R8 R1          ; pathname
-0x00011970       MOV R9 R2          ; flags
+0x00011B04       MOV R8 R1          ; pathname
+0x00011B08       MOV R9 R2          ; flags
 
-0x00011974       MOV R3 R2         ; get flags copy
+0x00011B0C       MOV R3 R2         ; get flags copy
 
     ;-------------------------------------------------------------
     ; Validate access mode
     ;-------------------------------------------------------------
-0x00011978       AND R3 R3 O_ACCMODE
+0x00011B10       AND R3 R3 O_ACCMODE
 
-0x0001197C       CMP R3 O_RDONLY
-0x00011980       BEQ vfs_access_ok
+0x00011B14       CMP R3 O_RDONLY
+0x00011B18       BEQ vfs_access_ok
 
-0x00011988       CMP R3 O_WRONLY
-0x0001198C       BEQ vfs_access_ok
+0x00011B20       CMP R3 O_WRONLY
+0x00011B24       BEQ vfs_access_ok
 
-0x00011994       CMP R3 O_RDWR
-0x00011998       BEQ vfs_access_ok
-0x000119A0       B vfs_fail_access
+0x00011B2C       CMP R3 O_RDWR
+0x00011B30       BEQ vfs_access_ok
+0x00011B38       B vfs_fail_access
 
 vfs_access_ok:
 
-0x000119A8       MOV R1 R8           ;check pathname is ok /path/name
-0x000119AC       BL validate_pathname
-0x000119B4       CMP R1 0
-0x000119B8       BNE vfs_bad_pathname
+0x00011B40       MOV R1 R8           ;check pathname is ok /path/name
+0x00011B44       BL validate_pathname
+0x00011B4C       CMP R1 0
+0x00011B50       BNE vfs_bad_pathname
 
-0x000119C0       MOV R1 R8
-0x000119C4       BL devfs_lookup    ; 1 check among /dev/.. "files"
-0x000119CC       CMP R1 0
-0x000119D0       BNE vfs_done       ;if exists  dev inode ok
+0x00011B58       MOV R1 R8
+0x00011B5C       BL devfs_lookup    ; 1 check among /dev/.. "files"
+0x00011B64       CMP R1 0
+0x00011B68       BNE vfs_done       ;if exists  dev inode ok
     ; check nsfs
-0x000119D8       MOV R1 R8
-0x000119DC       MOV R2 R9
-0x000119E0       BL nsfs_lookup     ; 2 writable overlay above tarfs
-0x000119E8       CMP R1 0
-0x000119EC       BNE vfs_done       ; if exists nsfs inode done
+0x00011B70       MOV R1 R8
+0x00011B74       MOV R2 R9
+0x00011B78       BL nsfs_lookup     ; 2 writable overlay above tarfs
+0x00011B80       CMP R1 0
+0x00011B84       BNE vfs_done       ; if exists nsfs inode done
     ; check flags bf tarfs
     ; needs dbl check for rdonly mode here (to do)
-0x000119F4       MOV R1 R8
-0x000119F8       MOV R2 R9
-0x000119FC       AND R3 R2 O_ACCMODE
-0x00011A00       cmp R3 O_RDONLY
-0x00011A04       BNE vfs_nsfs_create_file
-0x00011A0C       BL tarfs_lookup     ; 3 check in rootfs-tarfs /... (both funcs in R1-pathname)
-0x00011A14       CMP R1 0
-0x00011A18       BNE vfs_done       ; if exists tarfs inode done
+0x00011B8C       MOV R1 R8
+0x00011B90       MOV R2 R9
+0x00011B94       AND R3 R2 O_ACCMODE
+0x00011B98       cmp R3 O_RDONLY
+0x00011B9C       BNE vfs_nsfs_create_file
+0x00011BA4       BL tarfs_lookup     ; 3 check in rootfs-tarfs /... (both funcs in R1-pathname)
+0x00011BAC       CMP R1 0
+0x00011BB0       BNE vfs_done       ; if exists tarfs inode done
 vfs_nsfs_create_file:
     ; so path name valid, and not found in dev nsfs tarfs
     ; so its brand new
     ; try to create file in nsfs
     ; A terminal slash requires an existing directory; do not create a file.
-0x00011A20       MOV R1 R8
-0x00011A24       MOV R2 R8
-0x00011A28       BL path_match
-0x00011A30       CMP R2 0
-0x00011A34       BNE vfs_fail_access
-0x00011A3C       MOV R1 R8
-0x00011A40       MOV R2 R9
+0x00011BB8       MOV R1 R8
+0x00011BBC       MOV R2 R8
+0x00011BC0       BL path_match
+0x00011BC8       CMP R2 0
+0x00011BCC       BNE vfs_fail_access
+0x00011BD4       MOV R1 R8
+0x00011BD8       MOV R2 R9
     ; this is a valid pathname, check flags if need to create file or not
     ;check if no RO mode is set
-0x00011A44       AND R3 R2 1         ;check CREATE BIT 1
-0x00011A48       cmp R3 O_CREATE
-0x00011A4C       BNE vfs_fail_access
+0x00011BDC       AND R3 R2 1         ;check CREATE BIT 1
+0x00011BE0       cmp R3 O_CREATE
+0x00011BE4       BNE vfs_fail_access
     ; create file  if flag is set
-0x00011A54       BL nsfs_create     ; 2 writable overlay above tarfs it should create inode for the file and return result in R1
-0x00011A5C       CMP R1 0
-0x00011A60       BNE vfs_done     ; if file created inode created - ok
+0x00011BEC       BL nsfs_create     ; 2 writable overlay above tarfs it should create inode for the file and return result in R1
+0x00011BF4       CMP R1 0
+0x00011BF8       BNE vfs_done     ; if file created inode created - ok
     ;error creating file, return 0
-0x00011A68       B vfs_err_create
+0x00011C00       B vfs_err_create
 
 vfs_done:
-0x00011A70       POP R8
-0x00011A74       POP R9
-0x00011A78       POP LR          ;3 R1 - return inode
-0x00011A7C       RET
+0x00011C08       POP R8
+0x00011C0C       POP R9
+0x00011C10       POP LR          ;3 R1 - return inode
+0x00011C14       RET
 
 ; probably need specify reason not just R1=0 (to do)
 vfs_err_create:
@@ -9639,11 +9735,11 @@ vfs_bad_pathname:
    ; MOV R2 R1        ;err code in R2
 vfs_fail_access:
 vfs_not_found:
-0x00011A80       POP R8
-0x00011A84       POP R9
-0x00011A88       LI R1 0         ;it can be just ret but i added it for result clarity
-0x00011A90       POP LR          ;or R1 - Nul
-0x00011A94       RET
+0x00011C18       POP R8
+0x00011C1C       POP R9
+0x00011C20       LI R1 0         ;it can be just ret but i added it for result clarity
+0x00011C28       POP LR          ;or R1 - Nul
+0x00011C2C       RET
 
 ;=================================================================
 ; validate_pathname
@@ -9671,34 +9767,34 @@ vfs_not_found:
 ;=================================================================
 
 validate_pathname:
-0x00011A98       PUSH LR
-0x00011A9C       PUSH R8
-0x00011AA0       PUSH R9
-0x00011AA4       PUSH R10
-0x00011AA8       PUSH R11
+0x00011C30       PUSH LR
+0x00011C34       PUSH R8
+0x00011C38       PUSH R9
+0x00011C3C       PUSH R10
+0x00011C40       PUSH R11
 
-0x00011AAC       MOV R8 R1              ; R8 = pathname
-0x00011AB0       LI  R9 0               ; R9 = index
-0x00011AB8       LI  R10 EXEC_MAX_PATH  ; maximum including NUL
+0x00011C44       MOV R8 R1              ; R8 = pathname
+0x00011C48       LI  R9 0               ; R9 = index
+0x00011C50       LI  R10 EXEC_MAX_PATH  ; maximum including NUL
 
     ;-------------------------------------------------------------
     ; pathname[0] must exist
     ;-------------------------------------------------------------
 
-0x00011AC0       LDB R11 [R8]
-0x00011AC4       CMP R11 0
-0x00011AC8       BEQ validate_invalid
+0x00011C58       LDB R11 [R8]
+0x00011C5C       CMP R11 0
+0x00011C60       BEQ validate_invalid
 
     ;-------------------------------------------------------------
     ; pathname must start with '/'
     ;-------------------------------------------------------------
 
-0x00011AD0       LI R11 47              ; '/'
-0x00011AD8       LDB R1 [R8]
-0x00011ADC       CMP R1 R11
-0x00011AE0       BNE validate_invalid
+0x00011C68       LI R11 47              ; '/'
+0x00011C70       LDB R1 [R8]
+0x00011C74       CMP R1 R11
+0x00011C78       BNE validate_invalid
 
-0x00011AE8       ADD R9 R9 1
+0x00011C80       ADD R9 R9 1
 
 validate_loop:
 
@@ -9706,61 +9802,61 @@ validate_loop:
     ; length check
     ;-------------------------------------------------------------
 
-0x00011AEC       CMP R9 R10
-0x00011AF0       BGE validate_toolong
+0x00011C84       CMP R9 R10
+0x00011C88       BGE validate_toolong
 
-0x00011AF8       LDB R11 [R8 + R9]
+0x00011C90       LDB R11 [R8 + R9]
 
     ; end of string
-0x00011AFC       CMP R11 0
-0x00011B00       BEQ validate_success
+0x00011C94       CMP R11 0
+0x00011C98       BEQ validate_success
     ;-------------------------------------------------------------
     ; reject control characters
     ;
     ; ASCII < 0x20
     ;-------------------------------------------------------------
-0x00011B08       LI R1 0x20
-0x00011B10       CMP R11 R1
-0x00011B14       BLT validate_invalid
+0x00011CA0       LI R1 0x20
+0x00011CA8       CMP R11 R1
+0x00011CAC       BLT validate_invalid
     ;-------------------------------------------------------------
     ; reject "//"
     ;-------------------------------------------------------------
-0x00011B1C       LI R1 47
-0x00011B24       CMP R11 R1
-0x00011B28       BNE validate_next
+0x00011CB4       LI R1 47
+0x00011CBC       CMP R11 R1
+0x00011CC0       BNE validate_next
 
     ; current char is '/'
     ; check previous char
 
-0x00011B30       LI R1 1
-0x00011B38       CMP R9 R1
-0x00011B3C       BEQ validate_next       ; first '/' is allowed
+0x00011CC8       LI R1 1
+0x00011CD0       CMP R9 R1
+0x00011CD4       BEQ validate_next       ; first '/' is allowed
 
-0x00011B44       SUB R1 R9 1
-0x00011B48       LDB R1 [R8 + R1]
+0x00011CDC       SUB R1 R9 1
+0x00011CE0       LDB R1 [R8 + R1]
 
-0x00011B4C       LI R2 47
-0x00011B54       CMP R1 R2
-0x00011B58       BEQ validate_invalid
+0x00011CE4       LI R2 47
+0x00011CEC       CMP R1 R2
+0x00011CF0       BEQ validate_invalid
 validate_next:
-0x00011B60       ADD R9 R9 1
-0x00011B64       B validate_loop
+0x00011CF8       ADD R9 R9 1
+0x00011CFC       B validate_loop
 
 validate_success:
-0x00011B6C       LI R1 0
-0x00011B74       B validate_done
+0x00011D04       LI R1 0
+0x00011D0C       B validate_done
 validate_invalid:
-0x00011B7C       LI R1 ERR_INVAL
-0x00011B84       B validate_done
+0x00011D14       LI R1 ERR_INVAL
+0x00011D1C       B validate_done
 validate_toolong:
-0x00011B8C       LI R1 ERR_NAMETOOLONG
+0x00011D24       LI R1 ERR_NAMETOOLONG
 validate_done:
-0x00011B94       POP R11
-0x00011B98       POP R10
-0x00011B9C       POP R9
-0x00011BA0       POP R8
-0x00011BA4       POP LR
-0x00011BA8       RET
+0x00011D2C       POP R11
+0x00011D30       POP R10
+0x00011D34       POP R9
+0x00011D38       POP R8
+0x00011D3C       POP LR
+0x00011D40       RET
 
 ;=================================================================
 ; vfs_open - open pathname file
@@ -9770,80 +9866,98 @@ validate_done:
 ;=================================================================
 
 vfs_open:
-0x00011BAC       PUSH LR
-0x00011BB0       PUSH R8
-0x00011BB4       PUSH R9
-0x00011BB8       PUSH R10
-0x00011BBC       MOV R10 R2      ; flags
+0x00011D44       PUSH LR
+0x00011D48       PUSH R8
+0x00011D4C       PUSH R9
+0x00011D50       PUSH R10
+0x00011D54       MOV R10 R2      ; flags
 
     ;check file R1=pathname ptr in kernel space
-0x00011BC0       BL vfs_lookup        ; vfs lookup (selects fs finds file/device and creates inited inode to put in file object)
-0x00011BC8       CMP R1 0
-0x00011BCC       BEQ fail_noent
+0x00011D58       BL vfs_lookup        ; vfs lookup (selects fs finds file/device and creates inited inode to put in file object)
+0x00011D60       CMP R1 0
+0x00011D64       BEQ fail_noent
     ;out: R1 new inited inode ptr
-0x00011BD4       MOV R8 R1            ; save inode ptr
+0x00011D6C       MOV R8 R1            ; save inode ptr
 
-0x00011BD8       LDW R2 [R8 + INODE_TYPE]
-0x00011BDC       LI R3 INODE_DIR
-0x00011BE4       CMP R2 R3
+0x00011D70       LDW R2 [R8 + INODE_TYPE]
+0x00011D74       LI R3 INODE_DIR
+0x00011D7C       CMP R2 R3
 
     ;BEQ fail_isdir            ; if pathname is a dir -implemented readdir
 
-0x00011BE8       BL file_alloc        ; out: R1 = pointer to new FILE object in file_pool
-0x00011BF0       CMP R1 0
-0x00011BF4       BEQ fail_nfile
+0x00011D80       BL file_alloc        ; out: R1 = pointer to new FILE object in file_pool
+0x00011D88       CMP R1 0
+0x00011D8C       BEQ fail_nfile
 
-0x00011BFC       MOV R9 R1                ; save file*
+0x00011D94       MOV R9 R1                ; save file*
 
     ; initialize file object ;
-0x00011C00       MOV R1 R9                ; R1 file*
-0x00011C04       MOV R2 R8                ; inode*
-0x00011C08       MOV R3 R10               ; flags
-0x00011C0C       BL file_init
+0x00011D98       MOV R1 R9                ; R1 file*
+0x00011D9C       MOV R2 R8                ; inode*
+0x00011DA0       MOV R3 R10               ; flags
+0x00011DA4       BL file_init
 
-0x00011C14       MOV R1 R9
-0x00011C18       BL fd_alloc             ; R1 inited file ptr
-0x00011C20       LI R2 ERR_MFILE
-0x00011C28       CMP R1 R2
-0x00011C2C       BEQ fail_fd
+0x00011DAC       LDW R1 [R8 + INODE_OPS]
+0x00011DB0       LI R2 nsfs_ops
+0x00011DB8       CMP R1 R2
+0x00011DBC       BNE vfs_open_skip_fs_open
+0x00011DC4       MOV R1 R9
+0x00011DC8       BL nsfs_open
+0x00011DD0       CMP R1 0
+0x00011DD4       BNE fail_open_callback
+
+vfs_open_skip_fs_open:
+
+0x00011DDC       MOV R1 R9
+0x00011DE0       BL fd_alloc             ; R1 inited file ptr
+0x00011DE8       LI R2 ERR_MFILE
+0x00011DF0       CMP R1 R2
+0x00011DF4       BEQ fail_fd
                             ; R1 - holds fd
-0x00011C34       POP R10
-0x00011C38       POP R9
-0x00011C3C       POP R8
-0x00011C40       POP LR
-0x00011C44       RET
+0x00011DFC       POP R10
+0x00011E00       POP R9
+0x00011E04       POP R8
+0x00011E08       POP LR
+0x00011E0C       RET
 
 fail_fd:
-0x00011C48       MOV R1 R9
+0x00011E10       MOV R1 R9
     ; FILE_GET_INODE R2, R1    ;
     ; R2 = [R1 file->inode] = inode
-0x00011C4C       LDW R2 [R1 + FILE_INODE]
+0x00011E14       LDW R2 [R1 + FILE_INODE]
 
-0x00011C50       MOV R1 R2
-0x00011C54       BL inode_put             ; close inode refcnt--
+0x00011E18       MOV R1 R2
+0x00011E1C       BL inode_put             ; close inode refcnt--
 
-0x00011C5C       MOV R1 R9
-0x00011C60       BL file_free
-0x00011C68       LI R1 ERR_MFILE
-0x00011C70       B  vfs_exit
+0x00011E24       MOV R1 R9
+0x00011E28       BL file_free
+0x00011E30       LI R1 ERR_MFILE
+0x00011E38       B  vfs_exit
+
+fail_open_callback:
+0x00011E40       MOV R1 R8
+0x00011E44       BL inode_put
+0x00011E4C       MOV R1 R9
+0x00011E50       BL file_free
+0x00011E58       B vfs_exit
 
 fail_noent:
-0x00011C78       LI R1 ERR_NOENT
-0x00011C80       B  vfs_exit
+0x00011E60       LI R1 ERR_NOENT
+0x00011E68       B  vfs_exit
 fail_nfile:
-0x00011C88       LI R1 ERR_NFILE
-0x00011C90       B  vfs_exit
+0x00011E70       LI R1 ERR_NFILE
+0x00011E78       B  vfs_exit
 fail_isdir:
-0x00011C98       LI R1 ERR_ISDIR
-0x00011CA0       B  vfs_exit
+0x00011E80       LI R1 ERR_ISDIR
+0x00011E88       B  vfs_exit
 fail_acces:
-0x00011CA8       LI R1 ERR_ACCES
+0x00011E90       LI R1 ERR_ACCES
 vfs_exit:
-0x00011CB0       POP R10
-0x00011CB4       POP R9
-0x00011CB8       POP R8
-0x00011CBC       POP LR
-0x00011CC0       RET
+0x00011E98       POP R10
+0x00011E9C       POP R9
+0x00011EA0       POP R8
+0x00011EA4       POP LR
+0x00011EA8       RET
 
 ;================================================================
 ; vfs_close - close opened file
@@ -9858,25 +9972,25 @@ vfs_exit:
 ;inode_put() — destroys the inode when the last FILE releases it.
 ;================================================================
 vfs_close:
-0x00011CC4       PUSH LR
-0x00011CC8       BL fd_remove    ;in: R1-fd out: R1-file ptr for this fd
+0x00011EAC       PUSH LR
+0x00011EB0       BL fd_remove    ;in: R1-fd out: R1-file ptr for this fd
 
-0x00011CD0       CMP R1 0
-0x00011CD4       BEQ badf_fail
+0x00011EB8       CMP R1 0
+0x00011EBC       BEQ badf_fail
 
-0x00011CDC       MOV R8 R1          ; save file*
+0x00011EC4       MOV R8 R1          ; save file*
 
-0x00011CE0       MOV R1 R8
-0x00011CE4       BL  file_put    ;in R1 file_ptr in file_pool it
+0x00011EC8       MOV R1 R8
+0x00011ECC       BL  file_put    ;in R1 file_ptr in file_pool it
                     ;marks it as free (NULL) if file.refcnt==0 see doc
-0x00011CEC       LI  R1 0        ; success
-0x00011CF4       POP LR
-0x00011CF8       RET
+0x00011ED4       LI  R1 0        ; success
+0x00011EDC       POP LR
+0x00011EE0       RET
 
 badf_fail:
-0x00011CFC       LI R1 ERR_BADF
-0x00011D04       POP LR
-0x00011D08       RET
+0x00011EE4       LI R1 ERR_BADF
+0x00011EEC       POP LR
+0x00011EF0       RET
 
 
 ;=================================================================
@@ -9893,45 +10007,45 @@ badf_fail:
 
 file_alloc:
 
-0x00011D0C       LI R2 0                      ; index
+0x00011EF4       LI R2 0                      ; index
 
 fa_loop:
-0x00011D14       CMP R2 MAX_FILES
-0x00011D18       BGE fa_fail
+0x00011EFC       CMP R2 MAX_FILES
+0x00011F00       BGE fa_fail
 
-0x00011D20       SHL R3 R2 2                  ; index * 4
-0x00011D24       LI R4 file_used              ; look in file_used list 0 free 1 used
-0x00011D2C       ADD R4 R4 R3
+0x00011F08       SHL R3 R2 2                  ; index * 4
+0x00011F0C       LI R4 file_used              ; look in file_used list 0 free 1 used
+0x00011F14       ADD R4 R4 R3
 
-0x00011D30       LDW R5 [R4]
-0x00011D34       CMP R5 0
-0x00011D38       BEQ fa_found
+0x00011F18       LDW R5 [R4]
+0x00011F1C       CMP R5 0
+0x00011F20       BEQ fa_found
 
-0x00011D40       ADD R2 R2 1
-0x00011D44       B fa_loop
+0x00011F28       ADD R2 R2 1
+0x00011F2C       B fa_loop
 
 fa_found:
-0x00011D4C       LI R5 1
-0x00011D54       STW R5 [R4]                  ; mark slot used
+0x00011F34       LI R5 1
+0x00011F3C       STW R5 [R4]                  ; mark slot used
 
-0x00011D58       LI R4 FILE_SIZE
-0x00011D60       MUL R6 R2 R4
+0x00011F40       LI R4 FILE_SIZE
+0x00011F48       MUL R6 R2 R4
 
-0x00011D64       LI R1 file_pool
-0x00011D6C       ADD R1 R1 R6                 ; R1 = file object pointer
+0x00011F4C       LI R1 file_pool
+0x00011F54       ADD R1 R1 R6                 ; R1 = file object pointer
 
     ;clean this slot
-0x00011D70       LI R7 0
+0x00011F58       LI R7 0
 
-0x00011D78       STW R7 [R1 + FILE_INODE]
-0x00011D7C       STW R7 [R1 + FILE_OFFSET]
-0x00011D80       STW R7 [R1 + FILE_FLAGS]
+0x00011F60       STW R7 [R1 + FILE_INODE]
+0x00011F64       STW R7 [R1 + FILE_OFFSET]
+0x00011F68       STW R7 [R1 + FILE_FLAGS]
 
-0x00011D84       RET
+0x00011F6C       RET
 
 fa_fail:
-0x00011D88       LI R1 0
-0x00011D90       RET
+0x00011F70       LI R1 0
+0x00011F78       RET
 
 ;=================================================================
 ; file_free: - destroy file object
@@ -9943,98 +10057,98 @@ fa_fail:
 ;=================================================================
 
 file_free:
-0x00011D94       PUSH LR
-0x00011D98       PUSH R8
-0x00011D9C       PUSH R9
-0x00011DA0       PUSH R10
-0x00011DA4       MOV  R10 R1
-0x00011DA8       LDW  R2 [R1 + FILE_INODE]
+0x00011F7C       PUSH LR
+0x00011F80       PUSH R8
+0x00011F84       PUSH R9
+0x00011F88       PUSH R10
+0x00011F8C       MOV  R10 R1
+0x00011F90       LDW  R2 [R1 + FILE_INODE]
 
-0x00011DAC       CMP R2 0
-0x00011DB0       BEQ file_free_release
+0x00011F94       CMP R2 0
+0x00011F98       BEQ file_free_release
 
-0x00011DB8       LDW R3 [R2 + INODE_TYPE]
-0x00011DBC       LI R4 INODE_PIPE
-0x00011DC4       CMP R3 R4
-0x00011DC8       BNE file_free_release_inode
+0x00011FA0       LDW R3 [R2 + INODE_TYPE]
+0x00011FA4       LI R4 INODE_PIPE
+0x00011FAC       CMP R3 R4
+0x00011FB0       BNE file_free_release_inode
 
-0x00011DD0       LDW R9 [R2 + INODE_PRIVATE]
-0x00011DD4       LDW R3 [R10 + FILE_FLAGS]
-0x00011DD8       AND R3 R3 O_ACCMODE
-0x00011DDC       CMP R3 O_RDONLY
-0x00011DE0       BEQ file_free_pipe_reader
+0x00011FB8       LDW R9 [R2 + INODE_PRIVATE]
+0x00011FBC       LDW R3 [R10 + FILE_FLAGS]
+0x00011FC0       AND R3 R3 O_ACCMODE
+0x00011FC4       CMP R3 O_RDONLY
+0x00011FC8       BEQ file_free_pipe_reader
 
-0x00011DE8       LDW R4 [R9 + PIPE_WRITERS]
-0x00011DEC       CMP R4 0
-0x00011DF0       BEQ file_free_wake_readers
-0x00011DF8       SUB R4 R4 1
-0x00011DFC       STW R4 [R9 + PIPE_WRITERS]
+0x00011FD0       LDW R4 [R9 + PIPE_WRITERS]
+0x00011FD4       CMP R4 0
+0x00011FD8       BEQ file_free_wake_readers
+0x00011FE0       SUB R4 R4 1
+0x00011FE4       STW R4 [R9 + PIPE_WRITERS]
 
 file_free_wake_readers:
-0x00011E00       PUSH R9
-0x00011E04       PUSH R10
-0x00011E08       MOV R1 R9
-0x00011E0C       ADD R1 R1 PIPE_RWAIT
-0x00011E10       BL waitq_wake_all
-0x00011E18       POP R10
-0x00011E1C       POP R9
-0x00011E20       B file_free_release_pipe_inode
+0x00011FE8       PUSH R9
+0x00011FEC       PUSH R10
+0x00011FF0       MOV R1 R9
+0x00011FF4       ADD R1 R1 PIPE_RWAIT
+0x00011FF8       BL waitq_wake_all
+0x00012000       POP R10
+0x00012004       POP R9
+0x00012008       B file_free_release_pipe_inode
 
 file_free_pipe_reader:
-0x00011E28       LDW R4 [R9 + PIPE_READERS]
-0x00011E2C       CMP R4 0
-0x00011E30       BEQ file_free_wake_writers
-0x00011E38       SUB R4 R4 1
-0x00011E3C       STW R4 [R9 + PIPE_READERS]
+0x00012010       LDW R4 [R9 + PIPE_READERS]
+0x00012014       CMP R4 0
+0x00012018       BEQ file_free_wake_writers
+0x00012020       SUB R4 R4 1
+0x00012024       STW R4 [R9 + PIPE_READERS]
 
 file_free_wake_writers:
-0x00011E40       PUSH R9
-0x00011E44       PUSH R10
-0x00011E48       MOV R1 R9
-0x00011E4C       ADD R1 R1 PIPE_WWAIT
-0x00011E50       BL waitq_wake_all
-0x00011E58       POP R10
-0x00011E5C       POP R9
+0x00012028       PUSH R9
+0x0001202C       PUSH R10
+0x00012030       MOV R1 R9
+0x00012034       ADD R1 R1 PIPE_WWAIT
+0x00012038       BL waitq_wake_all
+0x00012040       POP R10
+0x00012044       POP R9
 
 file_free_release_pipe_inode:
-0x00011E60       MOV R1 R10
-0x00011E64       LDW R1 [R1 + FILE_INODE]
-0x00011E68       BL inode_put
+0x00012048       MOV R1 R10
+0x0001204C       LDW R1 [R1 + FILE_INODE]
+0x00012050       BL inode_put
 
-0x00011E70       LDW R2 [R9 + PIPE_READERS]
-0x00011E74       CMP R2 0
-0x00011E78       BNE file_free_release
-0x00011E80       LDW R2 [R9 + PIPE_WRITERS]
-0x00011E84       CMP R2 0
-0x00011E88       BNE file_free_release
-0x00011E90       MOV R1 R9
-0x00011E94       BL pipe_free
-0x00011E9C       B file_free_release
+0x00012058       LDW R2 [R9 + PIPE_READERS]
+0x0001205C       CMP R2 0
+0x00012060       BNE file_free_release
+0x00012068       LDW R2 [R9 + PIPE_WRITERS]
+0x0001206C       CMP R2 0
+0x00012070       BNE file_free_release
+0x00012078       MOV R1 R9
+0x0001207C       BL pipe_free
+0x00012084       B file_free_release
 
 file_free_release_inode:
-0x00011EA4       MOV R1 R2
-0x00011EA8       BL inode_put
+0x0001208C       MOV R1 R2
+0x00012090       BL inode_put
 
 file_free_release:
-0x00011EB0       MOV R1 R10
-0x00011EB4       LI  R2 file_pool
-0x00011EBC       SUB R3 R1 R2                 ; offset from pool base
+0x00012098       MOV R1 R10
+0x0001209C       LI  R2 file_pool
+0x000120A4       SUB R3 R1 R2                 ; offset from pool base
 
-0x00011EC0       LI  R4 FILE_SIZE
-0x00011EC8       DIV R5 R3 R4                 ; slot number
+0x000120A8       LI  R4 FILE_SIZE
+0x000120B0       DIV R5 R3 R4                 ; slot number
 
-0x00011ECC       SHL R5 R5 2                  ; slot * 4
+0x000120B4       SHL R5 R5 2                  ; slot * 4
 
-0x00011ED0       LI  R6 file_used
-0x00011ED8       ADD R6 R6 R5                 ; address of slot in file_used
+0x000120B8       LI  R6 file_used
+0x000120C0       ADD R6 R6 R5                 ; address of slot in file_used
 
-0x00011EDC       LI R7 0
-0x00011EE4       STW R7 [R6]                  ; mark free
-0x00011EE8       POP R10
-0x00011EEC       POP R9
-0x00011EF0       POP R8
-0x00011EF4       POP LR
-0x00011EF8       RET
+0x000120C4       LI R7 0
+0x000120CC       STW R7 [R6]                  ; mark free
+0x000120D0       POP R10
+0x000120D4       POP R9
+0x000120D8       POP R8
+0x000120DC       POP LR
+0x000120E0       RET
 
 
 ; ================================================================
@@ -10055,41 +10169,41 @@ init_scheduler:
 
     ;MOV R12 SP ;important we save kernel sp becuse we form stack frame at tasks SPs
 
-0x00011EFC       PUSH LR
+0x000120E4       PUSH LR
 
     ;---------------------------------
     ;init task table - we can do it with mem_zero since it's all zeros and we want it clean slate
     ;---------------------------------
 
-0x00011F00       LI  R1 tasks
-0x00011F08       LI  R2 TASK_SIZE
-0x00011F10       LI  R3 MAX_TASKS
-0x00011F18       MUL R3 R2 R3
-0x00011F1C       BL  mem_zero          ;zero (bytes) the whole task table for clean slate
+0x000120E8       LI  R1 tasks
+0x000120F0       LI  R2 TASK_SIZE
+0x000120F8       LI  R3 MAX_TASKS
+0x00012100       MUL R3 R2 R3
+0x00012104       BL  mem_zero          ;zero (bytes) the whole task table for clean slate
 
     ; ----------------------------------
     ; idle task
     ; ----------------------------------
 
-0x00011F24       LI R1 idle_task
-0x00011F2C       LI R2 0
-0x00011F34       LI R3 0
-0x00011F3C       BL task_create
+0x0001210C       LI R1 idle_task
+0x00012114       LI R2 0
+0x0001211C       LI R3 0
+0x00012124       BL task_create
 
-0x00011F44       CMP R1 0
-0x00011F48       BEQ init_scheduler_fail
+0x0001212C       CMP R1 0
+0x00012130       BEQ init_scheduler_fail
 
     ; ----------------------------------
     ; task_init
     ; ----------------------------------
 
-0x00011F50       LI R1 TASK_INIT_START
-0x00011F58       LI R2 1
-0x00011F60       LI R3 0
-0x00011F68       BL task_create
+0x00012138       LI R1 TASK_INIT_START
+0x00012140       LI R2 1
+0x00012148       LI R3 0
+0x00012150       BL task_create
 
-0x00011F70       CMP R1 0
-0x00011F74       BEQ init_scheduler_fail
+0x00012158       CMP R1 0
+0x0001215C       BEQ init_scheduler_fail
 
     ; ----------------------------------
     ; task A
@@ -10128,29 +10242,29 @@ init_scheduler:
     ;BEQ init_scheduler_fail
 
     ; Initialize the dynamic fork PID allocator after bootstrap tasks.
-0x00011F7C       LI R1 task_count
-0x00011F84       LI R2 2                     ; last task_pid+1 for now (task 0 and task 1) next id is 2
-0x00011F8C       STW R2 [R1]
+0x00012164       LI R1 task_count
+0x0001216C       LI R2 2                     ; last task_pid+1 for now (task 0 and task 1) next id is 2
+0x00012174       STW R2 [R1]
 
     ; ------------------------------------------------
     ; CURRENT_TASK = 0 - init 0 task idx to scheduler first
     ; ------------------------------------------------
 
-0x00011F90       LI R2 0
+0x00012178       LI R2 0
 ; macro: SET_CURR_TASK_IDX R2
-0x00011F98   LI R1 CURRENT_TASK
-0x00011FA0   STW R2 [R1]
+0x00012180   LI R1 CURRENT_TASK
+0x00012188   STW R2 [R1]
 
-0x00011FA4       POP LR
+0x0001218C       POP LR
 
     ;MOV SP R12 ;restore kernel SP after finsh dealing with tasks SPs
-0x00011FA8       RET
+0x00012190       RET
 
 
 init_scheduler_fail:
-0x00011FAC       DEBUG 99
+0x00012194       DEBUG 99
 halt:
-0x00011FB0       B halt
+0x00012198       B halt
 
 ; ================================================================
 ; SCHEDULE + SWITCH
@@ -10163,40 +10277,40 @@ schedule_and_switch:
     ; ------------------------------------------------
 
 ; macro: GET_CURR_TASK_IDX R2       ; R2 = old task index
-0x00011FB8   LI R1 CURRENT_TASK
-0x00011FC0   LDW R2 [R1]
+0x000121A0   LI R1 CURRENT_TASK
+0x000121A8   LDW R2 [R1]
 
     ; ------------------------------------------------
     ; Find next task
     ; ------------------------------------------------
 
-0x00011FC4       ADD R3 R2 1
+0x000121AC       ADD R3 R2 1
 
 wrap_check:
 
-0x00011FC8       CMP R3 MAX_TASKS     ;check if we processed all tasks in list - i
-0x00011FCC       BLT check_task
-0x00011FD4       LI R3 0              ;R3 next task (1) ;R2 current task (0) for eg
+0x000121B0       CMP R3 MAX_TASKS     ;check if we processed all tasks in list - i
+0x000121B4       BLT check_task
+0x000121BC       LI R3 0              ;R3 next task (1) ;R2 current task (0) for eg
 check_task:
     ; ------------------------------------------------
     ; Compute address of tasks[R3]
     ; ------------------------------------------------
-0x00011FDC       LI R4 TASK_SIZE
-0x00011FE4       MUL R5 R3 R4
-0x00011FE8       LI R6 tasks
-0x00011FF0       ADD R5 R5 R6               ; R5 = &tasks[R3]
+0x000121C4       LI R4 TASK_SIZE
+0x000121CC       MUL R5 R3 R4
+0x000121D0       LI R6 tasks
+0x000121D8       ADD R5 R5 R6               ; R5 = &tasks[R3]
 
     ; ------------------------------------------------
     ; Check READY state of this task
     ; ------------------------------------------------
 
-0x00011FF4       LDW R7 [R5 + TASK_STATE]
+0x000121DC       LDW R7 [R5 + TASK_STATE]
 
-0x00011FF8       CMP R7 1
-0x00011FFC       BEQ do_switch
+0x000121E0       CMP R7 1
+0x000121E4       BEQ do_switch
     ; if not ready go to next task in list
-0x00012004       ADD R3 R3 1
-0x00012008       B wrap_check
+0x000121EC       ADD R3 R3 1
+0x000121F0       B wrap_check
 
 ; R3 next task is ready - switch to it
 ; R2 current task
@@ -10216,21 +10330,21 @@ do_switch:
     ; to find the current page table base for validation of user pointers
     ;
 ; macro: SET_CURR_TASK_IDX R3
-0x00012010   LI R1 CURRENT_TASK
-0x00012018   STW R3 [R1]
-0x0001201C       MOV R8 R3
+0x000121F8   LI R1 CURRENT_TASK
+0x00012200   STW R3 [R1]
+0x00012204       MOV R8 R3
 
     ; ------------------------------------------------
     ; Compute old task address
     ; ------------------------------------------------
     ; R2 - index of old/current task - get to its structure in mem
 ; macro: GET_TASK_PTR R5, R2        ; R5 = &tasks[old], clobbers R3
-0x00012020   LI R1 TASK_SIZE
-0x00012028   MUL R3 R2 R1
-0x0001202C   LI R5 tasks
-0x00012034   ADD R5 R5 R3
-0x00012038       MOV R3 R8
-0x0001203C       MOV R9 R5                  ; preserve old task pointer for deferred reap
+0x00012208   LI R1 TASK_SIZE
+0x00012210   MUL R3 R2 R1
+0x00012214   LI R5 tasks
+0x0001221C   ADD R5 R5 R3
+0x00012220       MOV R3 R8
+0x00012224       MOV R9 R5                  ; preserve old task pointer for deferred reap
 
     ; ------------------------------------------------
     ; Save old task context pointers
@@ -10239,17 +10353,17 @@ do_switch:
     ; interrupted task SP is an explicit trapframe slot, so keep a copy
     ; in the task table for debugging and future user/kernel separation.
 
-0x00012040       LDW R7 [SP + TF_USP]
+0x00012228       LDW R7 [SP + TF_USP]
 ; macro: TASK_SET_USP R5, R7
-0x00012044   STW R7 [R5 + TASK_USP]
+0x0001222C   STW R7 [R5 + TASK_USP]
 
-0x00012048       MOV R7 SP
+0x00012230       MOV R7 SP
 ; macro: TASK_SET_KSP R5, R7
-0x0001204C   STW R7 [R5 + TASK_KSP]
+0x00012234   STW R7 [R5 + TASK_KSP]
 
 ; macro: TASK_SET_RESUME R5, RESUME_TRAP ;save it as it was stopped by usual trap/irq not in kernel's syscall
-0x00012050   LI R1 RESUME_TRAP
-0x00012058   STW R1 [R5 + TASK_RESUME]
+0x00012238   LI R1 RESUME_TRAP
+0x00012240   STW R1 [R5 + TASK_RESUME]
 
     ; ------------------------------------------------
     ; Compute new task address
@@ -10257,42 +10371,42 @@ do_switch:
     ; now work with next task R3 - its index (+1) typic
 
 ; macro: GET_TASK_PTR R5, R8        ; R5 = &tasks[new]
-0x0001205C   LI R1 TASK_SIZE
-0x00012064   MUL R3 R8 R1
-0x00012068   LI R5 tasks
-0x00012070   ADD R5 R5 R3
-0x00012074       MOV R3 R8
+0x00012244   LI R1 TASK_SIZE
+0x0001224C   MUL R3 R8 R1
+0x00012250   LI R5 tasks
+0x00012258   ADD R5 R5 R3
+0x0001225C       MOV R3 R8
 
     ; ------------------------------------------------
     ; Restore new task trap frame SP
     ; ------------------------------------------------
 
 ; macro: TASK_GET_PTBR R7, R5
-0x00012078   LDW R7 [R5 + TASK_PTBR]
-0x0001207C       SETPTBR R7              ; switch address space; VM flushes non-global TLB entries
+0x00012260   LDW R7 [R5 + TASK_PTBR]
+0x00012264       SETPTBR R7              ; switch address space; VM flushes non-global TLB entries
 
 ; macro: TASK_GET_KSP SP, R5
-0x00012080   LDW SP [R5 + TASK_KSP]
+0x00012268   LDW SP [R5 + TASK_KSP]
 
     ; SP now belongs to the new task, so it is safe to release an exiting
     ; old task's kernel stack and remaining address-space resources.
 ; macro: TASK_GET_STATE R7, R9
-0x00012084   LDW R7 [R9 + TASK_STATE]
-0x00012088       CMP R7 TASK_ZOMBIE
-0x0001208C       BNE switch_old_reaped
-0x00012094       PUSH R5
-0x00012098       MOV R1 R9
-0x0001209C       BL task_destroy
-0x000120A4       POP R5
+0x0001226C   LDW R7 [R9 + TASK_STATE]
+0x00012270       CMP R7 TASK_ZOMBIE
+0x00012274       BNE switch_old_reaped
+0x0001227C       PUSH R5
+0x00012280       MOV R1 R9
+0x00012284       BL task_destroy
+0x0001228C       POP R5
 
 switch_old_reaped:
 ; macro: TASK_GET_RESUME R7, R5
-0x000120A8   LDW R7 [R5 + TASK_RESUME]
-0x000120AC       CMP R7 RESUME_KERNEL
-0x000120B0       BEQ restore_kernel_context  ;select how to run new task - depending where it was stopped usual
+0x00012290   LDW R7 [R5 + TASK_RESUME]
+0x00012294       CMP R7 RESUME_KERNEL
+0x00012298       BEQ restore_kernel_context  ;select how to run new task - depending where it was stopped usual
                                 ; trap or in kernel inside a syscall
 
-0x000120B8       B trap_restore
+0x000122A0       B trap_restore
 
 ; ================================================================
 ; Callable scheduler for blocking inside syscall/device code.
@@ -10300,106 +10414,106 @@ switch_old_reaped:
 ; ================================================================
 
 schedule_call:
-0x000120C0       PUSH R1
-0x000120C4       PUSH R2
-0x000120C8       PUSH R3
-0x000120CC       PUSH R4
-0x000120D0       PUSH R5
-0x000120D4       PUSH R6
-0x000120D8       PUSH R7
-0x000120DC       PUSH R8
-0x000120E0       PUSH R9
-0x000120E4       PUSH R10
-0x000120E8       PUSH R11
-0x000120EC       PUSH R12
-0x000120F0       PUSH R14
-0x000120F4       PUSH R15
+0x000122A8       PUSH R1
+0x000122AC       PUSH R2
+0x000122B0       PUSH R3
+0x000122B4       PUSH R4
+0x000122B8       PUSH R5
+0x000122BC       PUSH R6
+0x000122C0       PUSH R7
+0x000122C4       PUSH R8
+0x000122C8       PUSH R9
+0x000122CC       PUSH R10
+0x000122D0       PUSH R11
+0x000122D4       PUSH R12
+0x000122D8       PUSH R14
+0x000122DC       PUSH R15
 
 ; macro: GET_CURR_TASK_IDX R2       ; R2 = old task index
-0x000120F8   LI R1 CURRENT_TASK
-0x00012100   LDW R2 [R1]
+0x000122E0   LI R1 CURRENT_TASK
+0x000122E8   LDW R2 [R1]
 
-0x00012104       ADD R3 R2 1
+0x000122EC       ADD R3 R2 1
 
 schedule_call_wrap_check:
-0x00012108       CMP R3 MAX_TASKS
-0x0001210C       BLT schedule_call_check_task
-0x00012114       LI R3 0
+0x000122F0       CMP R3 MAX_TASKS
+0x000122F4       BLT schedule_call_check_task
+0x000122FC       LI R3 0
                                 ; R3 idx of next task
 schedule_call_check_task:
-0x0001211C       MOV R8 R3
+0x00012304       MOV R8 R3
 ; macro: GET_TASK_PTR R5, R8        ; R5 = &tasks[R3] ptr on next task
-0x00012120   LI R1 TASK_SIZE
-0x00012128   MUL R3 R8 R1
-0x0001212C   LI R5 tasks
-0x00012134   ADD R5 R5 R3
-0x00012138       MOV R3 R8
+0x00012308   LI R1 TASK_SIZE
+0x00012310   MUL R3 R8 R1
+0x00012314   LI R5 tasks
+0x0001231C   ADD R5 R5 R3
+0x00012320       MOV R3 R8
 
 ; macro: TASK_GET_STATE R7, R5
-0x0001213C   LDW R7 [R5 + TASK_STATE]
-0x00012140       CMP R7 TASK_READY               ; check it can be run
-0x00012144       BEQ schedule_call_do_switch
+0x00012324   LDW R7 [R5 + TASK_STATE]
+0x00012328       CMP R7 TASK_READY               ; check it can be run
+0x0001232C       BEQ schedule_call_do_switch
 
-0x0001214C       ADD R3 R3 1
-0x00012150       B schedule_call_wrap_check
+0x00012334       ADD R3 R3 1
+0x00012338       B schedule_call_wrap_check
 
 schedule_call_do_switch:
 ; macro: SET_CURR_TASK_IDX R3            ; make next current (upd CURRENT_TASK)
-0x00012158   LI R1 CURRENT_TASK
-0x00012160   STW R3 [R1]
-0x00012164       MOV R8 R3
+0x00012340   LI R1 CURRENT_TASK
+0x00012348   STW R3 [R1]
+0x0001234C       MOV R8 R3
 
 ; macro: GET_TASK_PTR R5, R2        ; R5 = &tasks[old] (r2 old task idx), clobbers R3
-0x00012168   LI R1 TASK_SIZE
-0x00012170   MUL R3 R2 R1
-0x00012174   LI R5 tasks
-0x0001217C   ADD R5 R5 R3
-0x00012180       MOV R3 R8
+0x00012350   LI R1 TASK_SIZE
+0x00012358   MUL R3 R2 R1
+0x0001235C   LI R5 tasks
+0x00012364   ADD R5 R5 R3
+0x00012368       MOV R3 R8
 
-0x00012184       MOV R7 SP
+0x0001236C       MOV R7 SP
 ; macro: TASK_SET_KSP R5, R7        ; tasks[old].TASK_KSP = SP (when in trap)
-0x00012188   STW R7 [R5 + TASK_KSP]
+0x00012370   STW R7 [R5 + TASK_KSP]
 ; macro: TASK_SET_RESUME R5, RESUME_KERNEL
-0x0001218C   LI R1 RESUME_KERNEL
-0x00012194   STW R1 [R5 + TASK_RESUME]
+0x00012374   LI R1 RESUME_KERNEL
+0x0001237C   STW R1 [R5 + TASK_RESUME]
 
 ; macro: GET_TASK_PTR R5, R8        ; R5 = &tasks[new] (r3 new task idx)
-0x00012198   LI R1 TASK_SIZE
-0x000121A0   MUL R3 R8 R1
-0x000121A4   LI R5 tasks
-0x000121AC   ADD R5 R5 R3
-0x000121B0       MOV R3 R8
+0x00012380   LI R1 TASK_SIZE
+0x00012388   MUL R3 R8 R1
+0x0001238C   LI R5 tasks
+0x00012394   ADD R5 R5 R3
+0x00012398       MOV R3 R8
 
 ; macro: TASK_GET_PTBR R7, R5       ; load new task's page table
-0x000121B4   LDW R7 [R5 + TASK_PTBR]
-0x000121B8       SETPTBR R7
+0x0001239C   LDW R7 [R5 + TASK_PTBR]
+0x000123A0       SETPTBR R7
 
 ; macro: TASK_GET_KSP SP, R5        ;restore new task KSP
-0x000121BC   LDW SP [R5 + TASK_KSP]
+0x000123A4   LDW SP [R5 + TASK_KSP]
 ; macro: TASK_GET_RESUME R7, R5     ;check if where new task was stopeed before
-0x000121C0   LDW R7 [R5 + TASK_RESUME]
-0x000121C4       CMP R7 RESUME_KERNEL
-0x000121C8       BEQ restore_kernel_context
+0x000123A8   LDW R7 [R5 + TASK_RESUME]
+0x000123AC       CMP R7 RESUME_KERNEL
+0x000123B0       BEQ restore_kernel_context
 
-0x000121D0       B trap_restore              ; if new task was not stopped in kernel side - do usual via SRET
+0x000123B8       B trap_restore              ; if new task was not stopped in kernel side - do usual via SRET
 
 restore_kernel_context:         ;in case new task was stopped in kernel jump to it via RET
-0x000121D8       DISABLEINT                  ; RET does jump by LR(R15)
-0x000121DC       POP R15                     ; LR=pc of next instuction of BL shedule_call in sys_read/write eg
-0x000121E0       POP R14                     ; (in kernel)
-0x000121E4       POP R12                     ; DI - to avoid int nesting
-0x000121E8       POP R11
-0x000121EC       POP R10
-0x000121F0       POP R9
-0x000121F4       POP R8
-0x000121F8       POP R7
-0x000121FC       POP R6
-0x00012200       POP R5
-0x00012204       POP R4
-0x00012208       POP R3
-0x0001220C       POP R2
-0x00012210       POP R1
-0x00012214       RET
+0x000123C0       DISABLEINT                  ; RET does jump by LR(R15)
+0x000123C4       POP R15                     ; LR=pc of next instuction of BL shedule_call in sys_read/write eg
+0x000123C8       POP R14                     ; (in kernel)
+0x000123CC       POP R12                     ; DI - to avoid int nesting
+0x000123D0       POP R11
+0x000123D4       POP R10
+0x000123D8       POP R9
+0x000123DC       POP R8
+0x000123E0       POP R7
+0x000123E4       POP R6
+0x000123E8       POP R5
+0x000123EC       POP R4
+0x000123F0       POP R3
+0x000123F4       POP R2
+0x000123F8       POP R1
+0x000123FC       RET
 ; ================================================================
 ; Memory and user space layout
 ; ================================================================
@@ -10453,135 +10567,135 @@ page_bitmap:
 ;================================================================
 
 page_alloc0:
-0x000122A8       PUSH  R5
-0x000122AC       PUSH  R6
-0x000122B0       PUSH  R7
-0x000122B4       PUSH  R8
-0x000122B8       PUSH  R9
+0x00012490       PUSH  R5
+0x00012494       PUSH  R6
+0x00012498       PUSH  R7
+0x0001249C       PUSH  R8
+0x000124A0       PUSH  R9
 
-0x000122BC       LI R2 0                  ; page index
+0x000124A4       LI R2 0                  ; page index
 
 pa_loop:
-0x000122C4       LI R1 MAX_PHYS_PAGES
+0x000124AC       LI R1 MAX_PHYS_PAGES
 
-0x000122CC       CMP R2 R1
-0x000122D0       BGE pa_fail                 ; if we've checked all pages, fail
+0x000124B4       CMP R2 R1
+0x000124B8       BGE pa_fail                 ; if we've checked all pages, fail
 
     ; byte = index / 8
 
-0x000122D8       MOV R3 R2
-0x000122DC       SHR R3 R3 3                 ; divide by 8 to get byte index in bitmap
+0x000124C0       MOV R3 R2
+0x000124C4       SHR R3 R3 3                 ; divide by 8 to get byte index in bitmap
 
     ; bit = index & 7
 
-0x000122E0       MOV R4 R2
-0x000122E4       AND R4 R4 7                 ; modulo 8 to get bit index within the byte
+0x000124C8       MOV R4 R2
+0x000124CC       AND R4 R4 7                 ; modulo 8 to get bit index within the byte
 
     ; load bitmap byte
 
-0x000122E8       LI R5 page_bitmap
-0x000122F0       ADD R5 R5 R3                ; r3 is byte index, add to bitmap base
+0x000124D0       LI R5 page_bitmap
+0x000124D8       ADD R5 R5 R3                ; r3 is byte index, add to bitmap base
                                 ; to get address of byte containing this page's bit
 
-0x000122F4       LDB R6 [R5]                 ; load the byte containing the bit for this page
+0x000124DC       LDB R6 [R5]                 ; load the byte containing the bit for this page
 
     ; mask = 1 << bit
 
-0x000122F8       LI R7 1
-0x00012300       SHL R7 R7 R4                ; create a mask with a 1 in the position of the bit for this page
+0x000124E0       LI R7 1
+0x000124E8       SHL R7 R7 R4                ; create a mask with a 1 in the position of the bit for this page
 
     ; allocated ?
 
-0x00012304       AND R8 R6 R7                ; R8 = R6 & R7, will be 0 if the bit is not set (page is free),
+0x000124EC       AND R8 R6 R7                ; R8 = R6 & R7, will be 0 if the bit is not set (page is free),
                                 ; non-zero if allocated
-0x00012308       CMP R8 0
-0x0001230C       BEQ pa_found                ; if bit is 0, page is free
+0x000124F0       CMP R8 0
+0x000124F4       BEQ pa_found                ; if bit is 0, page is free
 
-0x00012314       ADD R2 R2 1                 ; increment page index and check next page
-0x00012318       B pa_loop
+0x000124FC       ADD R2 R2 1                 ; increment page index and check next page
+0x00012500       B pa_loop
 
 pa_found:
 
     ; mark page allocated
 
-0x00012320       OR  R6 R6 R7
-0x00012324       STB R6 [R5]
+0x00012508       OR  R6 R6 R7
+0x0001250C       STB R6 [R5]
 
     ; physical address = PAGE_ALLOC_BASE + page_index * PAGE_SIZE
 
-0x00012328       LI  R9 PAGE_ALLOC_BASE
+0x00012510       LI  R9 PAGE_ALLOC_BASE
 
-0x00012330       MOV R1 R2
-0x00012334       SHL R1 R1 12          ; page_index * 4096
+0x00012518       MOV R1 R2
+0x0001251C       SHL R1 R1 12          ; page_index * 4096
 
-0x00012338       ADD R1 R1 R9
+0x00012520       ADD R1 R1 R9
 
-0x0001233C       POP R9
-0x00012340       POP R8
-0x00012344       POP R7
-0x00012348       POP R6
-0x0001234C       POP R5
+0x00012524       POP R9
+0x00012528       POP R8
+0x0001252C       POP R7
+0x00012530       POP R6
+0x00012534       POP R5
 
-0x00012350       RET
+0x00012538       RET
 
 pa_fail:
 
-0x00012354       LI R1 0                     ; no free pages
+0x0001253C       LI R1 0                     ; no free pages
 
-0x0001235C       POP R9
-0x00012360       POP R8
-0x00012364       POP R7
-0x00012368       POP R6
-0x0001236C       POP R5
-0x00012370       RET
+0x00012544       POP R9
+0x00012548       POP R8
+0x0001254C       POP R7
+0x00012550       POP R6
+0x00012554       POP R5
+0x00012558       RET
 
 
 ;new page allocation routine with refcounts and bitmap for 128 pages of 4KB each (512KB total)
 
 page_alloc:
-0x00012374       PUSH R6
-0x00012378       PUSH R7
-0x0001237C       PUSH R8
-0x00012380       PUSH R9
+0x0001255C       PUSH R6
+0x00012560       PUSH R7
+0x00012564       PUSH R8
+0x00012568       PUSH R9
 
-0x00012384       LI R2 0                     ; page index
+0x0001256C       LI R2 0                     ; page index
 
 pa1_loop:
-0x0001238C       LI R1 MAX_PHYS_PAGES
-0x00012394       CMP R2 R1
-0x00012398       BGE pa1_fail
+0x00012574       LI R1 MAX_PHYS_PAGES
+0x0001257C       CMP R2 R1
+0x00012580       BGE pa1_fail
 
-0x000123A0       LI R1 page_refcounts
+0x00012588       LI R1 page_refcounts
     ;ADD R5 R1 R2               ; address of refcount for this page
-0x000123A8       LDB R6 [R1 + R2]           ; load refcount
-0x000123AC       CMP R6 0
-0x000123B0       BEQ pa1_found
+0x00012590       LDB R6 [R1 + R2]           ; load refcount
+0x00012594       CMP R6 0
+0x00012598       BEQ pa1_found
 
-0x000123B8       ADD R2 R2 1
-0x000123BC       B pa1_loop
+0x000125A0       ADD R2 R2 1
+0x000125A4       B pa1_loop
 
 pa1_found:
-0x000123C4       LI R6 1
-0x000123CC       STB R6 [R1 + R2]          ; set refcount = 1
+0x000125AC       LI R6 1
+0x000125B4       STB R6 [R1 + R2]          ; set refcount = 1
 
-0x000123D0       LI R9 PAGE_ALLOC_BASE
-0x000123D8       MOV R1 R2
-0x000123DC       SHL R1 R1 12                ; index * PAGE_SIZE (4kB)
-0x000123E0       ADD R1 R1 R9                ; physical address = PAGE_ALLOC_BASE + page_index * PAGE_SIZE
+0x000125B8       LI R9 PAGE_ALLOC_BASE
+0x000125C0       MOV R1 R2
+0x000125C4       SHL R1 R1 12                ; index * PAGE_SIZE (4kB)
+0x000125C8       ADD R1 R1 R9                ; physical address = PAGE_ALLOC_BASE + page_index * PAGE_SIZE
 
-0x000123E4       POP R9
-0x000123E8       POP R8
-0x000123EC       POP R7
-0x000123F0       POP R6                     ; R1 = physical address of allocated page
-0x000123F4       RET
+0x000125CC       POP R9
+0x000125D0       POP R8
+0x000125D4       POP R7
+0x000125D8       POP R6                     ; R1 = physical address of allocated page
+0x000125DC       RET
 
 pa1_fail:
-0x000123F8       LI R1 0                     ; no free pages
-0x00012400       POP R9
-0x00012404       POP R8
-0x00012408       POP R7
-0x0001240C       POP R6
-0x00012410       RET
+0x000125E0       LI R1 0                     ; no free pages
+0x000125E8       POP R9
+0x000125EC       POP R8
+0x000125F0       POP R7
+0x000125F4       POP R6
+0x000125F8       RET
 
 ;=================================================================
 ; page_get - increment refcount for a physical page
@@ -10592,30 +10706,30 @@ pa1_fail:
 page_get:
     ; R1 = physical address
     ; Returns nothing; ignores invalid addresses
-0x00012414       CMP R1 0
-0x00012418       BEQ page_get_done
+0x000125FC       CMP R1 0
+0x00012600       BEQ page_get_done
 
     ; Check lower bound
-0x00012420       LI R2 PAGE_ALLOC_BASE
-0x00012428       CMP R1 R2
-0x0001242C       BLT page_get_done
+0x00012608       LI R2 PAGE_ALLOC_BASE
+0x00012610       CMP R1 R2
+0x00012614       BLT page_get_done
 
     ; Check upper bound (exclusive)
-0x00012434       LI R2 PAGE_ALLOC_END
-0x0001243C       CMP R1 R2
-0x00012440       BGE page_get_done
+0x0001261C       LI R2 PAGE_ALLOC_END
+0x00012624       CMP R1 R2
+0x00012628       BGE page_get_done
 
     ; Calculate index
-0x00012448       LI R2 PAGE_ALLOC_BASE
-0x00012450       SUB R2 R1 R2       ; R1 pa
-0x00012454       SHR R2 R2 12       ; R2 = page index in refcounts array
-0x00012458       LI R3 page_refcounts
-0x00012460       ADD R3 R3 R2
-0x00012464       LDB R4 [R3]
-0x00012468       ADD R4 R4 1                 ; increment refcount
-0x0001246C       STB R4 [R3]
+0x00012630       LI R2 PAGE_ALLOC_BASE
+0x00012638       SUB R2 R1 R2       ; R1 pa
+0x0001263C       SHR R2 R2 12       ; R2 = page index in refcounts array
+0x00012640       LI R3 page_refcounts
+0x00012648       ADD R3 R3 R2
+0x0001264C       LDB R4 [R3]
+0x00012650       ADD R4 R4 1                 ; increment refcount
+0x00012654       STB R4 [R3]
 page_get_done:
-0x00012470       RET
+0x00012658       RET
 
 ;=================================================================
 ; page_put - decrement refcount for a physical page
@@ -10625,30 +10739,30 @@ page_get_done:
 
 page_put:
     ; R1 = physical address
-0x00012474       CMP R1 0                        ;if address is 0 - ignore
-0x00012478       BEQ page_put_done
+0x0001265C       CMP R1 0                        ;if address is 0 - ignore
+0x00012660       BEQ page_put_done
 
-0x00012480       LI R2 PAGE_ALLOC_BASE           ;check R1 is valid
-0x00012488       CMP R1 R2
-0x0001248C       BLT page_put_done
+0x00012668       LI R2 PAGE_ALLOC_BASE           ;check R1 is valid
+0x00012670       CMP R1 R2
+0x00012674       BLT page_put_done
 
-0x00012494       LI R2 PAGE_ALLOC_END
-0x0001249C       CMP R1 R2
-0x000124A0       BGE page_put_done
+0x0001267C       LI R2 PAGE_ALLOC_END
+0x00012684       CMP R1 R2
+0x00012688       BGE page_put_done
 
-0x000124A8       LI R2 PAGE_ALLOC_BASE
-0x000124B0       SUB R2 R1 R2
-0x000124B4       SHR R2 R2 12        ; R2 = page index in refcounts array
-0x000124B8       LI R3 page_refcounts
-0x000124C0       ADD R3 R3 R2
-0x000124C4       LDB R4 [R3]
-0x000124C8       CMP R4 0
-0x000124CC       BEQ page_put_done               ;if refcount already 0 - ignore it was freed already
-0x000124D4       SUB R4 R4 1                     ;decrement refcount
-0x000124D8       STB R4 [R3]
+0x00012690       LI R2 PAGE_ALLOC_BASE
+0x00012698       SUB R2 R1 R2
+0x0001269C       SHR R2 R2 12        ; R2 = page index in refcounts array
+0x000126A0       LI R3 page_refcounts
+0x000126A8       ADD R3 R3 R2
+0x000126AC       LDB R4 [R3]
+0x000126B0       CMP R4 0
+0x000126B4       BEQ page_put_done               ;if refcount already 0 - ignore it was freed already
+0x000126BC       SUB R4 R4 1                     ;decrement refcount
+0x000126C0       STB R4 [R3]
     ; If refcount becomes 0, the page is now free (no further action needed)
 page_put_done:
-0x000124DC       RET
+0x000126C4       RET
 
 ;==============================================================================
 ; TABLE-BASED PAGE MANAGEMENT (for multi-page executables)
@@ -10673,100 +10787,100 @@ page_put_done:
 ; On failure, all allocated pages are freed automatically.
 ;------------------------------------------------------------------------------
 pages_allocate_table:
-0x000124E0       PUSH LR
-0x000124E4       PUSH R8
-0x000124E8       PUSH R9
-0x000124EC       PUSH R10
-0x000124F0       PUSH R11
-0x000124F4       PUSH R12
+0x000126C8       PUSH LR
+0x000126CC       PUSH R8
+0x000126D0       PUSH R9
+0x000126D4       PUSH R10
+0x000126D8       PUSH R11
+0x000126DC       PUSH R12
 
-0x000124F8       MOV R8 R1                 ; file size
-0x000124FC       LI  R2 PAGE_SIZE
+0x000126E0       MOV R8 R1                 ; file size
+0x000126E4       LI  R2 PAGE_SIZE
     ; compute num_pages = ceil(size / PAGE_SIZE)
-0x00012504       ADD R1 R8 R2
-0x00012508       SUB R1 R1 1               ; (fsz + 4095) / 4096
-0x0001250C       DIV R1 R1 R2              ; R1 = count
-0x00012510       MOV R9 R1                 ; save count
+0x000126EC       ADD R1 R8 R2
+0x000126F0       SUB R1 R1 1               ; (fsz + 4095) / 4096
+0x000126F4       DIV R1 R1 R2              ; R1 = count
+0x000126F8       MOV R9 R1                 ; save count
 
     ; ---- allocate table page ----
-0x00012514       BL page_alloc
-0x0001251C       CMP R1 0
-0x00012520       BEQ table_alloc_fail
-0x00012528       MOV R10 R1                ; table PA
-0x0001252C       LI R3 PAGE_SIZE
-0x00012534       BL mem_zero               ; zero table
-0x0001253C       STW R9 [R10]              ; store count
+0x000126FC       BL page_alloc
+0x00012704       CMP R1 0
+0x00012708       BEQ table_alloc_fail
+0x00012710       MOV R10 R1                ; table PA
+0x00012714       LI R3 PAGE_SIZE
+0x0001271C       BL mem_zero               ; zero table
+0x00012724       STW R9 [R10]              ; store count
 
     ; ---- allocate code pages and fill table ----
-0x00012540       LI R11 0                  ; index
-0x00012548       LI R12 0                  ; error flag
+0x00012728       LI R11 0                  ; index
+0x00012730       LI R12 0                  ; error flag
 alloc_table_loop:
-0x00012550       CMP R11 R9
-0x00012554       BGE alloc_table_done
-0x0001255C       BL page_alloc             ;get new page
-0x00012564       CMP R1 0
-0x00012568       BEQ alloc_table_fail
-0x00012570       SHL R3 R11 2
-0x00012574       ADD R4 R10 R3
-0x00012578       ADD R4 R4 4
-0x0001257C       STW R1 [R4]               ; store R1 - new PA at table[4 + i*4]
-0x00012580       ADD R11 R11 1
-0x00012584       B alloc_table_loop
+0x00012738       CMP R11 R9
+0x0001273C       BGE alloc_table_done
+0x00012744       BL page_alloc             ;get new page
+0x0001274C       CMP R1 0
+0x00012750       BEQ alloc_table_fail
+0x00012758       SHL R3 R11 2
+0x0001275C       ADD R4 R10 R3
+0x00012760       ADD R4 R4 4
+0x00012764       STW R1 [R4]               ; store R1 - new PA at table[4 + i*4]
+0x00012768       ADD R11 R11 1
+0x0001276C       B alloc_table_loop
 alloc_table_done:
     ; success
-0x0001258C       MOV R1 R10                ; table PA
-0x00012590       MOV R2 R9                 ; count
-0x00012594       LI R3 0                   ; success
-0x0001259C       POP R12
-0x000125A0       POP R11
-0x000125A4       POP R10
-0x000125A8       POP R9
-0x000125AC       POP R8
-0x000125B0       POP LR
-0x000125B4       RET
+0x00012774       MOV R1 R10                ; table PA
+0x00012778       MOV R2 R9                 ; count
+0x0001277C       LI R3 0                   ; success
+0x00012784       POP R12
+0x00012788       POP R11
+0x0001278C       POP R10
+0x00012790       POP R9
+0x00012794       POP R8
+0x00012798       POP LR
+0x0001279C       RET
 
 alloc_table_fail:
     ; free all already allocated code pages and the table
-0x000125B8       MOV R12 R11               ; number allocated so far
-0x000125BC       LI R11 0
+0x000127A0       MOV R12 R11               ; number allocated so far
+0x000127A4       LI R11 0
 rollback_loop:
-0x000125C4       CMP R11 R12
-0x000125C8       BGE rollback_done
-0x000125D0       SHL R3 R11 2
-0x000125D4       ADD R4 R10 R3
-0x000125D8       ADD R4 R4 4
-0x000125DC       LDW R1 [R4]
-0x000125E0       CMP R1 0
-0x000125E4       BEQ rollback_next
-0x000125EC       BL page_put
+0x000127AC       CMP R11 R12
+0x000127B0       BGE rollback_done
+0x000127B8       SHL R3 R11 2
+0x000127BC       ADD R4 R10 R3
+0x000127C0       ADD R4 R4 4
+0x000127C4       LDW R1 [R4]
+0x000127C8       CMP R1 0
+0x000127CC       BEQ rollback_next
+0x000127D4       BL page_put
 rollback_next:
-0x000125F4       ADD R11 R11 1
-0x000125F8       B rollback_loop
+0x000127DC       ADD R11 R11 1
+0x000127E0       B rollback_loop
 rollback_done:
-0x00012600       MOV R1 R10
-0x00012604       BL page_put               ; free table
-0x0001260C       LI R1 0
-0x00012614       LI R2 0
-0x0001261C       LI R3 ERR_NOMEM
-0x00012624       POP R12
-0x00012628       POP R11
-0x0001262C       POP R10
-0x00012630       POP R9
-0x00012634       POP R8
-0x00012638       POP LR
-0x0001263C       RET
+0x000127E8       MOV R1 R10
+0x000127EC       BL page_put               ; free table
+0x000127F4       LI R1 0
+0x000127FC       LI R2 0
+0x00012804       LI R3 ERR_NOMEM
+0x0001280C       POP R12
+0x00012810       POP R11
+0x00012814       POP R10
+0x00012818       POP R9
+0x0001281C       POP R8
+0x00012820       POP LR
+0x00012824       RET
 
 table_alloc_fail:
-0x00012640       LI R1 0
-0x00012648       LI R2 0
-0x00012650       LI R3 ERR_NOMEM
-0x00012658       POP R12
-0x0001265C       POP R11
-0x00012660       POP R10
-0x00012664       POP R9
-0x00012668       POP R8
-0x0001266C       POP LR
-0x00012670       RET
+0x00012828       LI R1 0
+0x00012830       LI R2 0
+0x00012838       LI R3 ERR_NOMEM
+0x00012840       POP R12
+0x00012844       POP R11
+0x00012848       POP R10
+0x0001284C       POP R9
+0x00012850       POP R8
+0x00012854       POP LR
+0x00012858       RET
 
 ;------------------------------------------------------------------------------
 ; pages_free_table - Free a table and all its code pages.
@@ -10775,38 +10889,38 @@ table_alloc_fail:
 ; OUT:  none
 ;------------------------------------------------------------------------------
 pages_free_table:
-0x00012674       PUSH LR
-0x00012678       PUSH R8
-0x0001267C       PUSH R9
-0x00012680       PUSH R10
+0x0001285C       PUSH LR
+0x00012860       PUSH R8
+0x00012864       PUSH R9
+0x00012868       PUSH R10
 
-0x00012684       CMP R1 0
-0x00012688       BEQ free_table_done
-0x00012690       MOV R8 R1                 ; table PA
-0x00012694       LDW R9 [R8]               ; count
-0x00012698       LI R10 0
+0x0001286C       CMP R1 0
+0x00012870       BEQ free_table_done
+0x00012878       MOV R8 R1                 ; table PA
+0x0001287C       LDW R9 [R8]               ; count
+0x00012880       LI R10 0
 free_table_loop:
-0x000126A0       CMP R10 R9
-0x000126A4       BGE free_table_done_pages
-0x000126AC       SHL R3 R10 2
-0x000126B0       ADD R4 R8 R3
-0x000126B4       ADD R4 R4 4
-0x000126B8       LDW R1 [R4]
-0x000126BC       CMP R1 0
-0x000126C0       BEQ free_table_next
-0x000126C8       BL page_put
+0x00012888       CMP R10 R9
+0x0001288C       BGE free_table_done_pages
+0x00012894       SHL R3 R10 2
+0x00012898       ADD R4 R8 R3
+0x0001289C       ADD R4 R4 4
+0x000128A0       LDW R1 [R4]
+0x000128A4       CMP R1 0
+0x000128A8       BEQ free_table_next
+0x000128B0       BL page_put
 free_table_next:
-0x000126D0       ADD R10 R10 1
-0x000126D4       B free_table_loop
+0x000128B8       ADD R10 R10 1
+0x000128BC       B free_table_loop
 free_table_done_pages:
-0x000126DC       MOV R1 R8
-0x000126E0       BL page_put               ; free the table page itself
+0x000128C4       MOV R1 R8
+0x000128C8       BL page_put               ; free the table page itself
 free_table_done:
-0x000126E8       POP R10
-0x000126EC       POP R9
-0x000126F0       POP R8
-0x000126F4       POP LR
-0x000126F8       RET
+0x000128D0       POP R10
+0x000128D4       POP R9
+0x000128D8       POP R8
+0x000128DC       POP LR
+0x000128E0       RET
 
 ;------------------------------------------------------------------------------
 ; pages_map_table - Map all code pages from a table to consecutive virtual addresses.
@@ -10821,48 +10935,48 @@ free_table_done:
 ; Clobbers: R5-R11
 ;------------------------------------------------------------------------------
 pages_map_table:
-0x000126FC       PUSH LR
-0x00012700       PUSH R5
-0x00012704       PUSH R6
-0x00012708       PUSH R7
-0x0001270C       PUSH R8
-0x00012710       PUSH R9
-0x00012714       PUSH R10
-0x00012718       PUSH R11
+0x000128E4       PUSH LR
+0x000128E8       PUSH R5
+0x000128EC       PUSH R6
+0x000128F0       PUSH R7
+0x000128F4       PUSH R8
+0x000128F8       PUSH R9
+0x000128FC       PUSH R10
+0x00012900       PUSH R11
 
-0x0001271C       MOV R8 R1                 ; table PA
-0x00012720       MOV R9 R2                 ; PTBR
-0x00012724       MOV R10 R3                ; VA start
-0x00012728       MOV R11 R4                ; flags
-0x0001272C       LDW R6 [R8]               ; count
-0x00012730       LI R7 0
+0x00012904       MOV R8 R1                 ; table PA
+0x00012908       MOV R9 R2                 ; PTBR
+0x0001290C       MOV R10 R3                ; VA start
+0x00012910       MOV R11 R4                ; flags
+0x00012914       LDW R6 [R8]               ; count
+0x00012918       LI R7 0
 map_table_loop:
-0x00012738       CMP R7 R6
-0x0001273C       BGE map_table_done
-0x00012744       SHL R3 R7 2
-0x00012748       ADD R4 R8 R3
-0x0001274C       ADD R4 R4 4
-0x00012750       LDW R5 [R4]            ; physical address
-0x00012754       MOV R1 R9                 ; PTBR
-0x00012758       LI  R3 PAGE_SIZE
-0x00012760       MUL R3 R7 R3              ; offset = index * PAGE_SIZE
-0x00012764       MOV R2 R10
-0x00012768       ADD R2 R2 R3              ; VA for this page
-0x0001276C       MOV R3 R5                 ; restore physical page after calculating VA offset
-0x00012770       MOV R4 R11
-0x00012774       BL map_page_rt
-0x0001277C       ADD R7 R7 1
-0x00012780       B map_table_loop
+0x00012920       CMP R7 R6
+0x00012924       BGE map_table_done
+0x0001292C       SHL R3 R7 2
+0x00012930       ADD R4 R8 R3
+0x00012934       ADD R4 R4 4
+0x00012938       LDW R5 [R4]            ; physical address
+0x0001293C       MOV R1 R9                 ; PTBR
+0x00012940       LI  R3 PAGE_SIZE
+0x00012948       MUL R3 R7 R3              ; offset = index * PAGE_SIZE
+0x0001294C       MOV R2 R10
+0x00012950       ADD R2 R2 R3              ; VA for this page
+0x00012954       MOV R3 R5                 ; restore physical page after calculating VA offset
+0x00012958       MOV R4 R11
+0x0001295C       BL map_page_rt
+0x00012964       ADD R7 R7 1
+0x00012968       B map_table_loop
 map_table_done:
-0x00012788       POP R11
-0x0001278C       POP R10
-0x00012790       POP R9
-0x00012794       POP R8
-0x00012798       POP R7
-0x0001279C       POP R6
-0x000127A0       POP R5
-0x000127A4       POP LR
-0x000127A8       RET
+0x00012970       POP R11
+0x00012974       POP R10
+0x00012978       POP R9
+0x0001297C       POP R8
+0x00012980       POP R7
+0x00012984       POP R6
+0x00012988       POP R5
+0x0001298C       POP LR
+0x00012990       RET
 
 
 ;================================================================
@@ -10872,62 +10986,62 @@ map_table_done:
 ;================================================================
 
 page_free0:
-0x000127AC       PUSH  R5
-0x000127B0       PUSH  R6
-0x000127B4       PUSH  R7
-0x000127B8       PUSH  R8
-0x000127BC       PUSH  R9
+0x00012994       PUSH  R5
+0x00012998       PUSH  R6
+0x0001299C       PUSH  R7
+0x000129A0       PUSH  R8
+0x000129A4       PUSH  R9
 
 
-0x000127C0       LI R2 PAGE_ALLOC_BASE
-0x000127C8       SUB R3 R1 R2         ; calculate offset from base
+0x000129A8       LI R2 PAGE_ALLOC_BASE
+0x000129B0       SUB R3 R1 R2         ; calculate offset from base
 
-0x000127CC       SHR R3 R3 12         ; page index = (addr - BASE)/4096
+0x000129B4       SHR R3 R3 12         ; page index = (addr - BASE)/4096
 
-0x000127D0       MOV R4 R3
-0x000127D4       SHR R4 R4 3          ; byte index in bitmap = page index / 8
+0x000129B8       MOV R4 R3
+0x000129BC       SHR R4 R4 3          ; byte index in bitmap = page index / 8
 
-0x000127D8       MOV R5 R3
-0x000127DC       AND R5 R5 7          ; bit index in byte = page index % 8
+0x000129C0       MOV R5 R3
+0x000129C4       AND R5 R5 7          ; bit index in byte = page index % 8
 
-0x000127E0       LI R6 page_bitmap
-0x000127E8       ADD R6 R6 R4         ; address of byte in bitmap containing this page's bit
+0x000129C8       LI R6 page_bitmap
+0x000129D0       ADD R6 R6 R4         ; address of byte in bitmap containing this page's bit
 
-0x000127EC       LDB R7 [R6]
+0x000129D4       LDB R7 [R6]
 
-0x000127F0       LI R8 1
-0x000127F8       SHL R8 R8 R5         ; mask for this page's bit
+0x000129D8       LI R8 1
+0x000129E0       SHL R8 R8 R5         ; mask for this page's bit
 
-0x000127FC       NOT R8 R8            ; invert mask to have 0 in the page's bit position and 1s elsewhere
+0x000129E4       NOT R8 R8            ; invert mask to have 0 in the page's bit position and 1s elsewhere
 
-0x00012800       AND R7 R7 R8         ; clear the bit to mark the page as free by ANDing with the inverted mask
+0x000129E8       AND R7 R7 R8         ; clear the bit to mark the page as free by ANDing with the inverted mask
                          ; which has a 0 in the position of the page's bit
 
 
-0x00012804       STB R7 [R6]          ; store the updated byte with the cleared bit back to the bitmap
+0x000129EC       STB R7 [R6]          ; store the updated byte with the cleared bit back to the bitmap
 
-0x00012808       POP R9
-0x0001280C       POP R8
-0x00012810       POP R7
-0x00012814       POP R6
-0x00012818       POP R5
-0x0001281C       RET
+0x000129F0       POP R9
+0x000129F4       POP R8
+0x000129F8       POP R7
+0x000129FC       POP R6
+0x00012A00       POP R5
+0x00012A04       RET
 
 ;=================================================================
 ; Zero out a page of memory at the given address (R1) R3 = PAGE_SIZE / amount to zero out
 ;=================================================================
 
 mem_zero:
-0x00012820       LI R2 0
+0x00012A08       LI R2 0
 pz_loop:
-0x00012828       CMP R3 0
-0x0001282C       BEQ pz_done
-0x00012834       STB R2 [R1]
-0x00012838       ADD R1 R1 1
-0x0001283C       SUB R3 R3 1
-0x00012840       B pz_loop
+0x00012A10       CMP R3 0
+0x00012A14       BEQ pz_done
+0x00012A1C       STB R2 [R1]
+0x00012A20       ADD R1 R1 1
+0x00012A24       SUB R3 R3 1
+0x00012A28       B pz_loop
 pz_done:
-0x00012848       RET
+0x00012A30       RET
 
 ;=================================================================
 ; memory copy at the given address (R1)<(R2) R3 = amount
@@ -10936,16 +11050,16 @@ pz_done:
 memcpy:
 
 cpy_loop:
-0x0001284C       CMP R3 0
-0x00012850       BEQ cpy_done
-0x00012858       LDB R4 [R2]
-0x0001285C       STB R4 [R1]
-0x00012860       ADD R1 R1 1
-0x00012864       ADD R2 R2 1
-0x00012868       SUB R3 R3 1
-0x0001286C       B cpy_loop
+0x00012A34       CMP R3 0
+0x00012A38       BEQ cpy_done
+0x00012A40       LDB R4 [R2]
+0x00012A44       STB R4 [R1]
+0x00012A48       ADD R1 R1 1
+0x00012A4C       ADD R2 R2 1
+0x00012A50       SUB R3 R3 1
+0x00012A54       B cpy_loop
 cpy_done:
-0x00012874       RET
+0x00012A5C       RET
 
 ; ================================================================
 ; Copy a memory page (or other multiple of 4 bytes) by physical address.
@@ -10957,17 +11071,17 @@ cpy_done:
 page_copy:
 
 page_copy_loop:
-0x00012878       CMP R3 0
-0x0001287C       BEQ page_copy_done
-0x00012884       LDW R4 [R1]
-0x00012888       STW R4 [R2]
-0x0001288C       ADD R1 R1 4
-0x00012890       ADD R2 R2 4
-0x00012894       SUB R3 R3 4
-0x00012898       B page_copy_loop
+0x00012A60       CMP R3 0
+0x00012A64       BEQ page_copy_done
+0x00012A6C       LDW R4 [R1]
+0x00012A70       STW R4 [R2]
+0x00012A74       ADD R1 R1 4
+0x00012A78       ADD R2 R2 4
+0x00012A7C       SUB R3 R3 4
+0x00012A80       B page_copy_loop
 
 page_copy_done:
-0x000128A0       RET
+0x00012A88       RET
 
 ; ================================================================
 ; Task management
@@ -10993,121 +11107,121 @@ task_count:
 
 task_create:
 
-0x00012DA8       PUSH LR
+0x00012F90       PUSH LR
 
-0x00012DAC       MOV R8 R1          ; entry
-0x00012DB0       MOV R9 R2          ; pid
-0x00012DB4       LI R10 0           ; task pointer, kept zero until task_alloc succeeds
+0x00012F94       MOV R8 R1          ; entry
+0x00012F98       MOV R9 R2          ; pid
+0x00012F9C       LI R10 0           ; task pointer, kept zero until task_alloc succeeds
 
     ; ----------------------------------
     ; allocate task slot
     ; ----------------------------------
 
-0x00012DBC       BL task_alloc       ; R1 = task pointer or 0 if no free slots
+0x00012FA4       BL task_alloc       ; R1 = task pointer or 0 if no free slots
 
-0x00012DC4       CMP R1 0
-0x00012DC8       BEQ task_create_fail
+0x00012FAC       CMP R1 0
+0x00012FB0       BEQ task_create_fail
 
-0x00012DD0       MOV R10 R1         ; R10 = task pointer
+0x00012FB8       MOV R10 R1         ; R10 = task pointer
 
     ; A recycled slot may still contain pointers from its previous owner.
     ; Clear it before recording resources so failure cleanup is reliable.
-0x00012DD4       MOV R1 R10
-0x00012DD8       LI R3 TASK_SIZE
-0x00012DE0       BL mem_zero
+0x00012FBC       MOV R1 R10
+0x00012FC0       LI R3 TASK_SIZE
+0x00012FC8       BL mem_zero
 ; macro: TASK_SET_PC R10, R8
-0x00012DE8   STW R8 [R10 + TASK_PC]
+0x00012FD0   STW R8 [R10 + TASK_PC]
 ; macro: TASK_SET_PID R10, R9
-0x00012DEC   STW R9 [R10 + TASK_PID]
+0x00012FD4   STW R9 [R10 + TASK_PID]
 
     ; ----------------------------------
     ; allocate PTBR page
     ; ----------------------------------
 
-0x00012DF0       BL page_alloc
-0x00012DF8       CMP R1 0
-0x00012DFC       BEQ task_create_fail
+0x00012FD8       BL page_alloc
+0x00012FE0       CMP R1 0
+0x00012FE4       BEQ task_create_fail
 
-0x00012E04       MOV R12 R1
+0x00012FEC       MOV R12 R1
 
 ; macro: TASK_SET_PTBR R10, R1          ; set task page table base
-0x00012E08   STW R1 [R10 + TASK_PTBR]
+0x00012FF0   STW R1 [R10 + TASK_PTBR]
 
-0x00012E0C       MOV R1 R12
-0x00012E10       LI  R3 PAGE_SIZE
-0x00012E18       BL  mem_zero                   ; zero out the sensitive new page table
+0x00012FF4       MOV R1 R12
+0x00012FF8       LI  R3 PAGE_SIZE
+0x00013000       BL  mem_zero                   ; zero out the sensitive new page table
 
-0x00012E20       MOV R1 R12
-0x00012E24       BL map_common_kernel        ; map kernel space into new page table so task can run in it
+0x00013008       MOV R1 R12
+0x0001300C       BL map_common_kernel        ; map kernel space into new page table so task can run in it
         ;and call kernel functions and access kernel data structures when needed
 
     ; Map only this task's executable page. User programs currently retain
     ; their assembled entry VAs; data and stack VAs are common to all tasks.
 ; macro: TASK_GET_PC R8, R10
-0x00012E2C   LDW R8 [R10 + TASK_PC]
+0x00013014   LDW R8 [R10 + TASK_PC]
 ; macro: TASK_GET_PID R9, R10
-0x00012E30   LDW R9 [R10 + TASK_PID]
+0x00013018   LDW R9 [R10 + TASK_PID]
 ; macro: TASK_GET_PTBR R1, R10
-0x00012E34   LDW R1 [R10 + TASK_PTBR]
-0x00012E38       MOV R2 R8
-0x00012E3C       LI R3 0xFFFFF000
-0x00012E44       AND R2 R2 R3
-0x00012E48       MOV R3 R2
-0x00012E4C       CMP R9 0
-0x00012E50       BEQ task_create_map_kernel_entry
-0x00012E58       LI R4 USER_RX
-0x00012E60       B task_create_map_entry
+0x0001301C   LDW R1 [R10 + TASK_PTBR]
+0x00013020       MOV R2 R8
+0x00013024       LI R3 0xFFFFF000
+0x0001302C       AND R2 R2 R3
+0x00013030       MOV R3 R2
+0x00013034       CMP R9 0
+0x00013038       BEQ task_create_map_kernel_entry
+0x00013040       LI R4 USER_RX
+0x00013048       B task_create_map_entry
 task_create_map_kernel_entry:
-0x00012E68       LI R4 KERNEL_FLAGS
+0x00013050       LI R4 KERNEL_FLAGS
 task_create_map_entry:
-0x00012E70       BL map_page
+0x00013058       BL map_page
 
     ; ----------------------------------
     ; allocate user stack page
     ; ----------------------------------
 
-0x00012E78       BL page_alloc
-0x00012E80       CMP R1 0
-0x00012E84       BEQ task_create_fail
+0x00013060       BL page_alloc
+0x00013068       CMP R1 0
+0x0001306C       BEQ task_create_fail
 
-0x00012E8C       MOV R12 R1
+0x00013074       MOV R12 R1
 ; macro: TASK_SET_USTACK_PAGE R10, R12
-0x00012E90   STW R12 [R10 + TASK_USTACK_PAGE]
+0x00013078   STW R12 [R10 + TASK_USTACK_PAGE]
 
-0x00012E94       LI R11 USER_STACK_TOP
+0x0001307C       LI R11 USER_STACK_TOP
 ; macro: TASK_SET_USP R10, R11           ; all tasks use the same virtual stack top
-0x00012E9C   STW R11 [R10 + TASK_USP]
+0x00013084   STW R11 [R10 + TASK_USP]
 
 ; macro: TASK_GET_PTBR R1, R10       ; get task page table base to map user stack page into it
-0x00012EA0   LDW R1 [R10 + TASK_PTBR]
+0x00013088   LDW R1 [R10 + TASK_PTBR]
 
-0x00012EA4       LI  R2 USER_STACK_VA
-0x00012EAC       MOV R3 R12
-0x00012EB0       LI  R4 USER_RW
+0x0001308C       LI  R2 USER_STACK_VA
+0x00013094       MOV R3 R12
+0x00013098       LI  R4 USER_RW
     ;R1 = page table base R2=va to map R3=pa of page to map R4=permissions
-0x00012EB8       BL map_page                 ; map user stack page into task page table with RW permissions for user
+0x000130A0       BL map_page                 ; map user stack page into task page table with RW permissions for user
 
     ; ----------------------------------
     ; allocate kernel stack page
     ; ----------------------------------
 
-0x00012EC0       BL page_alloc
-0x00012EC8       CMP R1 0
-0x00012ECC       BEQ task_create_fail
+0x000130A8       BL page_alloc
+0x000130B0       CMP R1 0
+0x000130B4       BEQ task_create_fail
 
 ; macro: TASK_SET_KSTACK_PAGE R10, R1
-0x00012ED4   STW R1 [R10 + TASK_KSTACK_PAGE]
-0x00012ED8       LI R2 PAGE_SIZE
+0x000130BC   STW R1 [R10 + TASK_KSTACK_PAGE]
+0x000130C0       LI R2 PAGE_SIZE
 
-0x00012EE0       MOV R12 SP             ; save kernel SP before we mess with it for stack frame setup
+0x000130C8       MOV R12 SP             ; save kernel SP before we mess with it for stack frame setup
 
-0x00012EE4       ADD SP R1 R2           ; last address of the new allocated physical
+0x000130CC       ADD SP R1 R2           ; last address of the new allocated physical
                            ; page for kernel stack top
 
 ; macro: TASK_GET_PC R8, R10
-0x00012EE8   LDW R8 [R10 + TASK_PC]
+0x000130D0   LDW R8 [R10 + TASK_PC]
 ; macro: TASK_GET_PID R9, R10
-0x00012EEC   LDW R9 [R10 + TASK_PID]
+0x000130D4   LDW R9 [R10 + TASK_PID]
 
     ; ----------------------------------
     ; build initial trap frame
@@ -11115,161 +11229,161 @@ task_create_map_entry:
     ; into that new page
     ; ----------------------------------
 
-0x00012EF0       LI R1 0
+0x000130D8       LI R1 0
 
-0x00012EF8       PUSH R1            ; R1
-0x00012EFC       PUSH R1            ; R2
-0x00012F00       PUSH R1            ; R3
-0x00012F04       PUSH R1            ; R4
-0x00012F08       PUSH R1            ; R5
-0x00012F0C       PUSH R1            ; R6
-0x00012F10       PUSH R1            ; R7
-0x00012F14       PUSH R1            ; R8
-0x00012F18       PUSH R1            ; R9
-0x00012F1C       PUSH R1            ; R10
-0x00012F20       PUSH R1            ; R11
-0x00012F24       PUSH R1            ; R12
-0x00012F28       PUSH R1            ; R14 (FP)
-0x00012F2C       PUSH R1            ; R15 (LR)
+0x000130E0       PUSH R1            ; R1
+0x000130E4       PUSH R1            ; R2
+0x000130E8       PUSH R1            ; R3
+0x000130EC       PUSH R1            ; R4
+0x000130F0       PUSH R1            ; R5
+0x000130F4       PUSH R1            ; R6
+0x000130F8       PUSH R1            ; R7
+0x000130FC       PUSH R1            ; R8
+0x00013100       PUSH R1            ; R9
+0x00013104       PUSH R1            ; R10
+0x00013108       PUSH R1            ; R11
+0x0001310C       PUSH R1            ; R12
+0x00013110       PUSH R1            ; R14 (FP)
+0x00013114       PUSH R1            ; R15 (LR)
 
-0x00012F30       PUSH R11           ; R11 - user SP top
+0x00013118       PUSH R11           ; R11 - user SP top
 
-0x00012F34       MOV R1 R8
-0x00012F38       PUSH R1            ; sepc = entry
+0x0001311C       MOV R1 R8
+0x00013120       PUSH R1            ; sepc = entry
 
-0x00012F3C       LI R1 0
-0x00012F44       PUSH R1            ; sflags
+0x00013124       LI R1 0
+0x0001312C       PUSH R1            ; sflags
 
-0x00012F48       CMP R9 0
-0x00012F4C       BEQ task_create_kernel_status
-0x00012F54       LI R1 0x20
-0x00012F5C       B task_create_status_ready
+0x00013130       CMP R9 0
+0x00013134       BEQ task_create_kernel_status
+0x0001313C       LI R1 0x20
+0x00013144       B task_create_status_ready
 task_create_kernel_status:
-0x00012F64       LI R1 0x120
+0x0001314C       LI R1 0x120
 task_create_status_ready:
-0x00012F6C       PUSH R1            ; sstatus
+0x00013154       PUSH R1            ; sstatus
 
-0x00012F70       LI R1 0
-0x00012F78       PUSH R1            ; scause
-0x00012F7C       PUSH R1            ; stval
+0x00013158       LI R1 0
+0x00013160       PUSH R1            ; scause
+0x00013164       PUSH R1            ; stval
 
     ; ----------------------------------
     ; task structure
     ; ----------------------------------
 
-0x00012F80       MOV R1 SP
+0x00013168       MOV R1 SP
 ; macro: TASK_SET_KSP R10, R1                    ; save kernel trapframe SP in task struct
-0x00012F84   STW R1 [R10 + TASK_KSP]
+0x0001316C   STW R1 [R10 + TASK_KSP]
 
-0x00012F88       MOV SP R12         ; restore kernel SP after stack frame setup
+0x00013170       MOV SP R12         ; restore kernel SP after stack frame setup
 
 ; macro: TASK_SET_WAIT R10, WAIT_NONE            ; set wait reason to none (not sleeping)
-0x00012F8C   LI R1 WAIT_NONE
-0x00012F94   STW R1 [R10 + TASK_WAIT]
+0x00013174   LI R1 WAIT_NONE
+0x0001317C   STW R1 [R10 + TASK_WAIT]
 
 ; macro: TASK_SET_RESUME R10, RESUME_TRAP        ; set resume switch to trap - this means
-0x00012F98   LI R1 RESUME_TRAP
-0x00012FA0   STW R1 [R10 + TASK_RESUME]
+0x00013180   LI R1 RESUME_TRAP
+0x00013188   STW R1 [R10 + TASK_RESUME]
     ;when we schedule to this task it will run via trap restore path (usual case)
 
     ; ----------------------------------
     ; fd table
     ; ----------------------------------
 
-0x00012FA4       BL page_alloc
-0x00012FAC       CMP R1 0
-0x00012FB0       BEQ task_create_fail
+0x0001318C       BL page_alloc
+0x00013194       CMP R1 0
+0x00013198       BEQ task_create_fail
 
     ; set task fd_table ptr to new page
 
     ; R1 = newly allocated fd table page
 
-0x00012FB8       MOV R12 R1
+0x000131A0       MOV R12 R1
 
-0x00012FBC       LI  R3 PAGE_SIZE
-0x00012FC4       MOV R1 R12
-0x00012FC8       BL  mem_zero
+0x000131A4       LI  R3 PAGE_SIZE
+0x000131AC       MOV R1 R12
+0x000131B0       BL  mem_zero
 
     ; stdin
-0x00012FD0       LI  R2 file_stdin
-0x00012FD8       STW R2 [R12 + 0]
+0x000131B8       LI  R2 file_stdin
+0x000131C0       STW R2 [R12 + 0]
 
     ; stdout
-0x00012FDC       LI  R2 file_stdout
-0x00012FE4       STW R2 [R12 + 4]
+0x000131C4       LI  R2 file_stdout
+0x000131CC       STW R2 [R12 + 4]
 
     ; stderr
-0x00012FE8       LI  R2 file_stderr
-0x00012FF0       STW R2 [R12 + 8]
+0x000131D0       LI  R2 file_stderr
+0x000131D8       STW R2 [R12 + 8]
 
 ; macro: TASK_SET_FD_TABLE R10, R12
-0x00012FF4   STW R12 [R10 + TASK_FD_TABLE]
+0x000131DC   STW R12 [R10 + TASK_FD_TABLE]
 
     ; ----------------------------------
     ; kernel buffers
     ; ----------------------------------
 
-0x00012FF8       BL page_alloc
-0x00013000       CMP R1 0
-0x00013004       BEQ task_create_fail
+0x000131E0       BL page_alloc
+0x000131E8       CMP R1 0
+0x000131EC       BEQ task_create_fail
 
 ; macro: TASK_SET_KBUF_WR R10, R1                ; set task kernel write buffer (upto whole page for now)
-0x0001300C   STW R1 [R10 + TASK_KBUF_WR_PTR]
+0x000131F4   STW R1 [R10 + TASK_KBUF_WR_PTR]
 
-0x00013010       BL page_alloc
-0x00013018       CMP R1 0
-0x0001301C       BEQ task_create_fail
+0x000131F8       BL page_alloc
+0x00013200       CMP R1 0
+0x00013204       BEQ task_create_fail
 
 ; macro: TASK_SET_KBUF_RD R10, R1                ; set task kernel read buffer
-0x00013024   STW R1 [R10 + TASK_KBUF_RD_PTR]
+0x0001320C   STW R1 [R10 + TASK_KBUF_RD_PTR]
 
     ; ----------------------------------
     ; data page - for user buffers and heap
     ; ----------------------------------
 
-0x00013028       BL page_alloc
-0x00013030       CMP R1 0
-0x00013034       BEQ task_create_fail
+0x00013210       BL page_alloc
+0x00013218       CMP R1 0
+0x0001321C       BEQ task_create_fail
 
 ; macro: TASK_SET_DATA_PAGE R10, R1              ; set task data page
-0x0001303C   STW R1 [R10 + TASK_DATA_PAGE]
+0x00013224   STW R1 [R10 + TASK_DATA_PAGE]
 
-0x00013040       MOV R12 R1
+0x00013228       MOV R12 R1
 
 ; macro: TASK_GET_PTBR R1, R10
-0x00013044   LDW R1 [R10 + TASK_PTBR]
-0x00013048       LI  R2 USER_DATA_VA
-0x00013050       MOV R3 R12
-0x00013054       LI  R4 USER_RW
-0x0001305C       BL map_page                 ; map task data page into task page table with RW permissions for user
+0x0001322C   LDW R1 [R10 + TASK_PTBR]
+0x00013230       LI  R2 USER_DATA_VA
+0x00013238       MOV R3 R12
+0x0001323C       LI  R4 USER_RW
+0x00013244       BL map_page                 ; map task data page into task page table with RW permissions for user
 
     ; initialize code page pointer to zero until execve or static code assignment
     ; This means the task currently has no execve-loaded program image.
     ; When execve runs, TASK_CODE_PAGE will be updated to point to the
     ; physical page currently mapped at USER_CODE_VA.
-0x00013064       LI R1 0
+0x0001324C       LI R1 0
 ; macro: TASK_SET_CODE_PAGE R10, R1
-0x0001306C   STW R1 [R10 + TASK_CODE_PAGE]
+0x00013254   STW R1 [R10 + TASK_CODE_PAGE]
 
     ; Publish the task only after every required resource and mapping exists.
 ; macro: TASK_SET_STATE R10, TASK_READY
-0x00013070   LI R1 TASK_READY
-0x00013078   STW R1 [R10 + TASK_STATE]
+0x00013258   LI R1 TASK_READY
+0x00013260   STW R1 [R10 + TASK_STATE]
 
     ; Initialize program break pointer to HEAP_START in User_Data_VA
-0x0001307C       LI R1 HEAP_START
+0x00013264       LI R1 HEAP_START
 ; macro: TASK_SET_BREAK R10, R1
-0x00013084   STW R1 [R10 + TASK_BREAK]
+0x0001326C   STW R1 [R10 + TASK_BREAK]
 
     ; Initialize parent PID to 0 by default
-0x00013088       LI R1 0
+0x00013270       LI R1 0
 ; macro: TASK_SET_PPID R10, R1
-0x00013090   STW R1 [R10 + TASK_PPID]
+0x00013278   STW R1 [R10 + TASK_PPID]
 
-0x00013094       MOV R1 R10                              ; return created task pointer
+0x0001327C       MOV R1 R10                              ; return created task pointer
 
-0x00013098       POP LR
-0x0001309C       RET
+0x00013280       POP LR
+0x00013284       RET
 
 
 task_create_fail:
@@ -11277,68 +11391,68 @@ task_create_fail:
     ; so far and return 0.
 
     ; task_alloc can fail before R10 is assigned.
-0x000130A0       CMP R10 0
-0x000130A4       BEQ task_create_fail_return
+0x00013288       CMP R10 0
+0x0001328C       BEQ task_create_fail_return
 
     ; Release every resource already attached to the unpublished task.
 ; macro: TASK_GET_PTBR R1, R10
-0x000130AC   LDW R1 [R10 + TASK_PTBR]
-0x000130B0       CMP R1 0
-0x000130B4       BEQ task_create_free_ustack
-0x000130BC       BL page_put
+0x00013294   LDW R1 [R10 + TASK_PTBR]
+0x00013298       CMP R1 0
+0x0001329C       BEQ task_create_free_ustack
+0x000132A4       BL page_put
 
 task_create_free_ustack:
 ; macro: TASK_GET_USTACK_PAGE R1, R10
-0x000130C4   LDW R1 [R10 + TASK_USTACK_PAGE]
-0x000130C8       CMP R1 0
-0x000130CC       BEQ task_create_free_kstack
-0x000130D4       BL page_put
+0x000132AC   LDW R1 [R10 + TASK_USTACK_PAGE]
+0x000132B0       CMP R1 0
+0x000132B4       BEQ task_create_free_kstack
+0x000132BC       BL page_put
 
 task_create_free_kstack:
 ; macro: TASK_GET_KSTACK_PAGE R1, R10
-0x000130DC   LDW R1 [R10 + TASK_KSTACK_PAGE]
-0x000130E0       CMP R1 0
-0x000130E4       BEQ task_create_free_fd
-0x000130EC       BL page_put
+0x000132C4   LDW R1 [R10 + TASK_KSTACK_PAGE]
+0x000132C8       CMP R1 0
+0x000132CC       BEQ task_create_free_fd
+0x000132D4       BL page_put
 
 task_create_free_fd:
 ; macro: TASK_GET_FD_TABLE R1, R10
-0x000130F4   LDW R1 [R10 + TASK_FD_TABLE]
-0x000130F8       CMP R1 0
-0x000130FC       BEQ task_create_free_kwr
-0x00013104       BL page_put
+0x000132DC   LDW R1 [R10 + TASK_FD_TABLE]
+0x000132E0       CMP R1 0
+0x000132E4       BEQ task_create_free_kwr
+0x000132EC       BL page_put
 
 task_create_free_kwr:
 ; macro: TASK_GET_KBUF_WR R1, R10
-0x0001310C   LDW R1 [R10 + TASK_KBUF_WR_PTR]
-0x00013110       CMP R1 0
-0x00013114       BEQ task_create_free_krd
-0x0001311C       BL page_put
+0x000132F4   LDW R1 [R10 + TASK_KBUF_WR_PTR]
+0x000132F8       CMP R1 0
+0x000132FC       BEQ task_create_free_krd
+0x00013304       BL page_put
 
 task_create_free_krd:
 ; macro: TASK_GET_KBUF_RD R1, R10
-0x00013124   LDW R1 [R10 + TASK_KBUF_RD_PTR]
-0x00013128       CMP R1 0
-0x0001312C       BEQ task_create_free_data
-0x00013134       BL page_put
+0x0001330C   LDW R1 [R10 + TASK_KBUF_RD_PTR]
+0x00013310       CMP R1 0
+0x00013314       BEQ task_create_free_data
+0x0001331C       BL page_put
 
 task_create_free_data:
 ; macro: TASK_GET_DATA_PAGE R1, R10
-0x0001313C   LDW R1 [R10 + TASK_DATA_PAGE]
-0x00013140       CMP R1 0
-0x00013144       BEQ task_create_clear_slot
-0x0001314C       BL page_put
+0x00013324   LDW R1 [R10 + TASK_DATA_PAGE]
+0x00013328       CMP R1 0
+0x0001332C       BEQ task_create_clear_slot
+0x00013334       BL page_put
 
 task_create_clear_slot:
-0x00013154       MOV R1 R10
-0x00013158       LI R3 TASK_SIZE
-0x00013160       BL mem_zero
+0x0001333C       MOV R1 R10
+0x00013340       LI R3 TASK_SIZE
+0x00013348       BL mem_zero
 
 task_create_fail_return:
-0x00013168       LI R1 0
+0x00013350       LI R1 0
 
-0x00013170       POP LR
-0x00013174       RET
+0x00013358       POP LR
+0x0001335C       RET
 
 ;================================================================
 ; task_clone_current - clone the currently running task for fork
@@ -11354,108 +11468,108 @@ task_create_fail_return:
 ; - preserve the current trapframe and return 0 in the child
 ;================================================================
 task_clone_current:
-0x00013178       MOV  R8 SP ;save sp to point to task trapframe!
-0x0001317C       PUSH LR
+0x00013360       MOV  R8 SP ;save sp to point to task trapframe!
+0x00013364       PUSH LR
 
     ; Get the current task slot and parent task pointer.
 ; macro: GET_CURR_TASK_IDX R6
-0x00013180   LI R1 CURRENT_TASK
-0x00013188   LDW R6 [R1]
+0x00013368   LI R1 CURRENT_TASK
+0x00013370   LDW R6 [R1]
 ; macro: GET_TASK_PTR R7, R6           ; R7 = parent task*
-0x0001318C   LI R1 TASK_SIZE
-0x00013194   MUL R3 R6 R1
-0x00013198   LI R7 tasks
-0x000131A0   ADD R7 R7 R3
+0x00013374   LI R1 TASK_SIZE
+0x0001337C   MUL R3 R6 R1
+0x00013380   LI R7 tasks
+0x00013388   ADD R7 R7 R3
 
     ; Allocate a fresh child task slot.
-0x000131A4       BL task_alloc
-0x000131AC       CMP R1 0
-0x000131B0       BEQ clone_fail
-0x000131B8       MOV R10 R1                    ; R10 = child task*
+0x0001338C       BL task_alloc
+0x00013394       CMP R1 0
+0x00013398       BEQ clone_fail
+0x000133A0       MOV R10 R1                    ; R10 = child task*
 
     ; Clear the new child task slot before use.
-0x000131BC       MOV R1 R10
-0x000131C0       LI R3 TASK_SIZE
-0x000131C8       BL mem_zero
+0x000133A4       MOV R1 R10
+0x000133A8       LI R3 TASK_SIZE
+0x000133B0       BL mem_zero
 
     ; Assign a new PID from the dynamic pid counter.
-0x000131D0       LI R1 task_count
-0x000131D8       LDW R2 [R1]
+0x000133B8       LI R1 task_count
+0x000133C0       LDW R2 [R1]
 
 ; macro: TASK_SET_PID R10, R2        ; set new child task Pid to child task (current task_count value)
-0x000131DC   STW R2 [R10 + TASK_PID]
-0x000131E0       ADD R2 R2 1
-0x000131E4       STW R2 [R1]                 ; update task_count as we created a new task
+0x000133C4   STW R2 [R10 + TASK_PID]
+0x000133C8       ADD R2 R2 1
+0x000133CC       STW R2 [R1]                 ; update task_count as we created a new task
 
     ; Set child parent PID to the current task's PID.
 ; macro: TASK_GET_PID R2, R7
-0x000131E8   LDW R2 [R7 + TASK_PID]
+0x000133D0   LDW R2 [R7 + TASK_PID]
 ; macro: TASK_SET_PPID R10, R2       ; pid - new, ppid - parent task's pid (new task)
-0x000131EC   STW R2 [R10 + TASK_PPID]
+0x000133D4   STW R2 [R10 + TASK_PPID]
 
     ; Copy the current task's program break.
 ; macro: TASK_GET_BREAK R2, R7
-0x000131F0   LDW R2 [R7 + TASK_BREAK]
+0x000133D8   LDW R2 [R7 + TASK_BREAK]
 ; macro: TASK_SET_BREAK R10, R2
-0x000131F4   STW R2 [R10 + TASK_BREAK]
+0x000133DC   STW R2 [R10 + TASK_BREAK]
 
     ; Copy current task PC for debugging/metadata.
 ; macro: TASK_GET_PC R2, R7
-0x000131F8   LDW R2 [R7 + TASK_PC]
+0x000133E0   LDW R2 [R7 + TASK_PC]
 ; macro: TASK_SET_PC R10, R2
-0x000131FC   STW R2 [R10 + TASK_PC]
+0x000133E4   STW R2 [R10 + TASK_PC]
 
     ; Allocate and initialize a fresh page table for the child.
-0x00013200       BL page_alloc
-0x00013208       CMP R1 0
-0x0001320C       BEQ clone_fail
-0x00013214       MOV R11 R1
+0x000133E8       BL page_alloc
+0x000133F0       CMP R1 0
+0x000133F4       BEQ clone_fail
+0x000133FC       MOV R11 R1
 ; macro: TASK_SET_PTBR R10, R11
-0x00013218   STW R11 [R10 + TASK_PTBR]
+0x00013400   STW R11 [R10 + TASK_PTBR]
 
     ; Clone the parent's entire page table into the child.
 ; macro: TASK_GET_PTBR R1, R7
-0x0001321C   LDW R1 [R7 + TASK_PTBR]
-0x00013220       MOV R2 R11
-0x00013224       LI R3 PAGE_SIZE
-0x0001322C       BL page_copy
+0x00013404   LDW R1 [R7 + TASK_PTBR]
+0x00013408       MOV R2 R11
+0x0001340C       LI R3 PAGE_SIZE
+0x00013414       BL page_copy
 
     ; child will inherit code page pa (tab+codepages) from parent
 ; macro: TASK_GET_CODE_PAGE R2, R7   ; R2 = parent's code page PA table
-0x00013234   LDW R2 [R7 + TASK_CODE_PAGE]
-0x00013238       CMP R2 0
-0x0001323C       BEQ skip_code_get
+0x0001341C   LDW R2 [R7 + TASK_CODE_PAGE]
+0x00013420       CMP R2 0
+0x00013424       BEQ skip_code_get
     ; 1) allocate new table page
-0x00013244       BL page_alloc
-0x0001324C       CMP R1 0
-0x00013250       BEQ clone_fail
-0x00013258       MOV R12 R1
+0x0001342C       BL page_alloc
+0x00013434       CMP R1 0
+0x00013438       BEQ clone_fail
+0x00013440       MOV R12 R1
     ; 2) copy the table page parnt to child (it contins count and pointers to pa pages)
-0x0001325C       MOV R1 R2
-0x00013260       MOV R2 R12
-0x00013264       LI R3 PAGE_SIZE
-0x0001326C       BL page_copy    ;4k
+0x00013444       MOV R1 R2
+0x00013448       MOV R2 R12
+0x0001344C       LI R3 PAGE_SIZE
+0x00013454       BL page_copy    ;4k
 
 ; increment refcounts for each code page
-0x00013274       LDW R8 [R12]               ; count: +0
-0x00013278       LI R9 0                    ; page index in tab
+0x0001345C       LDW R8 [R12]               ; count: +0
+0x00013460       LI R9 0                    ; page index in tab
 clone_inc_loop:
-0x00013280       CMP R9 R8
-0x00013284       BGE clone_inc_done
-0x0001328C       SHL R3 R9 2
-0x00013290       ADD R4 R12 R3
-0x00013294       ADD R4 R4 4
-0x00013298       LDW R1 [R4]                ;pa ptr: R4=R12(=+0) + 4+idx*4
-0x0001329C       CMP R1 0
-0x000132A0       BEQ clone_inc_next
-0x000132A8       BL page_get                ; refcount+1
+0x00013468       CMP R9 R8
+0x0001346C       BGE clone_inc_done
+0x00013474       SHL R3 R9 2
+0x00013478       ADD R4 R12 R3
+0x0001347C       ADD R4 R4 4
+0x00013480       LDW R1 [R4]                ;pa ptr: R4=R12(=+0) + 4+idx*4
+0x00013484       CMP R1 0
+0x00013488       BEQ clone_inc_next
+0x00013490       BL page_get                ; refcount+1
 clone_inc_next:
-0x000132B0       ADD R9 R9 1
-0x000132B4       B clone_inc_loop
+0x00013498       ADD R9 R9 1
+0x0001349C       B clone_inc_loop
 clone_inc_done:
 
 ; macro: TASK_SET_CODE_PAGE R10, R12 ;  set child's code page PA (tab+pages)
-0x000132BC   STW R12 [R10 + TASK_CODE_PAGE]
+0x000134A4   STW R12 [R10 + TASK_CODE_PAGE]
 
    ; TASK_SET_CODE_PAGE R10, R2  ; set child's code page PA to parent's code page PA
     ; Now increment refcount for the shared code page (if code page is allocated).
@@ -11467,119 +11581,119 @@ skip_code_get:
     ; The child has inherited the parent's kernel and code mappings.
     ; We will override the user stack and data mappings below.
     ; Allocate and clone the user stack page.
-0x000132C0       BL page_alloc
-0x000132C8       CMP R1 0
-0x000132CC       BEQ clone_fail
-0x000132D4       MOV R12 R1
+0x000134A8       BL page_alloc
+0x000134B0       CMP R1 0
+0x000134B4       BEQ clone_fail
+0x000134BC       MOV R12 R1
 ; macro: TASK_SET_USTACK_PAGE R10, R12   ; set new page as child user stack page
-0x000132D8   STW R12 [R10 + TASK_USTACK_PAGE]
+0x000134C0   STW R12 [R10 + TASK_USTACK_PAGE]
 
 ; macro: TASK_GET_PTBR R1, R10
-0x000132DC   LDW R1 [R10 + TASK_PTBR]
-0x000132E0       LI R2 USER_STACK_VA
-0x000132E8       MOV R3 R12
-0x000132EC       LI R4 USER_RW
-0x000132F4       BL map_page             ; map user stack page to child ptbr
+0x000134C4   LDW R1 [R10 + TASK_PTBR]
+0x000134C8       LI R2 USER_STACK_VA
+0x000134D0       MOV R3 R12
+0x000134D4       LI R4 USER_RW
+0x000134DC       BL map_page             ; map user stack page to child ptbr
 
 ; macro: TASK_GET_USTACK_PAGE R1, R7
-0x000132FC   LDW R1 [R7 + TASK_USTACK_PAGE]
-0x00013300       MOV R2 R12
-0x00013304       LI R3 PAGE_SIZE
-0x0001330C       BL page_copy            ; copy parent user stack page -> child user stack page
+0x000134E4   LDW R1 [R7 + TASK_USTACK_PAGE]
+0x000134E8       MOV R2 R12
+0x000134EC       LI R3 PAGE_SIZE
+0x000134F4       BL page_copy            ; copy parent user stack page -> child user stack page
 
     ; Allocate and clone the user data page.
-0x00013314       BL page_alloc
-0x0001331C       CMP R1 0
-0x00013320       BEQ clone_fail
-0x00013328       MOV R12 R1
+0x000134FC       BL page_alloc
+0x00013504       CMP R1 0
+0x00013508       BEQ clone_fail
+0x00013510       MOV R12 R1
 ; macro: TASK_SET_DATA_PAGE R10, R12     ; set new page as child user data page
-0x0001332C   STW R12 [R10 + TASK_DATA_PAGE]
+0x00013514   STW R12 [R10 + TASK_DATA_PAGE]
 
 ; macro: TASK_GET_PTBR R1, R10
-0x00013330   LDW R1 [R10 + TASK_PTBR]
-0x00013334       LI R2 USER_DATA_VA
-0x0001333C       MOV R3 R12
-0x00013340       LI R4 USER_RW
-0x00013348       BL map_page                     ; map user data page to child ptbr
+0x00013518   LDW R1 [R10 + TASK_PTBR]
+0x0001351C       LI R2 USER_DATA_VA
+0x00013524       MOV R3 R12
+0x00013528       LI R4 USER_RW
+0x00013530       BL map_page                     ; map user data page to child ptbr
 
 ; macro: TASK_GET_DATA_PAGE R1, R7
-0x00013350   LDW R1 [R7 + TASK_DATA_PAGE]
-0x00013354       MOV R2 R12
-0x00013358       LI R3 PAGE_SIZE
-0x00013360       BL page_copy                    ; copy parent user data page -> child user data page
+0x00013538   LDW R1 [R7 + TASK_DATA_PAGE]
+0x0001353C       MOV R2 R12
+0x00013540       LI R3 PAGE_SIZE
+0x00013548       BL page_copy                    ; copy parent user data page -> child user data page
 
     ; Clone the fd table and honor open file refcounts.
-0x00013368       BL page_alloc
-0x00013370       CMP R1 0
-0x00013374       BEQ clone_fail
+0x00013550       BL page_alloc
+0x00013558       CMP R1 0
+0x0001355C       BEQ clone_fail
 
-0x0001337C       MOV R12 R1
+0x00013564       MOV R12 R1
 
 ; macro: TASK_SET_FD_TABLE R10, R12       ; set new page as child fd table page
-0x00013380   STW R12 [R10 + TASK_FD_TABLE]
-0x00013384       LI R3 PAGE_SIZE
-0x0001338C       MOV R1 R12
-0x00013390       BL mem_zero                     ; clear the child fd table page just in case
+0x00013568   STW R12 [R10 + TASK_FD_TABLE]
+0x0001356C       LI R3 PAGE_SIZE
+0x00013574       MOV R1 R12
+0x00013578       BL mem_zero                     ; clear the child fd table page just in case
 
 ; macro: TASK_GET_FD_TABLE R1, R7         ; R1 - parent fd table page
-0x00013398   LDW R1 [R7 + TASK_FD_TABLE]
-0x0001339C       CMP R1 0
-0x000133A0       BEQ clone_fd_done                ; if parent has no fd table, skip fd cloning
+0x00013580   LDW R1 [R7 + TASK_FD_TABLE]
+0x00013584       CMP R1 0
+0x00013588       BEQ clone_fd_done                ; if parent has no fd table, skip fd cloning
 
     ; parent → child copy FIRST
-0x000133A8       MOV R1 R1        ; parent fd page
-0x000133AC       MOV R2 R12       ; child fd page
-0x000133B0       LI R3 PAGE_SIZE
-0x000133B8       BL page_copy
+0x00013590       MOV R1 R1        ; parent fd page
+0x00013594       MOV R2 R12       ; child fd page
+0x00013598       LI R3 PAGE_SIZE
+0x000135A0       BL page_copy
 
-0x000133C0       LI R4 0                      ; include stdio slots in case dup2 replaced them
+0x000135A8       LI R4 0                      ; include stdio slots in case dup2 replaced them
 
 clone_fd_loop:
-0x000133C8       CMP R4 MAX_FDS
-0x000133CC       BGE clone_fd_done
+0x000135B0       CMP R4 MAX_FDS
+0x000135B4       BGE clone_fd_done
 
-0x000133D4       SHL R5 R4 2                 ; multiply fd index by 4 to get byte offset
-0x000133D8       ADD R6 R12 R5               ; R6 = &child_fd_table[i]
+0x000135BC       SHL R5 R4 2                 ; multiply fd index by 4 to get byte offset
+0x000135C0       ADD R6 R12 R5               ; R6 = &child_fd_table[i]
 
-0x000133DC       LDW R7 [R6]                 ; R7 = file* from child fd table
-0x000133E0       CMP R7 0
-0x000133E4       BEQ clone_fd_next           ; if fd slot is empty, skip to next
+0x000135C4       LDW R7 [R6]                 ; R7 = file* from child fd table
+0x000135C8       CMP R7 0
+0x000135CC       BEQ clone_fd_next           ; if fd slot is empty, skip to next
 
-0x000133EC       MOV R1 R7                   ; IMPORTANT: isolate argument
-0x000133F0       BL file_get                 ; increment refcount of the file* in child fd table
+0x000135D4       MOV R1 R7                   ; IMPORTANT: isolate argument
+0x000135D8       BL file_get                 ; increment refcount of the file* in child fd table
 
 clone_fd_next:
-0x000133F8       ADD R4 R4 1
-0x000133FC       B clone_fd_loop
+0x000135E0       ADD R4 R4 1
+0x000135E4       B clone_fd_loop
 
 clone_fd_done:
     ; Allocate fresh kernel buffers for the child.
-0x00013404       BL page_alloc
-0x0001340C       CMP R1 0
-0x00013410       BEQ clone_fail
+0x000135EC       BL page_alloc
+0x000135F4       CMP R1 0
+0x000135F8       BEQ clone_fail
 
 ; macro: TASK_SET_KBUF_WR R10, R1        ; set new page as child kernel write buffer
-0x00013418   STW R1 [R10 + TASK_KBUF_WR_PTR]
-0x0001341C       LI R3 PAGE_SIZE
-0x00013424       BL mem_zero                     ; zero out the child kernel write buffer
+0x00013600   STW R1 [R10 + TASK_KBUF_WR_PTR]
+0x00013604       LI R3 PAGE_SIZE
+0x0001360C       BL mem_zero                     ; zero out the child kernel write buffer
 
-0x0001342C       BL page_alloc
-0x00013434       CMP R1 0
-0x00013438       BEQ clone_fail
+0x00013614       BL page_alloc
+0x0001361C       CMP R1 0
+0x00013620       BEQ clone_fail
 ; macro: TASK_SET_KBUF_RD R10, R1        ; set new page as child kernel read buffer
-0x00013440   STW R1 [R10 + TASK_KBUF_RD_PTR]
-0x00013444       LI R3 PAGE_SIZE
-0x0001344C       BL mem_zero                     ; zero out the child kernel read buffer
+0x00013628   STW R1 [R10 + TASK_KBUF_RD_PTR]
+0x0001362C       LI R3 PAGE_SIZE
+0x00013634       BL mem_zero                     ; zero out the child kernel read buffer
 
     ; Allocate and initialize the child's kernel stack.
-0x00013454       BL page_alloc
-0x0001345C       CMP R1 0
-0x00013460       BEQ clone_fail
-0x00013468       MOV R12 R1
+0x0001363C       BL page_alloc
+0x00013644       CMP R1 0
+0x00013648       BEQ clone_fail
+0x00013650       MOV R12 R1
 ; macro: TASK_SET_KSTACK_PAGE R10, R12   ; set new page as child kernel stack page
-0x0001346C   STW R12 [R10 + TASK_KSTACK_PAGE]
-0x00013470       LI R3 PAGE_SIZE
-0x00013478       ADD R12 R12 R3                  ; R12 = child kernel stack top
+0x00013654   STW R12 [R10 + TASK_KSTACK_PAGE]
+0x00013658       LI R3 PAGE_SIZE
+0x00013660       ADD R12 R12 R3                  ; R12 = child kernel stack top
 
 
     ; Copy the current kernel trapframe into the child's new kernel stack.
@@ -11588,54 +11702,54 @@ clone_fd_done:
     ; was reused for the code-page count above. eto pizdec nado decompose clone.
     ; issue is fixed by friend - it found SP is in balance here
     ; so SP+4 is what was in R8 here
-0x0001347C       MOV R1 SP
-0x00013480       ADD R1 R1 4                   ; R1 = parent trapframe base
-0x00013484       MOV R6 R12
-0x00013488       LI R5 80                    ; trapframe size in bytes
-0x00013490       SUB R6 R6 R5               ; R6 = child trapframe base inside new kernel stack
-0x00013494       MOV R2 R6
-0x00013498       LI R3 80
-0x000134A0       BL page_copy                ; so we copy 80 bytes from SP to R12-80 (child trapframe base)
+0x00013664       MOV R1 SP
+0x00013668       ADD R1 R1 4                   ; R1 = parent trapframe base
+0x0001366C       MOV R6 R12
+0x00013670       LI R5 80                    ; trapframe size in bytes
+0x00013678       SUB R6 R6 R5               ; R6 = child trapframe base inside new kernel stack
+0x0001367C       MOV R2 R6
+0x00013680       LI R3 80
+0x00013688       BL page_copy                ; so we copy 80 bytes from SP to R12-80 (child trapframe base)
 
     ; Return 0 in the child syscall result register.
-0x000134A8       LI R4 0
-0x000134B0       STW R4 [R6 + TF_R1]
+0x00013690       LI R4 0
+0x00013698       STW R4 [R6 + TF_R1]
 
 
     ; Preserve the user SP for later trap/schedule bookkeeping.
     ; User SP is already in the trapframe we copied
     ; But we also need to set it in the child's task struct
-0x000134B4       LDW R4 [R6 + TF_USP]
+0x0001369C       LDW R4 [R6 + TF_USP]
 ; macro: TASK_SET_USP R10, R4
-0x000134B8   STW R4 [R10 + TASK_USP]
+0x000136A0   STW R4 [R10 + TASK_USP]
 
     ; Save the child kernel trapframe pointer and make it runnable.
 ; macro: TASK_SET_KSP R10, R6                    ;R6 = child trapframe base inside new kernel stack
-0x000134BC   STW R6 [R10 + TASK_KSP]
+0x000136A4   STW R6 [R10 + TASK_KSP]
 ; macro: TASK_SET_RESUME R10, RESUME_TRAP
-0x000134C0   LI R1 RESUME_TRAP
-0x000134C8   STW R1 [R10 + TASK_RESUME]
+0x000136A8   LI R1 RESUME_TRAP
+0x000136B0   STW R1 [R10 + TASK_RESUME]
 ; macro: TASK_SET_WAIT R10, WAIT_NONE
-0x000134CC   LI R1 WAIT_NONE
-0x000134D4   STW R1 [R10 + TASK_WAIT]
+0x000136B4   LI R1 WAIT_NONE
+0x000136BC   STW R1 [R10 + TASK_WAIT]
 ; macro: TASK_SET_STATE R10, TASK_READY
-0x000134D8   LI R1 TASK_READY
-0x000134E0   STW R1 [R10 + TASK_STATE]
+0x000136C0   LI R1 TASK_READY
+0x000136C8   STW R1 [R10 + TASK_STATE]
 
-0x000134E4       MOV R1 R10          ; return child task pointer
+0x000136CC       MOV R1 R10          ; return child task pointer
 
-0x000134E8       POP LR
-0x000134EC       RET
+0x000136D0       POP LR
+0x000136D4       RET
 
 clone_fail:
-0x000134F0       CMP R10 0
-0x000134F4       BEQ clone_fail_return
-0x000134FC       MOV R1 R10
-0x00013500       BL task_destroy
+0x000136D8       CMP R10 0
+0x000136DC       BEQ clone_fail_return
+0x000136E4       MOV R1 R10
+0x000136E8       BL task_destroy
 clone_fail_return:
-0x00013508       LI R1 0
-0x00013510       POP LR
-0x00013514       RET
+0x000136F0       LI R1 0
+0x000136F8       POP LR
+0x000136FC       RET
 
 ;================================================================
 ; task_destroy - free all resources of a task and clear its slot in task table
@@ -11648,103 +11762,103 @@ clone_fail_return:
 ;================================================================
 task_destroy:
 
-0x00013518       PUSH LR
-0x0001351C       push R12 ; preserve R12 which we use for temporary storage in this function
-0x00013520       mov  R12 R1 ; R12 = task pointer
+0x00013700       PUSH LR
+0x00013704       push R12 ; preserve R12 which we use for temporary storage in this function
+0x00013708       mov  R12 R1 ; R12 = task pointer
 
 ; macro: TASK_GET_PTBR R2, R1
-0x00013524   LDW R2 [R1 + TASK_PTBR]
-0x00013528       CMP R2 0
-0x0001352C       BEQ td_skip_ptbr    ; if task has no page table, it also has no resources to free, so skip to clearing slot and returning
+0x0001370C   LDW R2 [R1 + TASK_PTBR]
+0x00013710       CMP R2 0
+0x00013714       BEQ td_skip_ptbr    ; if task has no page table, it also has no resources to free, so skip to clearing slot and returning
 
-0x00013534       MOV R1 R2
-0x00013538       BL page_put        ; put-free process page table
+0x0001371C       MOV R1 R2
+0x00013720       BL page_put        ; put-free process page table
 
 td_skip_ptbr:
 
 ; macro: TASK_GET_USTACK_PAGE R2, R12
-0x00013540   LDW R2 [R12 + TASK_USTACK_PAGE]
-0x00013544       CMP R2 0
-0x00013548       BEQ td_skip_ustack  ; if task has no user stack page, it also has no kernel stack page, fd table, user buffers or kernel buffers to free, so skip to those and move to clearing slot and returning
-0x00013550       MOV R1 R2
-0x00013554       BL page_put        ; put-free user stack page
+0x00013728   LDW R2 [R12 + TASK_USTACK_PAGE]
+0x0001372C       CMP R2 0
+0x00013730       BEQ td_skip_ustack  ; if task has no user stack page, it also has no kernel stack page, fd table, user buffers or kernel buffers to free, so skip to those and move to clearing slot and returning
+0x00013738       MOV R1 R2
+0x0001373C       BL page_put        ; put-free user stack page
 
 td_skip_ustack:
 
 ; macro: TASK_GET_KSTACK_PAGE R2, R12
-0x0001355C   LDW R2 [R12 + TASK_KSTACK_PAGE]
-0x00013560       CMP R2 0
-0x00013564       BEQ td_skip_kstack  ; if task has no kernel stack page, it also has no fd table, user buffers or kernel buffers to free, so skip to those and move to clearing slot and returning
-0x0001356C       MOV R1 R2
-0x00013570       BL page_put        ; put-free kernel stack page
+0x00013744   LDW R2 [R12 + TASK_KSTACK_PAGE]
+0x00013748       CMP R2 0
+0x0001374C       BEQ td_skip_kstack  ; if task has no kernel stack page, it also has no fd table, user buffers or kernel buffers to free, so skip to those and move to clearing slot and returning
+0x00013754       MOV R1 R2
+0x00013758       BL page_put        ; put-free kernel stack page
 
 td_skip_kstack:
 
 ; macro: TASK_GET_FD_TABLE R2, R12
-0x00013578   LDW R2 [R12 + TASK_FD_TABLE]
-0x0001357C       CMP R2 0
-0x00013580       BEQ td_skip_fd    ; if task has no fd table page, it also has no user buffers or kernel buffers to free, so skip to those and move to clearing slot and returning
-0x00013588       MOV R1 R12
-0x0001358C       BL task_close_fds
+0x00013760   LDW R2 [R12 + TASK_FD_TABLE]
+0x00013764       CMP R2 0
+0x00013768       BEQ td_skip_fd    ; if task has no fd table page, it also has no user buffers or kernel buffers to free, so skip to those and move to clearing slot and returning
+0x00013770       MOV R1 R12
+0x00013774       BL task_close_fds
 ; macro: TASK_GET_FD_TABLE R2, R12
-0x00013594   LDW R2 [R12 + TASK_FD_TABLE]
-0x00013598       CMP R2 0
-0x0001359C       BEQ td_skip_fd
-0x000135A4       MOV R1 R2
-0x000135A8       BL page_put        ; put-free fd table page
+0x0001377C   LDW R2 [R12 + TASK_FD_TABLE]
+0x00013780       CMP R2 0
+0x00013784       BEQ td_skip_fd
+0x0001378C       MOV R1 R2
+0x00013790       BL page_put        ; put-free fd table page
 
 td_skip_fd:
 
 ; macro: TASK_GET_KBUF_WR R2, R12
-0x000135B0   LDW R2 [R12 + TASK_KBUF_WR_PTR]
-0x000135B4       CMP R2 0
-0x000135B8       BEQ td_skip_kwr   ; if task has no kernel write buffer page, it may still have kernel read buffer and user data page to free, but it has no user buffers to free because user buffers are allocated and mapped together in one page and there is no way to have user buffers without having kernel write buffer because we allocate kernel write buffer first before allocating and mapping user buffers in task_create, so if there is no kernel write buffer we can skip freeing user buffers and just move to checking and freeing kernel read buffer and user data page if they exist and then move to clearing slot and returning
-0x000135C0       MOV R1 R2
-0x000135C4       BL page_put       ; put free KBUF_WR Page
+0x00013798   LDW R2 [R12 + TASK_KBUF_WR_PTR]
+0x0001379C       CMP R2 0
+0x000137A0       BEQ td_skip_kwr   ; if task has no kernel write buffer page, it may still have kernel read buffer and user data page to free, but it has no user buffers to free because user buffers are allocated and mapped together in one page and there is no way to have user buffers without having kernel write buffer because we allocate kernel write buffer first before allocating and mapping user buffers in task_create, so if there is no kernel write buffer we can skip freeing user buffers and just move to checking and freeing kernel read buffer and user data page if they exist and then move to clearing slot and returning
+0x000137A8       MOV R1 R2
+0x000137AC       BL page_put       ; put free KBUF_WR Page
 
 td_skip_kwr:
 
 ; macro: TASK_GET_KBUF_RD R2, R12
-0x000135CC   LDW R2 [R12 + TASK_KBUF_RD_PTR]
-0x000135D0       CMP R2 0
-0x000135D4       BEQ td_skip_krd  ; if task has no kernel read buffer page, it may still have user data page to free, but it has no user buffers to free for the same reason as in td_skip_kwr, so if there is no kernel read buffer we can skip freeing user buffers and just move to checking and freeing user data page if it exists and then move to clearing slot and returning
-0x000135DC       MOV R1 R2
-0x000135E0       BL page_put       ; put free KBUF_RD Page
+0x000137B4   LDW R2 [R12 + TASK_KBUF_RD_PTR]
+0x000137B8       CMP R2 0
+0x000137BC       BEQ td_skip_krd  ; if task has no kernel read buffer page, it may still have user data page to free, but it has no user buffers to free for the same reason as in td_skip_kwr, so if there is no kernel read buffer we can skip freeing user buffers and just move to checking and freeing user data page if it exists and then move to clearing slot and returning
+0x000137C4       MOV R1 R2
+0x000137C8       BL page_put       ; put free KBUF_RD Page
 
 td_skip_krd:
 
 ; macro: TASK_GET_DATA_PAGE R2, R12
-0x000135E8   LDW R2 [R12 + TASK_DATA_PAGE]
-0x000135EC       CMP R2 0
-0x000135F0       BEQ td_skip_code
-0x000135F8       MOV R1 R2
-0x000135FC       BL page_put        ; put-free user data page
+0x000137D0   LDW R2 [R12 + TASK_DATA_PAGE]
+0x000137D4       CMP R2 0
+0x000137D8       BEQ td_skip_code
+0x000137E0       MOV R1 R2
+0x000137E4       BL page_put        ; put-free user data page
 
 td_skip_code:
 
 ; macro: TASK_GET_CODE_PAGE R2, R12
-0x00013604   LDW R2 [R12 + TASK_CODE_PAGE]
-0x00013608       CMP R2 0
-0x0001360C       BEQ td_done
+0x000137EC   LDW R2 [R12 + TASK_CODE_PAGE]
+0x000137F0       CMP R2 0
+0x000137F4       BEQ td_done
 
-0x00013614       MOV R1 R2
-0x00013618       BL pages_free_table ;codepage (tab+pages)
+0x000137FC       MOV R1 R2
+0x00013800       BL pages_free_table ;codepage (tab+pages)
 
     ;BL page_put        ; put-free user code page
 
 td_done:
 
-0x00013620       MOV R1 R12
-0x00013624       LI  R3 TASK_SIZE
-0x0001362C       BL  mem_zero    ; clear the whole task slot for clean slate,
+0x00013808       MOV R1 R12
+0x0001380C       LI  R3 TASK_SIZE
+0x00013814       BL  mem_zero    ; clear the whole task slot for clean slate,
                     ;this also clears the state to TASK_DEAD which
                     ; is important to make sure scheduler won't schedule
                     ; this slot anymore and also to make sure task_create
                     ; can reuse this slot for a new task in the future
 
-0x00013634       POP R12         ; restore R12
-0x00013638       POP LR
-0x0001363C       RET
+0x0001381C       POP R12         ; restore R12
+0x00013820       POP LR
+0x00013824       RET
 
 ;================================================================
 ; Closes all open file descriptors of a task and releases their references.
@@ -11754,99 +11868,99 @@ td_done:
 
 task_close_fds:
 
-0x00013640       PUSH LR
-0x00013644       PUSH R8
-0x00013648       PUSH R9
-0x0001364C       PUSH R10
-0x00013650       PUSH R11
-0x00013654       PUSH R12
+0x00013828       PUSH LR
+0x0001382C       PUSH R8
+0x00013830       PUSH R9
+0x00013834       PUSH R10
+0x00013838       PUSH R11
+0x0001383C       PUSH R12
 
 ; macro: TASK_GET_FD_TABLE R4, R1
-0x00013658   LDW R4 [R1 + TASK_FD_TABLE]
-0x0001365C       MOV R12 R4
+0x00013840   LDW R4 [R1 + TASK_FD_TABLE]
+0x00013844       MOV R12 R4
 
-0x00013660       CMP R12 0
-0x00013664       BEQ fd_done
-0x0001366C       LI R5 0
-0x00013674       MOV R11 R5
+0x00013848       CMP R12 0
+0x0001384C       BEQ fd_done
+0x00013854       LI R5 0
+0x0001385C       MOV R11 R5
 
 fd_loop:
 
-0x00013678       CMP R11 MAX_FDS
-0x0001367C       BGE fd_done         ; if we processed all fd slots, we are done
+0x00013860       CMP R11 MAX_FDS
+0x00013864       BGE fd_done         ; if we processed all fd slots, we are done
 
-0x00013684       SHL R6 R11 2
-0x00013688       ADD R10 R12 R6      ; R10 = &fd_table[fd]
+0x0001386C       SHL R6 R11 2
+0x00013870       ADD R10 R12 R6      ; R10 = &fd_table[fd]
 
-0x0001368C       LDW R8 [R10]
-0x00013690       CMP R8 0
-0x00013694       BEQ fd_next         ; if fd slot is empty, skip to next
+0x00013874       LDW R8 [R10]
+0x00013878       CMP R8 0
+0x0001387C       BEQ fd_next         ; if fd slot is empty, skip to next
 
-0x0001369C       MOV R1 R8
-0x000136A0       BL file_put
-0x000136A8       LI R9 0
-0x000136B0       STW R9 [R10]        ; mark fd slot as free in task's fd table
+0x00013884       MOV R1 R8
+0x00013888       BL file_put
+0x00013890       LI R9 0
+0x00013898       STW R9 [R10]        ; mark fd slot as free in task's fd table
 
 fd_next:
-0x000136B4       ADD R11 R11 1
-0x000136B8       B fd_loop
+0x0001389C       ADD R11 R11 1
+0x000138A0       B fd_loop
 
 fd_done:
-0x000136C0       POP R12
-0x000136C4       POP R11
-0x000136C8       POP R10
-0x000136CC       POP R9
-0x000136D0       POP R8
-0x000136D4       POP LR
-0x000136D8       RET
+0x000138A8       POP R12
+0x000138AC       POP R11
+0x000138B0       POP R10
+0x000138B4       POP R9
+0x000138B8       POP R8
+0x000138BC       POP LR
+0x000138C0       RET
 
 ;================================================================
 ; Reclaim zombie tasks from a safe stack.
 ; Must only be called by a live task; it never destroys CURRENT_TASK.
 ;================================================================
 task_reap_zombies:
-0x000136DC       PUSH LR
-0x000136E0       PUSH R8
-0x000136E4       PUSH R9
-0x000136E8       PUSH R10
+0x000138C4       PUSH LR
+0x000138C8       PUSH R8
+0x000138CC       PUSH R9
+0x000138D0       PUSH R10
 
 ; macro: GET_CURR_TASK_IDX R10
-0x000136EC   LI R1 CURRENT_TASK
-0x000136F4   LDW R10 [R1]
-0x000136F8       LI R8 0
+0x000138D4   LI R1 CURRENT_TASK
+0x000138DC   LDW R10 [R1]
+0x000138E0       LI R8 0
 
 task_reap_loop:
-0x00013700       CMP R8 MAX_TASKS
-0x00013704       BGE task_reap_done
+0x000138E8       CMP R8 MAX_TASKS
+0x000138EC       BGE task_reap_done
 
-0x0001370C       CMP R8 R10
-0x00013710       BEQ task_reap_next
+0x000138F4       CMP R8 R10
+0x000138F8       BEQ task_reap_next
 
 ; macro: GET_TASK_PTR R9, R8
-0x00013718   LI R1 TASK_SIZE
-0x00013720   MUL R3 R8 R1
-0x00013724   LI R9 tasks
-0x0001372C   ADD R9 R9 R3
+0x00013900   LI R1 TASK_SIZE
+0x00013908   MUL R3 R8 R1
+0x0001390C   LI R9 tasks
+0x00013914   ADD R9 R9 R3
 ; macro: TASK_GET_STATE R1, R9
-0x00013730   LDW R1 [R9 + TASK_STATE]
-0x00013734       CMP R1 TASK_ZOMBIE
-0x00013738       BNE task_reap_next
+0x00013918   LDW R1 [R9 + TASK_STATE]
+0x0001391C       CMP R1 TASK_ZOMBIE
+0x00013920       BNE task_reap_next
 
-0x00013740       PUSH R8
-0x00013744       MOV R1 R9
-0x00013748       BL task_destroy
-0x00013750       POP R8
+0x00013928       PUSH R8
+0x0001392C       MOV R1 R9
+0x00013930       BL task_destroy
+0x00013938       POP R8
 
 task_reap_next:
-0x00013754       ADD R8 R8 1
-0x00013758       B task_reap_loop
+0x0001393C       ADD R8 R8 1
+0x00013940       B task_reap_loop
 
 task_reap_done:
-0x00013760       POP R10
-0x00013764       POP R9
-0x00013768       POP R8
-0x0001376C       POP LR
-0x00013770       RET
+0x00013948       POP R10
+0x0001394C       POP R9
+0x00013950       POP R8
+0x00013954       POP LR
+0x00013958       RET
 
 ; ----------------------------------
 ; task_alloc
@@ -11858,30 +11972,30 @@ task_reap_done:
 
 task_alloc:
 
-0x00013774       LI R1 tasks
-0x0001377C       LI R2 MAX_TASKS
+0x0001395C       LI R1 tasks
+0x00013964       LI R2 MAX_TASKS
 
 task_alloc_loop:
 
 ; macro: TASK_GET_STATE R3, R1                   ; load task state into R3
-0x00013784   LDW R3 [R1 + TASK_STATE]
+0x0001396C   LDW R3 [R1 + TASK_STATE]
 
-0x00013788       CMP R3 TASK_DEAD                        ; check if this slot is free (0-dead)
-0x0001378C       BEQ task_alloc_found
+0x00013970       CMP R3 TASK_DEAD                        ; check if this slot is free (0-dead)
+0x00013974       BEQ task_alloc_found
 
-0x00013794       ADD R1 R1 TASK_SIZE                     ; move to next task slot
+0x0001397C       ADD R1 R1 TASK_SIZE                     ; move to next task slot
 
-0x00013798       SUB R2 R2 1
-0x0001379C       BNE task_alloc_loop
+0x00013980       SUB R2 R2 1
+0x00013984       BNE task_alloc_loop
 
 ; no free tasks slots
 
-0x000137A4       LI R1 0
-0x000137AC       RET
+0x0001398C       LI R1 0
+0x00013994       RET
 
 task_alloc_found:                           ;R1 points to free task slot
 
-0x000137B0       RET
+0x00013998       RET
 
 
 ; ================================================================
@@ -11906,14 +12020,14 @@ console_mutex:
 ; R1 = mutex pointer
 ; ================================================================
 mutex_init:
-0x000137BC       PUSH R2
+0x000139A4       PUSH R2
 
-0x000137C0       LI R2 0
-0x000137C8       STW R2 [R1 + MUTEX_OWNER]      ; owner = NULL
-0x000137CC       STW R2 [R1 + MUTEX_WAITQ]      ; waitq = 0 (empty)
+0x000139A8       LI R2 0
+0x000139B0       STW R2 [R1 + MUTEX_OWNER]      ; owner = NULL
+0x000139B4       STW R2 [R1 + MUTEX_WAITQ]      ; waitq = 0 (empty)
 
-0x000137D0       POP R2
-0x000137D4       RET
+0x000139B8       POP R2
+0x000139BC       RET
 
 ; ================================================================
 ; mutex_lock - Acquire a mutex (blocks if already locked)
@@ -11931,80 +12045,80 @@ mutex_init:
 
 mutex_lock:
 
-0x000137D8       PUSH LR
-0x000137DC       PUSH R8
-0x000137E0       PUSH R9
-0x000137E4       PUSH R10
+0x000139C0       PUSH LR
+0x000139C4       PUSH R8
+0x000139C8       PUSH R9
+0x000139CC       PUSH R10
 
-0x000137E8       MOV R8 R1                  ; save mutex pointer
+0x000139D0       MOV R8 R1                  ; save mutex pointer
 ; macro: GET_CURR_TASK_IDX R9
-0x000137EC   LI R1 CURRENT_TASK
-0x000137F4   LDW R9 [R1]
+0x000139D4   LI R1 CURRENT_TASK
+0x000139DC   LDW R9 [R1]
 ; macro: GET_TASK_PTR R9, R9        ; R9 = current task*
-0x000137F8   LI R1 TASK_SIZE
-0x00013800   MUL R3 R9 R1
-0x00013804   LI R9 tasks
-0x0001380C   ADD R9 R9 R3
+0x000139E0   LI R1 TASK_SIZE
+0x000139E8   MUL R3 R9 R1
+0x000139EC   LI R9 tasks
+0x000139F4   ADD R9 R9 R3
 
 mutex_lock_retry:
     ; Check if mutex is already locked
-0x00013810       LDW R10 [R8 + MUTEX_OWNER]
-0x00013814       CMP R10 0
-0x00013818       BEQ mutex_lock_acquire      ; if unlocked, acquire it
+0x000139F8       LDW R10 [R8 + MUTEX_OWNER]
+0x000139FC       CMP R10 0
+0x00013A00       BEQ mutex_lock_acquire      ; if unlocked, acquire it
 
     ; this Mutex is locked by someone else - block
     ; Add current task to mutex wait queue
-0x00013820       MOV R1 R8
-0x00013824       ADD R1 R1 MUTEX_WAITQ
+0x00013A08       MOV R1 R8
+0x00013A0C       ADD R1 R1 MUTEX_WAITQ
 
-0x00013828       LI R2 WAIT_MUTEX
-0x00013830       LI R3 TASK_WAIT_MUTEX
-0x00013838       BL waitq_prepare_sleep
+0x00013A10       LI R2 WAIT_MUTEX
+0x00013A18       LI R3 TASK_WAIT_MUTEX
+0x00013A20       BL waitq_prepare_sleep
 
     ; Re-check if mutex became available while preparing sleep
-0x00013840       LDW R10 [R8 + MUTEX_OWNER]
-0x00013844       CMP R10 0
-0x00013848       BEQ mutex_lock_wake
+0x00013A28       LDW R10 [R8 + MUTEX_OWNER]
+0x00013A2C       CMP R10 0
+0x00013A30       BEQ mutex_lock_wake
 
     ; Still locked - go to sleep
-0x00013850       BL waitq_sleep_current
+0x00013A38       BL waitq_sleep_current
 
     ; Woken up - try to acquire again
-0x00013858       B mutex_lock_retry
+0x00013A40       B mutex_lock_retry
 
 mutex_lock_wake:
     ; Mutex became available, cancel sleep and acquire
-0x00013860       MOV R1 R8
-0x00013864       ADD R1 R1 MUTEX_WAITQ
-0x00013868       BL waitq_cancel_sleep_current
+0x00013A48       MOV R1 R8
+0x00013A4C       ADD R1 R1 MUTEX_WAITQ
+0x00013A50       BL waitq_cancel_sleep_current
 
-0x00013870       B mutex_lock_retry
+0x00013A58       B mutex_lock_retry
 
 mutex_lock_acquire:
     ; Disable interrupts to prevent race conditions
-0x00013878       DISABLEINT
+0x00013A60       DISABLEINT
 
     ; Double-check it's still unlocked
-0x0001387C       LDW R10 [R8 + MUTEX_OWNER]
-0x00013880       CMP R10 0
-0x00013884       BNE mutex_lock_race
+0x00013A64       LDW R10 [R8 + MUTEX_OWNER]
+0x00013A68       CMP R10 0
+0x00013A6C       BNE mutex_lock_race
 
     ; Set owner to current task
-0x0001388C       STW R9 [R8 + MUTEX_OWNER]
+0x00013A74       STW R9 [R8 + MUTEX_OWNER]
 
     ; Re-enable interrupts
-0x00013890       ENABLEINT
+0x00013A78       ENABLEINT
 
-0x00013894       POP R10
-0x00013898       POP R9
-0x0001389C       POP R8
-0x000138A0       POP LR
-0x000138A4       RET
+0x00013A7C       POP R10
+0x00013A80       POP R9
+0x00013A84       POP R8
+0x00013A88       POP LR
+0x00013A8C       RET
 
 mutex_lock_race:
     ; Someone else acquired it while interrupts were disabled
-0x000138A8       ENABLEINT
-0x000138AC       B mutex_lock_retry
+0x00013A90       ENABLEINT
+0x00013A94       B mutex_lock_retry
 
 
 ; ================================================================
@@ -12017,128 +12131,128 @@ mutex_lock_race:
 ;        They will try to take the key
 ; ================================================================
 mutex_unlock:
-0x000138B4       PUSH LR
-0x000138B8       PUSH R8
-0x000138BC       PUSH R9
-0x000138C0       PUSH R10
+0x00013A9C       PUSH LR
+0x00013AA0       PUSH R8
+0x00013AA4       PUSH R9
+0x00013AA8       PUSH R10
 
-0x000138C4       MOV  R8 R1                  ; save mutex pointer
+0x00013AAC       MOV  R8 R1                  ; save mutex pointer
 ; macro: GET_CURR_TASK_IDX R9
-0x000138C8   LI R1 CURRENT_TASK
-0x000138D0   LDW R9 [R1]
+0x00013AB0   LI R1 CURRENT_TASK
+0x00013AB8   LDW R9 [R1]
 ; macro: GET_TASK_PTR R9, R9        ; R9 = current task*
-0x000138D4   LI R1 TASK_SIZE
-0x000138DC   MUL R3 R9 R1
-0x000138E0   LI R9 tasks
-0x000138E8   ADD R9 R9 R3
+0x00013ABC   LI R1 TASK_SIZE
+0x00013AC4   MUL R3 R9 R1
+0x00013AC8   LI R9 tasks
+0x00013AD0   ADD R9 R9 R3
 
     ; Verify ownership
-0x000138EC       LDW  R10 [R8 + MUTEX_OWNER]
-0x000138F0       CMP  R10 R9
-0x000138F4       BNE  mutex_unlock_error     ; Not owner - error!
+0x00013AD4       LDW  R10 [R8 + MUTEX_OWNER]
+0x00013AD8       CMP  R10 R9
+0x00013ADC       BNE  mutex_unlock_error     ; Not owner - error!
 
     ; Release the mutex
-0x000138FC       LI  R10 0
-0x00013904       STW R10 [R8 + MUTEX_OWNER]
+0x00013AE4       LI  R10 0
+0x00013AEC       STW R10 [R8 + MUTEX_OWNER]
 
     ; Wake one waiting task (if someone is waiting)
     ; waky next one (of any waiting)
-0x00013908       MOV R1 R8
-0x0001390C       ADD R1 R1 MUTEX_WAITQ
-0x00013910       BL waitq_wake_one
+0x00013AF0       MOV R1 R8
+0x00013AF4       ADD R1 R1 MUTEX_WAITQ
+0x00013AF8       BL waitq_wake_one
 
 mutex_unlock_done:
-0x00013918       POP R10
-0x0001391C       POP R9
-0x00013920       POP R8
-0x00013924       POP LR
-0x00013928       RET
+0x00013B00       POP R10
+0x00013B04       POP R9
+0x00013B08       POP R8
+0x00013B0C       POP LR
+0x00013B10       RET
 
 mutex_unlock_error:
     ; Not owner - ignore (or panic)
-0x0001392C       POP R10
-0x00013930       POP R9
-0x00013934       POP R8
-0x00013938       POP LR
-0x0001393C       RET
+0x00013B14       POP R10
+0x00013B18       POP R9
+0x00013B1C       POP R8
+0x00013B20       POP LR
+0x00013B24       RET
 
 ; ================================================================
 ; waitq_wake_one - Wake exactly one task from the wait queue
 ; R1 = wait queue pointer
 ; ================================================================
 waitq_wake_one:
-0x00013940       PUSH LR
-0x00013944       PUSH R8
-0x00013948       PUSH R9
-0x0001394C       PUSH R10
-0x00013950       PUSH R11
+0x00013B28       PUSH LR
+0x00013B2C       PUSH R8
+0x00013B30       PUSH R9
+0x00013B34       PUSH R10
+0x00013B38       PUSH R11
 
-0x00013954       MOV R8 R1                  ; wait queue pointer
-0x00013958       LDW R9 [R8 + WQ_MASK]      ; current wait queue mask
+0x00013B3C       MOV R8 R1                  ; wait queue pointer
+0x00013B40       LDW R9 [R8 + WQ_MASK]      ; current wait queue mask
 
-0x0001395C       CMP R9 0
-0x00013960       BEQ waitq_wake_one_done    ; No waiters
+0x00013B44       CMP R9 0
+0x00013B48       BEQ waitq_wake_one_done    ; No waiters
 
     ; Find the first waiting task
-0x00013968       LI R10 0                   ; task index
+0x00013B50       LI R10 0                   ; task index
 
 waitq_wake_one_find:
-0x00013970       CMP R10 MAX_TASKS
-0x00013974       BGE waitq_wake_one_done
+0x00013B58       CMP R10 MAX_TASKS
+0x00013B5C       BGE waitq_wake_one_done
 
-0x0001397C       LI R11 1
-0x00013984       SHL R11 R11 R10            ; bit for this task
-0x00013988       AND R2 R9 R11
-0x0001398C       CMP R2 0
-0x00013990       BNE waitq_wake_one_found
+0x00013B64       LI R11 1
+0x00013B6C       SHL R11 R11 R10            ; bit for this task
+0x00013B70       AND R2 R9 R11
+0x00013B74       CMP R2 0
+0x00013B78       BNE waitq_wake_one_found
 
-0x00013998       ADD R10 R10 1
-0x0001399C       B waitq_wake_one_find
+0x00013B80       ADD R10 R10 1
+0x00013B84       B waitq_wake_one_find
 
 waitq_wake_one_found:
     ; Clear this task's bit from the wait queue
-0x000139A4       NOT R11 R11
-0x000139A8       AND R9 R9 R11
-0x000139AC       STW R9 [R8 + WQ_MASK]
+0x00013B8C       NOT R11 R11
+0x00013B90       AND R9 R9 R11
+0x00013B94       STW R9 [R8 + WQ_MASK]
 
     ; Wake this task
 ; macro: GET_TASK_PTR R5, R10
-0x000139B0   LI R1 TASK_SIZE
-0x000139B8   MUL R3 R10 R1
-0x000139BC   LI R5 tasks
-0x000139C4   ADD R5 R5 R3
+0x00013B98   LI R1 TASK_SIZE
+0x00013BA0   MUL R3 R10 R1
+0x00013BA4   LI R5 tasks
+0x00013BAC   ADD R5 R5 R3
 ; macro: TASK_SET_STATE R5, TASK_READY
-0x000139C8   LI R1 TASK_READY
-0x000139D0   STW R1 [R5 + TASK_STATE]
+0x00013BB0   LI R1 TASK_READY
+0x00013BB8   STW R1 [R5 + TASK_STATE]
 ; macro: TASK_SET_WAIT R5, WAIT_NONE
-0x000139D4   LI R1 WAIT_NONE
-0x000139DC   STW R1 [R5 + TASK_WAIT]
+0x00013BBC   LI R1 WAIT_NONE
+0x00013BC4   STW R1 [R5 + TASK_WAIT]
 
 waitq_wake_one_done:
-0x000139E0       POP R11
-0x000139E4       POP R10
-0x000139E8       POP R9
-0x000139EC       POP R8
-0x000139F0       POP LR
-0x000139F4       RET
+0x00013BC8       POP R11
+0x00013BCC       POP R10
+0x00013BD0       POP R9
+0x00013BD4       POP R8
+0x00013BD8       POP LR
+0x00013BDC       RET
 
 ; ================================================================
 ; CONSOLE MUTEX WRAPPER FUNCTIONS
 ; ================================================================
 
 console_lock:
-0x000139F8       PUSH LR
-0x000139FC       LI R1 console_mutex
-0x00013A04       BL mutex_lock
-0x00013A0C       POP LR
-0x00013A10       RET
+0x00013BE0       PUSH LR
+0x00013BE4       LI R1 console_mutex
+0x00013BEC       BL mutex_lock
+0x00013BF4       POP LR
+0x00013BF8       RET
 
 console_unlock:
-0x00013A14       PUSH LR
-0x00013A18       LI R1 console_mutex
-0x00013A20       BL mutex_unlock
-0x00013A28       POP LR
-0x00013A2C       RET
+0x00013BFC       PUSH LR
+0x00013C00       LI R1 console_mutex
+0x00013C08       BL mutex_unlock
+0x00013C10       POP LR
+0x00013C14       RET
 
 ;=------------------------------------------------------=
 ; bmi_call
@@ -12153,60 +12267,60 @@ console_unlock:
 ;=------------------------------------------------------=
 
 bmi_call:
-0x00013A30       PUSH LR
-0x00013A34       PUSH R6
-0x00013A38       PUSH R7
-0x00013A3C       PUSH R8
-0x00013A40       PUSH R9
+0x00013C18       PUSH LR
+0x00013C1C       PUSH R6
+0x00013C20       PUSH R7
+0x00013C24       PUSH R8
+0x00013C28       PUSH R9
 
     ;------------------------------------
     ; Fill BMI packet
     ;------------------------------------
-0x00013A44       LI  R6 BMI_BUF_WRITE
+0x00013C2C       LI  R6 BMI_BUF_WRITE
 
-0x00013A4C       STH R1 [R6 + BMI_HDR_OPCODE]
+0x00013C34       STH R1 [R6 + BMI_HDR_OPCODE]
 
-0x00013A50       LI  R7 0
-0x00013A58       STH R7 [R6 + BMI_HDR_FLAGS]
+0x00013C38       LI  R7 0
+0x00013C40       STH R7 [R6 + BMI_HDR_FLAGS]
 
-0x00013A5C       STW R4 [R6 + BMI_HDR_NAMESPACE]
-0x00013A60       STW R3 [R6 + BMI_HDR_PAYLOAD_LEN]
+0x00013C44       STW R4 [R6 + BMI_HDR_NAMESPACE]
+0x00013C48       STW R3 [R6 + BMI_HDR_PAYLOAD_LEN]
 
     ; Copy payload
 
-0x00013A64       ADD R7 R6 BMI_HDR_SIZEOF
+0x00013C4C       ADD R7 R6 BMI_HDR_SIZEOF
 
-0x00013A68       MOV R1 R7          ; dst
-0x00013A6C       MOV R2 R2          ; src
-0x00013A70       MOV R3 R3          ; len
+0x00013C50       MOV R1 R7          ; dst
+0x00013C54       MOV R2 R2          ; src
+0x00013C58       MOV R3 R3          ; len
 
-0x00013A74       BL memcpy
+0x00013C5C       BL memcpy
 
     ;------------------------------------
     ; Ring doorbell
     ;------------------------------------
 
-0x00013A7C       LI  R6 BMI_REG_BASE
+0x00013C64       LI  R6 BMI_REG_BASE
 
-0x00013A84       LI  R7 BMI_READY
-0x00013A8C       STW R7 [R6 + BMI_STATUS]
+0x00013C6C       LI  R7 BMI_READY
+0x00013C74       STW R7 [R6 + BMI_STATUS]
 
-0x00013A90       LI  R7 1
-0x00013A98       STW R7 [R6 + BMI_DOORBELL]
+0x00013C78       LI  R7 1
+0x00013C80       STW R7 [R6 + BMI_DOORBELL]
 
 wait_reply:
 
-0x00013A9C       LDW R7 [R6 + BMI_STATUS]
+0x00013C84       LDW R7 [R6 + BMI_STATUS]
 
     ;DEBUG 2
 
-0x00013AA0       CMP R7 BMI_DONE
-0x00013AA4       BEQ bmi_call_done
+0x00013C88       CMP R7 BMI_DONE
+0x00013C8C       BEQ bmi_call_done
 
-0x00013AAC       CMP R7 BMI_ERROR
-0x00013AB0       BEQ bmi_call_error
+0x00013C94       CMP R7 BMI_ERROR
+0x00013C98       BEQ bmi_call_error
 
-0x00013AB8       B wait_reply
+0x00013CA0       B wait_reply
 
 bmi_call_done:
 
@@ -12214,42 +12328,42 @@ bmi_call_done:
     ; Read BMI reply packet
     ;----------------------------------------
 
-0x00013AC0       LI  R8 BMI_BUF_READ
+0x00013CA8       LI  R8 BMI_BUF_READ
 
-0x00013AC8       LDH R1 [R8 + BMI_HDR_OPCODE]
-0x00013ACC       LDH R2 [R8 + BMI_HDR_FLAGS]
-0x00013AD0       LDW R3 [R8 + BMI_HDR_NAMESPACE]
-0x00013AD4       LDW R4 [R8 + BMI_HDR_PAYLOAD_LEN]
+0x00013CB0       LDH R1 [R8 + BMI_HDR_OPCODE]
+0x00013CB4       LDH R2 [R8 + BMI_HDR_FLAGS]
+0x00013CB8       LDW R3 [R8 + BMI_HDR_NAMESPACE]
+0x00013CBC       LDW R4 [R8 + BMI_HDR_PAYLOAD_LEN]
 
     ; R8 + BMI_HDR_SIZEOF points to reply payload
 
 
-0x00013AD8       LDW R1 [R6 + BMI_REPLY]
+0x00013CC0       LDW R1 [R6 + BMI_REPLY]
 
     ; reset state
 
-0x00013ADC       LI R7 BMI_IDLE
-0x00013AE4       STW R7 [R6 + BMI_STATUS]
+0x00013CC4       LI R7 BMI_IDLE
+0x00013CCC       STW R7 [R6 + BMI_STATUS]
 
-0x00013AE8       POP R9
-0x00013AEC       POP R8
-0x00013AF0       POP R7
-0x00013AF4       POP R6
-0x00013AF8       POP LR
-0x00013AFC       RET
+0x00013CD0       POP R9
+0x00013CD4       POP R8
+0x00013CD8       POP R7
+0x00013CDC       POP R6
+0x00013CE0       POP LR
+0x00013CE4       RET
 
 bmi_call_error:
-0x00013B00       LI R1 -1
-0x00013B08       LI R7 BMI_IDLE
-0x00013B10       STW R7 [R6 + BMI_STATUS]
+0x00013CE8       LI R1 -1
+0x00013CF0       LI R7 BMI_IDLE
+0x00013CF8       STW R7 [R6 + BMI_STATUS]
 
-0x00013B14       POP R9
-0x00013B18       POP R8
-0x00013B1C       POP R7
-0x00013B20       POP R6
-0x00013B24       POP LR
+0x00013CFC       POP R9
+0x00013D00       POP R8
+0x00013D04       POP R7
+0x00013D08       POP R6
+0x00013D0C       POP LR
 
-0x00013B28       RET
+0x00013D10       RET
 
 
 
@@ -12292,6 +12406,7 @@ bmi_call_error:
 .EQU FILE_CREATE, 0x10
 .EQU FILE_DELETE, 0x11
 .EQU FILE_APPEND, 0x12
+.EQU FILE_REWRITE, 0x13
 .EQU DIR_CREATE,  0x20
 .EQU DIR_DELETE,  0x21
 .EQU NSFS_INDEX,  0x30
@@ -13263,14 +13378,14 @@ tarfs_start:
     .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
     .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
 
-; /bin/cat, 4639 bytes
+; /bin/cat, 4630 bytes
     .ASCIIZ "/bin/cat"
     .SPACE 115
-    .ASCIIZ "00000011037"
+    .ASCIIZ "00000011026"
     .SPACE 20
     .ASCIIZ "0"
     .SPACE 354
-    ; file data (4639 bytes, padded to 5120)
+    ; file data (4630 bytes, padded to 5120)
     .WORD 0x631D0000, 0x02020D84, 0x0F030000, 0x00000000, 0x10010000, 0x10020000, 0x10030000, 0x30000000
     .WORD 0x00043650, 0x11030000, 0x11020000, 0x11010000, 0x30000000, 0x0004406A, 0x10010000, 0x0F010000
     .WORD 0x00000001, 0x400F0000, 0x11010000, 0x40010000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100
@@ -13404,18 +13519,18 @@ tarfs_start:
     .WORD 0x0000040A, 0x40520700, 0x09000004, 0x09812809, 0x09000209, 0x00000181, 0x0000110A, 0x00001109
     .WORD 0x00001108, 0x0000110F, 0x00003100, 0x0000100F, 0x00001006, 0x00001007, 0x00001008, 0x00001009
     .WORD 0x0000100A, 0x0000100B, 0x0000100C, 0x01000F03, 0x0D030000, 0x0D00030D, 0x0100018C, 0x02000188
-    .WORD 0x00820189, 0x00000408, 0x41D61200, 0x00000004, 0x00010F0A, 0x00000000, 0x00000F06, 0x08000000
-    .WORD 0x0000040A, 0x41A21500, 0x0A000004, 0x02820182, 0x09020C02, 0x00000202, 0x00006312, 0x00000102
-    .WORD 0x32383000, 0x01000004, 0x0080018B, 0x0000040B, 0x41561200, 0x0B000004, 0x0C000181, 0x00000182
-    .WORD 0x01000F03, 0x00000000, 0x32283000, 0x01000004, 0x00800187, 0x00000407, 0x413E1300, 0x00000004
-    .WORD 0x00010F01, 0x0C000000, 0x07000182, 0x00000183, 0x32203000, 0x00000004, 0x40F60500, 0x0B000004
-    .WORD 0x00000181, 0x32403000, 0x0A810004, 0x0000020A, 0x40BE0500, 0x00000004, 0x420B0F01, 0x00000004
-    .WORD 0x30503000, 0x0A000004, 0x02820182, 0x09020C02, 0x00000202, 0x00006312, 0x30503000, 0x00000004
-    .WORD 0x3FB20F01, 0x00000004, 0x30503000, 0x00000004, 0x00010F06, 0x0A810000, 0x0000020A, 0x40BE0500
-    .WORD 0x00000004, 0x01000F02, 0x0D020000, 0x0600020D, 0x00000181, 0x0000110C, 0x0000110B, 0x0000110A
-    .WORD 0x00001109, 0x00001108, 0x00001107, 0x00001106, 0x0000110F, 0x00003100, 0x41F60F01, 0x00000004
-    .WORD 0x30503000, 0x00000004, 0x00010F06, 0x00000000, 0x41A20500, 0x73750004, 0x3A656761, 0x74616320
-    .WORD 0x6C696620, 0x2E2E2065, 0x63000A2E, 0x203A7461, 0x6E6E6163, 0x6F20746F, 0x206E6570, 0x00000A00
+    .WORD 0x00000189, 0x00000F06, 0x00820000, 0x00000408, 0x40C61200, 0x00000004, 0x00010F0A, 0x00000000
+    .WORD 0x40DE0500, 0x00000004, 0x00000F0A, 0x00000000, 0x00000F0B, 0x00000000, 0x41160500, 0x08000004
+    .WORD 0x0000040A, 0x41CE1500, 0x0A000004, 0x02820182, 0x09020C02, 0x00000202, 0x00006312, 0x00000102
+    .WORD 0x32383000, 0x01000004, 0x0080018B, 0x0000040B, 0x41821200, 0x0B000004, 0x0C000181, 0x00000182
+    .WORD 0x01000F03, 0x00000000, 0x32283000, 0x01000004, 0x00800187, 0x00000407, 0x415E1300, 0x00000004
+    .WORD 0x00010F01, 0x0C000000, 0x07000182, 0x00000183, 0x32203000, 0x00000004, 0x41160500, 0x0B000004
+    .WORD 0x00000181, 0x32403000, 0x00800004, 0x0000040A, 0x41CE0600, 0x0A810004, 0x0000020A, 0x40DE0500
+    .WORD 0x00000004, 0x42020F01, 0x00000004, 0x30503000, 0x0A000004, 0x02820182, 0x09020C02, 0x00000202
+    .WORD 0x00006312, 0x30503000, 0x00000004, 0x3FB20F01, 0x00000004, 0x30503000, 0x00000004, 0x00010F06
+    .WORD 0x0A810000, 0x0000020A, 0x40DE0500, 0x00000004, 0x01000F02, 0x0D020000, 0x0600020D, 0x00000181
+    .WORD 0x0000110C, 0x0000110B, 0x0000110A, 0x00001109, 0x00001108, 0x00001107, 0x00001106, 0x0000110F
+    .WORD 0x61633100, 0x63203A74, 0x6F6E6E61, 0x706F2074, 0x00206E65, 0x0000000A, 0x00000000, 0x00000000
     .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
     .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
     .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
@@ -16595,6 +16710,904 @@ tarfs_start:
     .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
     .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
 
+; /c/shell1.bin, 12182 bytes
+    .ASCIIZ "/c/shell1.bin"
+    .SPACE 110
+    .ASCIIZ "00000027626"
+    .SPACE 20
+    .ASCIIZ "0"
+    .SPACE 354
+    ; file data (12182 bytes, padded to 12288)
+    .WORD 0x631D0000, 0x02020D84, 0x0F030000, 0x00000000, 0x10010000, 0x10020000, 0x10030000, 0x30000000
+    .WORD 0x00043650, 0x11030000, 0x11020000, 0x11010000, 0x30000000, 0x00045B46, 0x10010000, 0x0F010000
+    .WORD 0x00000001, 0x400F0000, 0x11010000, 0x40010000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100
+    .WORD 0x30000000, 0x000430C8, 0x01890100, 0x0F010000, 0x00000001, 0x01820800, 0x01830900, 0x40040000
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x0F080000, 0x00043FB4
+    .WORD 0x64180000, 0x0F010000, 0x00000001, 0x01820800, 0x0F030000, 0x00000001, 0x40040000, 0x11080000
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100, 0x0F090000, 0x00000000
+    .WORD 0x20020889, 0x04020080, 0x06000000, 0x000430FC, 0x02090981, 0x05000000, 0x000430E0, 0x01810900
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000
+    .WORD 0x01880100, 0x01890200, 0x61A80000, 0x61190000, 0x040A0100, 0x07000000, 0x00043158, 0x040A0080
+    .WORD 0x06000000, 0x0004315C, 0x02080881, 0x02090981, 0x05000000, 0x00043128, 0x03010A01, 0x110A0000
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000
+    .WORD 0x01880100, 0x01890200, 0x018A0300, 0x040A0080, 0x06000000, 0x000431B4, 0x61190000, 0x64180000
+    .WORD 0x02080881, 0x02090981, 0x030A0A81, 0x05000000, 0x0004318C, 0x01810800, 0x110A0000, 0x11090000
+    .WORD 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000, 0x01880100
+    .WORD 0x01890200, 0x018A0300, 0x040A0080, 0x06000000, 0x00043208, 0x64980000, 0x02080881, 0x030A0A81
+    .WORD 0x05000000, 0x000431E8, 0x01810800, 0x110A0000, 0x11090000, 0x11080000, 0x110F0000, 0x31000000
+    .WORD 0x40040000, 0x31000000, 0x40050000, 0x31000000, 0x40080000, 0x31000000, 0x40060000, 0x31000000
+    .WORD 0x40070000, 0x31000000, 0x40140000, 0x31000000, 0x40110000, 0x31000000, 0x40120000, 0x31000000
+    .WORD 0x40130000, 0x31000000, 0x400E0000, 0x31000000, 0x400D0000, 0x31000000, 0x40100000, 0x31000000
+    .WORD 0x400F0000, 0x31000000, 0x40010000, 0x05000000, 0x0004328C, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x100F0000, 0x02010187, 0x0F020000
+    .WORD 0xFFFFFFF8, 0x09010102, 0x01850100, 0x0F040000, 0x00000000, 0x040400B0, 0x15000000, 0x0004355C
+    .WORD 0x0F020000, 0x00043294, 0x0F030000, 0x0000000C, 0x08030403, 0x02020203, 0x63320008, 0x04030080
+    .WORD 0x07000000, 0x00043538, 0x63320004, 0x04030500, 0x15000000, 0x00043544, 0x02040481, 0x05000000
+    .WORD 0x000434F4, 0x0F030000, 0x00000001, 0x66320008, 0x63120000, 0x05000000, 0x000435DC, 0x01810500
+    .WORD 0x400C0000, 0x04010080, 0x12000000, 0x000435D4, 0x0F040000, 0x00000000, 0x040400B0, 0x15000000
+    .WORD 0x000435D4, 0x0F020000, 0x00043294, 0x0F030000, 0x0000000C, 0x08030403, 0x02020203, 0x63320008
+    .WORD 0x04030080, 0x06000000, 0x000435B8, 0x02040481, 0x05000000, 0x00043578, 0x66120000, 0x66520004
+    .WORD 0x0F030000, 0x00000001, 0x66320008, 0x05000000, 0x000435DC, 0x0F010000, 0x00000000, 0x110F0000
+    .WORD 0x31000000, 0x100F0000, 0x04010080, 0x06000000, 0x00043648, 0x0F040000, 0x00000000, 0x040400B0
+    .WORD 0x15000000, 0x00043648, 0x0F020000, 0x00043294, 0x0F030000, 0x0000000C, 0x08030403, 0x02020203
+    .WORD 0x63320000, 0x04030100, 0x06000000, 0x0004363C, 0x02040481, 0x05000000, 0x000435FC, 0x0F030000
+    .WORD 0x00000000, 0x66320008, 0x110F0000, 0x31000000, 0x100F0000, 0x0F010000, 0x00043294, 0x0F030000
+    .WORD 0x00000030, 0x04030080, 0x06000000, 0x0004368C, 0x0F020000, 0x00000000, 0x64210000, 0x02010181
+    .WORD 0x03030381, 0x05000000, 0x00043664, 0x110F0000, 0x31000000, 0x100F0000, 0x10050000, 0x10060000
+    .WORD 0x10070000, 0x10080000, 0x10090000, 0x100A0000, 0x100B0000, 0x100C0000, 0x01880100, 0x01890200
+    .WORD 0x018B0300, 0x018C0400, 0x030D0D05, 0x018A0D00, 0x10050000, 0x10080000, 0x040C0081, 0x07000000
+    .WORD 0x00043708, 0x04090080, 0x15000000, 0x00043708, 0x0F020000, 0x0000002D, 0x64280000, 0x02080881
+    .WORD 0x28090900, 0x02090981, 0x04090080, 0x07000000, 0x00043738, 0x0F020000, 0x00000030, 0x64280000
+    .WORD 0x02080881, 0x0F020000, 0x00000000, 0x64280000, 0x05000000, 0x000437D8, 0x0F040000, 0x00000000
+    .WORD 0x01850900, 0x1606050B, 0x1707090B, 0x040B0090, 0x06000000, 0x00043764, 0x020707B0, 0x05000000
+    .WORD 0x00043784, 0x04070089, 0x14000000, 0x0004377C, 0x020707B0, 0x05000000, 0x00043784, 0x0307078A
+    .WORD 0x020707C1, 0x647A0000, 0x020A0A81, 0x02040481, 0x01890600, 0x04090080, 0x07000000, 0x00043740
+    .WORD 0x030A0A81, 0x04040080, 0x06000000, 0x000437CC, 0x612A0000, 0x64280000, 0x02080881, 0x030A0A81
+    .WORD 0x03040481, 0x05000000, 0x000437A4, 0x0F020000, 0x00000000, 0x64280000, 0x11010000, 0x11050000
+    .WORD 0x020D0D05, 0x110C0000, 0x110B0000, 0x110A0000, 0x11090000, 0x11080000, 0x11070000, 0x11060000
+    .WORD 0x11050000, 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000, 0x0000000A, 0x0F040000, 0x00000001
+    .WORD 0x0F050000, 0x0000000D, 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000
+    .WORD 0x00000010, 0x0F040000, 0x00000000, 0x0F050000, 0x00000009, 0x30000000, 0x00043694, 0x110F0000
+    .WORD 0x31000000, 0x100F0000, 0x0F030000, 0x00000008, 0x0F040000, 0x00000000, 0x0F050000, 0x0000000D
+    .WORD 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000, 0x00000002, 0x0F040000
+    .WORD 0x00000000, 0x0F050000, 0x00000021, 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000
+    .WORD 0x0F030000, 0x00000010, 0x0F040000, 0x00000001, 0x0F050000, 0x0000000A, 0x30000000, 0x00043694
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000, 0x00000002, 0x0F040000, 0x00000001, 0x0F050000
+    .WORD 0x00000022, 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000, 0x01830100, 0x01840200
+    .WORD 0x61240000, 0x64210000, 0x04020080, 0x06000000, 0x00043944, 0x02010181, 0x02040481, 0x05000000
+    .WORD 0x00043920, 0x01810300, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100
+    .WORD 0x01810800, 0x0F020000, 0x00000000, 0x40060000, 0x01890100, 0x04010080, 0x12000000, 0x000439DC
+    .WORD 0x10090000, 0x0F010000, 0x00000008, 0x30000000, 0x000434D4, 0x11090000, 0x04010080, 0x06000000
+    .WORD 0x000439C4, 0x01880100, 0x66980000, 0x0F020000, 0x00000000, 0x66280004, 0x01810800, 0x05000000
+    .WORD 0x000439E4, 0x01810900, 0x40070000, 0x0F010000, 0x00000000, 0x05000000, 0x000439E4, 0x0F010000
+    .WORD 0x00000000, 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000
+    .WORD 0x01880100, 0x01890200, 0x04080080, 0x06000000, 0x00043A5C, 0x63180000, 0x01820900, 0x0F030000
+    .WORD 0x0000004C, 0x40050000, 0x04010080, 0x06000000, 0x00043A6C, 0x040100CC, 0x07000000, 0x00043A5C
+    .WORD 0x63280004, 0x02020281, 0x66280004, 0x0F010000, 0x00000001, 0x05000000, 0x00043A74, 0x0F010000
+    .WORD 0xFFFFFFFF, 0x05000000, 0x00043A74, 0x0F010000, 0x00000000, 0x11090000, 0x11080000, 0x110F0000
+    .WORD 0x31000000, 0x100F0000, 0x10080000, 0x01880100, 0x04080080, 0x06000000, 0x00043AC0, 0x63180000
+    .WORD 0x40070000, 0x01810800, 0x30000000, 0x000435E4, 0x0F010000, 0x00000000, 0x05000000, 0x00043AC8
+    .WORD 0x0F010000, 0xFFFFFFFF, 0x11080000, 0x110F0000, 0x31000000, 0x04010080, 0x06000000, 0x00043B00
+    .WORD 0x0F020000, 0x00000000, 0x66210004, 0x100F0000, 0x10080000, 0x01880100, 0x11080000, 0x110F0000
+    .WORD 0x31000000, 0x04010080, 0x06000000, 0x00043B18, 0x63110000, 0x31000000, 0x0F010000, 0xFFFFFFFF
+    .WORD 0x31000000, 0x100F0000, 0x30000000, 0x00043950, 0x04010080, 0x06000000, 0x00043B58, 0x01820100
+    .WORD 0x0F010000, 0x00000001, 0x30000000, 0x00043A84, 0x05000000, 0x00043B60, 0x0F010000, 0x00000000
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100, 0x030D0DCC, 0x01890D00
+    .WORD 0x01810800, 0x30000000, 0x00043950, 0x04010080, 0x06000000, 0x00043C2C, 0x01880100, 0x01810800
+    .WORD 0x01820900, 0x30000000, 0x000439F4, 0x04010080, 0x06000000, 0x00043C10, 0x0F020000, 0xFFFFFFFF
+    .WORD 0x04010200, 0x06000000, 0x00043C2C, 0x0201098C, 0x30000000, 0x00043050, 0x63290008, 0x04020082
+    .WORD 0x07000000, 0x00043BF8, 0x0F010000, 0x00043C48, 0x30000000, 0x00043090, 0x0F010000, 0x00043C4C
+    .WORD 0x30000000, 0x00043090, 0x05000000, 0x00043B9C, 0x01810800, 0x30000000, 0x00043A84, 0x0F010000
+    .WORD 0x00000000, 0x05000000, 0x00043C34, 0x0F010000, 0xFFFFFFFF, 0x020D0DCC, 0x11090000, 0x11080000
+    .WORD 0x110F0000, 0x31000000, 0x0000002F, 0x0000000A, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000
+    .WORD 0x100B0000, 0x100C0000, 0x030D0DD0, 0x662D0000, 0x663D0004, 0x664D0008, 0x665D000C, 0x666D0010
+    .WORD 0x667D0014, 0x668D0018, 0x669D001C, 0x66AD0020, 0x66BD0024, 0x66CD0028, 0x01880100, 0x0F090000
+    .WORD 0x00000000, 0x018A0D00, 0x020B0DAC, 0x61180000, 0x04010080, 0x06000000, 0x00043ECC, 0x040100A5
+    .WORD 0x07000000, 0x00043D60, 0x02080881, 0x61280000, 0x04020080, 0x06000000, 0x00043ECC, 0x040200A5
+    .WORD 0x06000000, 0x00043D70, 0x040200F3, 0x06000000, 0x00043E04, 0x040200E4, 0x06000000, 0x00043E20
+    .WORD 0x040200E9, 0x06000000, 0x00043E20, 0x040200F8, 0x06000000, 0x00043E40, 0x040200E3, 0x06000000
+    .WORD 0x00043E60, 0x040200E2, 0x06000000, 0x00043E80, 0x040200EF, 0x06000000, 0x00043EA0, 0x0F010000
+    .WORD 0x00000025, 0x30000000, 0x00043090, 0x01810200, 0x30000000, 0x00043090, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043090, 0x05000000, 0x00043EC0, 0x0F010000, 0x00000025, 0x30000000, 0x00043090
+    .WORD 0x05000000, 0x00043EC0, 0x100F0000, 0x10030000, 0x30000000, 0x00043DC8, 0x63130000, 0x11030000
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x10030000, 0x30000000, 0x00043DC8, 0x63230000, 0x11030000
+    .WORD 0x110F0000, 0x31000000, 0x0409008B, 0x12000000, 0x00043DF0, 0x0303098B, 0x0F040000, 0x00000004
+    .WORD 0x08030304, 0x02030D03, 0x020303E8, 0x31000000, 0x0F040000, 0x00000004, 0x08030904, 0x02030A03
+    .WORD 0x31000000, 0x30000000, 0x00043D88, 0x02090981, 0x30000000, 0x00043EEC, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F30, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F50, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810200, 0x30000000, 0x00043090, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F70, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F90, 0x05000000, 0x00043EC0
+    .WORD 0x02080881, 0x05000000, 0x00043CAC, 0x020D0DD0, 0x110C0000, 0x110B0000, 0x110A0000, 0x11090000
+    .WORD 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100, 0x30000000
+    .WORD 0x000430C8, 0x01890100, 0x0F010000, 0x00000001, 0x01820800, 0x01830900, 0x30000000, 0x00043220
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x0004380C, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x00043838, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x00043890, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x00043864, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x000A0020, 0x00000000, 0x0000100F, 0x00001008
+    .WORD 0x00001009, 0x0100100A, 0x00000188, 0x00000F09, 0x00000000, 0x00000F0A, 0x00000000, 0x00AD6128
+    .WORD 0x00000402, 0x3FF60700, 0x00000004, 0x00010F0A, 0x08810000, 0x00000208, 0x00806128, 0x00000402
+    .WORD 0x403E0600, 0x00B00004, 0x00000402, 0x403E1200, 0x00B90004, 0x00000402, 0x403E1400, 0x02B00004
+    .WORD 0x00000302, 0x000A0F03, 0x09030000, 0x09020809, 0x08810209, 0x00000208, 0x3FF60500, 0x00810004
+    .WORD 0x0000040A, 0x40520700, 0x09000004, 0x09812809, 0x09000209, 0x00000181, 0x0000110A, 0x00001109
+    .WORD 0x00001108, 0x0000110F, 0x00003100, 0x0000100F, 0x0D00100E, 0x0D88018E, 0xFFFC030D, 0x0000661E
+    .WORD 0x5EB20F01, 0xFFF80004, 0xFFF8661E, 0x0000631E, 0xFFFC1001, 0x0000631E, 0x00041001, 0x0000631D
+    .WORD 0x0000632D, 0x31103000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x40CA0600
+    .WORD 0x00000004, 0x40E20500, 0x00000004, 0x00010F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x00000F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F, 0x00003100, 0x0000100F
+    .WORD 0x0000100E, 0x00001005, 0x00001006, 0x0D001007, 0x0D94018E, 0xFFFC030D, 0xFFF8661E, 0x0000662E
+    .WORD 0x00000F01, 0xFFF40000, 0x0000661E, 0x00000F01, 0xFFF00000, 0xFFF4661E, 0xFFF8631E, 0x0200632E
+    .WORD 0x00000401, 0x41521200, 0x00000004, 0x42BA0500, 0xFFF40004, 0xFFFC637E, 0x0607636E, 0x06000206
+    .WORD 0x00000185, 0xFFEF6715, 0xFFEF641E, 0x0000671E, 0x00080F02, 0x02000000, 0x00000401, 0x418A0600
+    .WORD 0x00000004, 0x41CA0500, 0xFFF00004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x41AA1400
+    .WORD 0x00000004, 0x41C20500, 0xFFF00004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000305, 0xFFF00181
+    .WORD 0x0000661E, 0x429A0500, 0xFFEF0004, 0x0000671E, 0x007F0F02, 0x02000000, 0x00000401, 0x41EA0600
+    .WORD 0x00000004, 0x422A0500, 0xFFF00004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x420A1400
+    .WORD 0x00000004, 0x42220500, 0xFFF00004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000305, 0xFFF00181
+    .WORD 0x0000661E, 0x429A0500, 0xFFEF0004, 0x0000671E, 0x000A0F02, 0x02000000, 0x00000401, 0x424A0700
+    .WORD 0x00000004, 0x429A0500, 0xFFEF0004, 0x0000671E, 0x000D0F02, 0x02000000, 0x00000401, 0x426A0700
+    .WORD 0x00000004, 0x429A0500, 0xFFF00004, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFEF0185, 0x0000671E
+    .WORD 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E, 0x0000635E
+    .WORD 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x41360500, 0xFFF00004, 0xFFFC637E
+    .WORD 0x0607636E, 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0x0E006415, 0x0000018D, 0x00001107
+    .WORD 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x0000100F, 0x0D00100E, 0x0D84018E
+    .WORD 0xFFFC030D, 0xFFFC661E, 0x0000631E, 0x006E0F02, 0x02000000, 0x00000401, 0x43260600, 0x00000004
+    .WORD 0x433E0500, 0x00000004, 0x000A0F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F, 0xFFFC3100
+    .WORD 0x0000631E, 0x00720F02, 0x02000000, 0x00000401, 0x435E0600, 0x00000004, 0x43760500, 0x00000004
+    .WORD 0x000D0F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F, 0xFFFC3100, 0x0000631E, 0x00740F02
+    .WORD 0x02000000, 0x00000401, 0x43960600, 0x00000004, 0x43AE0500, 0x00000004, 0x00090F01, 0x0E000000
+    .WORD 0x0000018D, 0x0000110E, 0x0000110F, 0xFFFC3100, 0x0E00631E, 0x0000018D, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0D90018E
+    .WORD 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0xFFF0663E, 0xFFF0664E, 0x0000638E, 0xFFF86378, 0x0000636E
+    .WORD 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0xFFF40185, 0xFFFC637E, 0x0607636E, 0x06000206
+    .WORD 0x00000181, 0xFFF06615, 0xFFF0635E, 0x0000637E, 0x00006367, 0x00010F01, 0x06010000, 0x06000206
+    .WORD 0x00000181, 0x0E006615, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008
+    .WORD 0x0DA4018E, 0xFFFC030D, 0xFFF8661E, 0x0000662E, 0x00000F01, 0xFFF40000, 0x0000661E, 0x00000F01
+    .WORD 0xFFF00000, 0x0000661E, 0x00000F01, 0xFFEC0000, 0x0000661E, 0x00000F01, 0xFFE80000, 0x0000661E
+    .WORD 0x00010F01, 0xFFE40000, 0x0000661E, 0x00000F01, 0xFFDC0000, 0xFFE4661E, 0x0000631E, 0x00010F02
+    .WORD 0x02000000, 0x00000401, 0x44F60600, 0x00000004, 0x4B3E0500, 0xFFF40004, 0xFFFC637E, 0x0607636E
+    .WORD 0x06000206, 0x00000185, 0xFFE06715, 0xFFE0661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x452E0600, 0x00000004, 0x45420500, 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x4B360500
+    .WORD 0xFFEC0004, 0x0000631E, 0x00080F02, 0x02000000, 0x00000401, 0x45621500, 0x00000004, 0x45760500
+    .WORD 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x4B360500, 0xFFE80004, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x45960700, 0x00000004, 0x47160500, 0xFFE00004, 0xFFE8631E, 0x0200632E
+    .WORD 0x00000401, 0x45B20600, 0x00000004, 0x45DE0500, 0x00000004, 0x00000F01, 0xFFE80000, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x470E0500, 0xFFE00004
+    .WORD 0x0000631E, 0x005C0F02, 0x02000000, 0x00000401, 0x45FE0600, 0x00000004, 0x46C60500, 0xFFF40004
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0xFFF4661E, 0xFFFC637E, 0x0607636E
+    .WORD 0x06000206, 0x00000185, 0xFFE06715, 0xFFE0661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x464E0600, 0x00000004, 0x46620500, 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x46BE0500
+    .WORD 0xFFF00004, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFE00185, 0x0000631E, 0x00001001, 0x0000631D
+    .WORD 0x42F23000, 0x0D840004, 0x0000020D, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205
+    .WORD 0xFFF00181, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E
+    .WORD 0x470E0500, 0xFFF00004, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFE00185, 0x0000631E, 0xFFF06415
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFE00004, 0x0000631E, 0x00200F02
+    .WORD 0x02000000, 0x00000401, 0x47360600, 0x00000004, 0x47B60500, 0xFFDC0004, 0x0000631E, 0x00010F02
+    .WORD 0x02000000, 0x00000401, 0x47560600, 0x00000004, 0x47960500, 0xFFF00004, 0xFFFC637E, 0x0607636E
+    .WORD 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000
+    .WORD 0x05000205, 0xFFF00181, 0x0000661E, 0x00000F01, 0xFFDC0000, 0xFFF4661E, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFE00004, 0x0000631E, 0x00220F02
+    .WORD 0x02000000, 0x00000401, 0x47D60600, 0x00000004, 0x486E0500, 0xFFDC0004, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x47F60600, 0x00000004, 0x48460500, 0xFFFC0004, 0x0000631E, 0xFFF81001
+    .WORD 0x0000631E, 0xFFF01001, 0x0000631E, 0x00001001, 0xFFEC0F01, 0x0E01FFFF, 0x00000201, 0x000C1001
+    .WORD 0x0008631D, 0x0004632D, 0x0000633D, 0x0000634D, 0x43C23000, 0x0D900004, 0x0000020D, 0x00010F01
+    .WORD 0xFFDC0000, 0xFFE0661E, 0xFFE8631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205
+    .WORD 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFE00004, 0x0000631E, 0x00270F02, 0x02000000, 0x00000401
+    .WORD 0x488E0600, 0x00000004, 0x49260500, 0xFFDC0004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x48AE0600, 0x00000004, 0x48FE0500, 0xFFFC0004, 0x0000631E, 0xFFF81001, 0x0000631E, 0xFFF01001
+    .WORD 0x0000631E, 0x00001001, 0xFFEC0F01, 0x0E01FFFF, 0x00000201, 0x000C1001, 0x0008631D, 0x0004632D
+    .WORD 0x0000633D, 0x0000634D, 0x43C23000, 0x0D900004, 0x0000020D, 0x00010F01, 0xFFDC0000, 0xFFE0661E
+    .WORD 0xFFE8631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E
+    .WORD 0x4B360500, 0xFFE00004, 0x0000631E, 0x005C0F02, 0x02000000, 0x00000401, 0x49460600, 0x00000004
+    .WORD 0x4A7E0500, 0xFFDC0004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x49660600, 0x00000004
+    .WORD 0x49B60500, 0xFFFC0004, 0x0000631E, 0xFFF81001, 0x0000631E, 0xFFF01001, 0x0000631E, 0x00001001
+    .WORD 0xFFEC0F01, 0x0E01FFFF, 0x00000201, 0x000C1001, 0x0008631D, 0x0004632D, 0x0000633D, 0x0000634D
+    .WORD 0x43C23000, 0x0D900004, 0x0000020D, 0x00010F01, 0xFFDC0000, 0xFFF4661E, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0xFFF4661E, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185
+    .WORD 0xFFE06715, 0xFFE0661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x4A060600, 0x00000004
+    .WORD 0x4A1A0500, 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x4A760500, 0xFFF00004, 0xFFFC637E
+    .WORD 0x0607636E, 0x06000206, 0xFFE00185, 0x0000631E, 0x00001001, 0x0000631D, 0x42F23000, 0x0D840004
+    .WORD 0x0000020D, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFDC0004
+    .WORD 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x4A9E0600, 0x00000004, 0x4AEE0500, 0xFFFC0004
+    .WORD 0x0000631E, 0xFFF81001, 0x0000631E, 0xFFF01001, 0x0000631E, 0x00001001, 0xFFEC0F01, 0x0E01FFFF
+    .WORD 0x00000201, 0x000C1001, 0x0008631D, 0x0004632D, 0x0000633D, 0x0000634D, 0x43C23000, 0x0D900004
+    .WORD 0x0000020D, 0x00010F01, 0xFFDC0000, 0xFFF0661E, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFE00185
+    .WORD 0x0000631E, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x44D60500, 0xFFDC0004
+    .WORD 0x0000631E, 0x00010F02, 0x02000000, 0x00000401, 0x4B5E0600, 0x00000004, 0x4B7A0500, 0xFFF00004
+    .WORD 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0xFFEC6415, 0xFFF8637E
+    .WORD 0x0000636E, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00000F01, 0x00000000
+    .WORD 0x0E006615, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0D98018E
+    .WORD 0xFFFC030D, 0xFFF8661E, 0x0000662E, 0x00000F01, 0xFFF40000, 0x0000661E, 0x00000F01, 0xFFF00000
+    .WORD 0x0000661E, 0x00000F01, 0xFFEC0000, 0xFFF8661E, 0x0000635E, 0x00000F06, 0x00000000, 0x00010F01
+    .WORD 0x06010000, 0x06000306, 0x00000181, 0xFFF46615, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185
+    .WORD 0x00006715, 0x00000F02, 0x02000000, 0x00000401, 0x4C5E0700, 0x00000004, 0x4F9E0500, 0xFFF40004
+    .WORD 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0xFFE86715, 0xFFE8661E, 0x0000631E, 0x005C0F02
+    .WORD 0x02000000, 0x00000401, 0x4C960600, 0x00000004, 0x4D160500, 0xFFF40004, 0x0000638E, 0x00010F01
+    .WORD 0x08010000, 0x08000208, 0xFFFC0187, 0x0607636E, 0x06000206, 0x00000185, 0x00006715, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x4CD60700, 0x00000004, 0x4CF60500, 0xFFF40004, 0x0000635E, 0x00020F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4D0E0500, 0xFFF40004, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFF00004, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x4D360700, 0x00000004, 0x4D7E0500, 0xFFE80004, 0xFFF0631E, 0x0200632E
+    .WORD 0x00000401, 0x4D520600, 0x00000004, 0x4D5E0500, 0x00000004, 0x00000F01, 0xFFF00000, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFE80004
+    .WORD 0x0000631E, 0x00220F02, 0x02000000, 0x00000401, 0x4D9E0600, 0x00000004, 0x4DC60500, 0xFFE80004
+    .WORD 0xFFF0631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E
+    .WORD 0x4F960500, 0xFFE80004, 0x0000631E, 0x00270F02, 0x02000000, 0x00000401, 0x4DE60600, 0x00000004
+    .WORD 0x4E0E0500, 0xFFE80004, 0xFFF0631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205
+    .WORD 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFE80004, 0x0000631E, 0x003C0F02, 0x02000000, 0x00000401
+    .WORD 0x4E2E0600, 0x00000004, 0x4E6E0500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000
+    .WORD 0x05000305, 0x0E000181, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x4F960500, 0xFFE80004, 0x0000631E, 0x003E0F02, 0x02000000, 0x00000401
+    .WORD 0x4E8E0600, 0x00000004, 0x4ECE0500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000
+    .WORD 0x05000305, 0x0E000181, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x4F960500, 0xFFE80004, 0x0000631E, 0x007C0F02, 0x02000000, 0x00000401
+    .WORD 0x4EEE0600, 0x00000004, 0x4F7E0500, 0xFFEC0004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x4F0E0700, 0x00000004, 0x4F460500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000
+    .WORD 0x05000305, 0x0E000181, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0xFFF83100, 0xFFF4635E, 0x0000631E, 0x00006615, 0x00010F01, 0xFFEC0000, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFF40004
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4C2E0500, 0xFFEC0004
+    .WORD 0x0E00631E, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0D94018E
+    .WORD 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0xFFFC663E, 0x0000631E, 0x00001001, 0xFFF00F01, 0x0E01FFFF
+    .WORD 0x00000201, 0x00041001, 0x0000631D, 0x0000632D, 0x4BC23000, 0x0D880004, 0xFFEC020D, 0xFFEC661E
+    .WORD 0x0000631E, 0x00010F02, 0x02000000, 0x00000401, 0x503E0700, 0x00000004, 0x50620500, 0xFFEC0004
+    .WORD 0x0E00631E, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0xFFF03100, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0xFFFC6415
+    .WORD 0x0000631E, 0xFFF81001, 0x0000631E, 0x00041001, 0x0000631D, 0x0000632D, 0x44663000, 0x0D880004
+    .WORD 0xFFF0020D, 0x0000637E, 0x00010F01, 0x07010000, 0x07000207, 0xFFFC0186, 0x0506635E, 0x05000205
+    .WORD 0x00000181, 0xFFF41001, 0x0000631E, 0x00041001, 0x0000631D, 0x0000632D, 0x44663000, 0x0D880004
+    .WORD 0x0000020D, 0x00000F07, 0xFFF80000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807, 0x06000206
+    .WORD 0x00000185, 0x00006315, 0x00000F02, 0x02000000, 0x00000401, 0x51220600, 0x00000004, 0x515A0500
+    .WORD 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D
+    .WORD 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x00000F07
+    .WORD 0xFFF40000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x519A0600, 0x00000004, 0x51D20500, 0x00000004, 0x00000F05
+    .WORD 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D, 0x00001108, 0x00001107
+    .WORD 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x00010F01, 0x0E000000, 0x0000018D
+    .WORD 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x0000100F
+    .WORD 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0D88018E, 0xFFFC030D, 0x0000661E
+    .WORD 0x32683000, 0xFFF80004, 0xFFF8661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x524A1200
+    .WORD 0x00000004, 0x52620500, 0x00000004, 0x5EB70F01, 0x00000004, 0x3C503000, 0x00000004, 0x535E0500
+    .WORD 0xFFF80004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x52820600, 0x00000004, 0x530A0500
+    .WORD 0x00000004, 0x00000F07, 0xFFFC0000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807, 0x06000206
+    .WORD 0x00000185, 0x00006315, 0xFFFC1001, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000, 0x00081001
+    .WORD 0x0004631D, 0x0000632D, 0x0000633D, 0x32703000, 0x0D8C0004, 0x0000020D, 0x5EC10F01, 0x00000004
+    .WORD 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000, 0x0D840004
+    .WORD 0x0000020D, 0x535E0500, 0xFFF80004, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000, 0x00041001
+    .WORD 0x0000631D, 0x0000632D, 0x32783000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x534E1200, 0x00000004, 0x535E0500, 0x00000004, 0x5ECD0F01, 0x00000004, 0x3C503000, 0x0E000004
+    .WORD 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100
+    .WORD 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0DA0018E, 0xFFFC030D
+    .WORD 0xFFF8661E, 0x0000662E, 0xFFF00F01, 0x0E01FFFF, 0x00000201, 0x00001001, 0x0000631D, 0x32303000
+    .WORD 0x0D840004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x53E21200, 0x00000004, 0x54120500
+    .WORD 0x00000004, 0x5EDF0F01, 0x00000004, 0x3C503000, 0x0E000004, 0x0000018D, 0x00001108, 0x00001107
+    .WORD 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x32683000, 0xFFEC0004, 0xFFEC661E
+    .WORD 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x543E1200, 0x00000004, 0x54EE0500, 0x00000004
+    .WORD 0x00000F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D
+    .WORD 0x00010F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D
+    .WORD 0x5EE90F01, 0x00000004, 0x3C503000, 0x0E000004, 0x0000018D, 0x00001108, 0x00001107, 0x00001106
+    .WORD 0x00001105, 0x0000110E, 0x0000110F, 0xFFEC3100, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x550E0600, 0x00000004, 0x56E60500, 0x00000004, 0x00000F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF
+    .WORD 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001
+    .WORD 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x00010F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF
+    .WORD 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001
+    .WORD 0x00010F01, 0x00000000, 0x00041001, 0x0000631D, 0x0000632D, 0x32483000, 0x0D880004, 0x0000020D
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x55BA1200, 0x00000004, 0x56260500, 0x00000004, 0x00010F07
+    .WORD 0x00000000, 0xFFF00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206
+    .WORD 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x5EF30F01
+    .WORD 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000
+    .WORD 0x0D840004, 0x0000020D, 0x00010F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF, 0x00000206, 0x00040F08
+    .WORD 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000
+    .WORD 0x0D840004, 0x0000020D, 0x00000F07, 0xFFFC0000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0xFFFC1001, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000
+    .WORD 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D, 0x32703000, 0x0D8C0004, 0x0000020D, 0x5F010F01
+    .WORD 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000
+    .WORD 0x0D840004, 0x0000020D, 0x32683000, 0xFFE80004, 0xFFE8661E, 0x0000631E, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x57121200, 0x00000004, 0x58160500, 0x00000004, 0x00000F07, 0x00000000, 0xFFF00F06
+    .WORD 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315
+    .WORD 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x00010F07, 0x00000000, 0xFFF00F06
+    .WORD 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315
+    .WORD 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x5F0D0F01, 0x00000004, 0x3C503000
+    .WORD 0xFFEC0004, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000, 0x00041001, 0x0000631D, 0x0000632D
+    .WORD 0x32783000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x57E61200, 0x00000004
+    .WORD 0x57F60500, 0x00000004, 0x5F170F01, 0x00000004, 0x3C503000, 0x0E000004, 0x0000018D, 0x00001108
+    .WORD 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0xFFE83100, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x58360600, 0x00000004, 0x5A0E0500, 0x00000004, 0x00010F07, 0x00000000
+    .WORD 0xFFF00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185
+    .WORD 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x00000F07, 0x00000000
+    .WORD 0xFFF00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185
+    .WORD 0x00006315, 0x00001001, 0x00000F01, 0x00000000, 0x00041001, 0x0000631D, 0x0000632D, 0x32483000
+    .WORD 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x58E21200, 0x00000004, 0x594E0500
+    .WORD 0x00000004, 0x00000F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000
+    .WORD 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004
+    .WORD 0x0000020D, 0x5F2B0F01, 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001
+    .WORD 0x0000631D, 0x32883000, 0x0D840004, 0x0000020D, 0x00000F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF
+    .WORD 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001
+    .WORD 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x00000F07, 0xFFF80000, 0x0000636E, 0x00040F08
+    .WORD 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0xFFF81001, 0x0000631E, 0x00001001
+    .WORD 0x00000F01, 0x00000000, 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D, 0x32703000, 0x0D8C0004
+    .WORD 0x0000020D, 0x5F390F01, 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001
+    .WORD 0x0000631D, 0x32883000, 0x0D840004, 0x0000020D, 0x00000F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF
+    .WORD 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001
+    .WORD 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x00010F07, 0x00000000, 0xFFF00F06, 0x0E06FFFF
+    .WORD 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001
+    .WORD 0x0000631D, 0x32403000, 0x0D840004, 0xFFEC020D, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000
+    .WORD 0x00041001, 0x0000631D, 0x0000632D, 0x32783000, 0x0D880004, 0xFFE4020D, 0xFFE8661E, 0x0000631E
+    .WORD 0x00001001, 0x00000F01, 0x00000000, 0x00041001, 0x0000631D, 0x0000632D, 0x32783000, 0x0D880004
+    .WORD 0xFFE0020D, 0xFFE4661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x5B061200, 0x00000004
+    .WORD 0x5B160500, 0x00000004, 0x5F450F01, 0x00000004, 0x3C503000, 0xFFE00004, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x5B361200, 0x00000004, 0x5B460500, 0x00000004, 0x5F590F01, 0x00000004
+    .WORD 0x3C503000, 0x00000004, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x00001008
+    .WORD 0x0D00100C, 0x0000018E, 0x00F80F0C, 0x0D0C0000, 0x0000030D, 0x00010F01, 0xFF080000, 0xFF08661E
+    .WORD 0x0000631E, 0x00010F02, 0x02000000, 0x00000401, 0x5B9E0600, 0x00000004, 0x5E860500, 0x00000004
+    .WORD 0x5F6E0F01, 0x00000004, 0x3C503000, 0x00000004, 0x00000F01, 0x00000000, 0x00001001, 0xFF800F01
+    .WORD 0x0E01FFFF, 0x00000201, 0x00001001, 0x007F0F01, 0x00000000, 0x00081001, 0x0004631D, 0x0000632D
+    .WORD 0x0000633D, 0x32283000, 0x0D8C0004, 0xFF10020D, 0xFF10661E, 0x0000631E, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x5C121300, 0x00000004, 0x5C260500, 0x00000004, 0x00000F01, 0xFF080000, 0x0000661E
+    .WORD 0x5E7E0500, 0xFF100004, 0x0000637E, 0xFF800F06, 0x0E06FFFF, 0x06070206, 0x06000206, 0x00000185
+    .WORD 0x00000F01, 0x00000000, 0x00006415, 0xFF800F01, 0x0E01FFFF, 0x00000201, 0xFF101001, 0x0000631E
+    .WORD 0x00041001, 0x0000631D, 0x0000632D, 0x40FA3000, 0x0D880004, 0x0000020D, 0x00000F07, 0x00000000
+    .WORD 0xFF800F06, 0x0E06FFFF, 0x06070206, 0x06000206, 0x00000185, 0x00006715, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x5CB20700, 0x00000004, 0x5E7E0500, 0x00000004, 0xFF800F01, 0x0E01FFFF, 0x00000201
+    .WORD 0x00001001, 0xFF380F01, 0x0E01FFFF, 0x00000201, 0x00001001, 0xFF140F01, 0x0E01FFFF, 0x00000201
+    .WORD 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D, 0x4FC23000, 0x0D8C0004, 0xFF0C020D, 0xFF0C661E
+    .WORD 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x5D1E1200, 0x00000004, 0x5D360500, 0x00000004
+    .WORD 0x5F720F01, 0x00000004, 0x3C503000, 0x00000004, 0x5E7E0500, 0xFF0C0004, 0x0000631E, 0x00010F02
+    .WORD 0x02000000, 0x00000401, 0x5D560600, 0x00000004, 0x5D920500, 0x00000004, 0xFF380F01, 0x0E01FFFF
+    .WORD 0x00000201, 0x00001001, 0xFF140F01, 0x0E01FFFF, 0x00000201, 0x00041001, 0x0000631D, 0x0000632D
+    .WORD 0x537E3000, 0x0D880004, 0x0000020D, 0x5E7E0500, 0x00000004, 0xFF800F01, 0x0E01FFFF, 0x00000201
+    .WORD 0x00001001, 0xFF5C0F01, 0x0E01FFFF, 0x00000201, 0x00041001, 0x0000631D, 0x0000632D, 0x44663000
+    .WORD 0x0D880004, 0x0000020D, 0x00000F07, 0x00000000, 0xFF5C0F06, 0x0E06FFFF, 0x00000206, 0x00040F08
+    .WORD 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x5E0E0700, 0x00000004, 0x5E7E0500, 0x00000004, 0xFF800F01, 0x0E01FFFF, 0x00000201, 0x00001001
+    .WORD 0x0000631D, 0x406A3000, 0x0D840004, 0x0000020D, 0x00010F02, 0x02000000, 0x00000401, 0x5E4A0600
+    .WORD 0x00000004, 0x5E5E0500, 0x00000004, 0x00000F01, 0xFF080000, 0x0000661E, 0x5E7E0500, 0x00000004
+    .WORD 0xFF5C0F01, 0x0E01FFFF, 0x00000201, 0x00001001, 0x0000631D, 0x51FA3000, 0x0D840004, 0x0000020D
+    .WORD 0x5B7E0500, 0x00000004, 0x00000F01, 0x0E000000, 0x0000018D, 0x0000110C, 0x00001108, 0x00001107
+    .WORD 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x75713100, 0x46007469, 0x204B524F, 0x0A525245
+    .WORD 0x45584500, 0x20455643, 0x0A525245, 0x4D4F4300, 0x444E414D, 0x49415720, 0x52452054, 0x50000A52
+    .WORD 0x20455049, 0x0A525245, 0x524F4600, 0x5245204B, 0x50000A52, 0x20455049, 0x20505544, 0x0A525245
+    .WORD 0x45584500, 0x20455643, 0x0A525245, 0x524F4600, 0x5245204B, 0x50000A52, 0x20455049, 0x5446454C
+    .WORD 0x49415720, 0x52452054, 0x50000A52, 0x20455049, 0x20505544, 0x0A525245, 0x45584500, 0x20455643
+    .WORD 0x0A525245, 0x50495000, 0x454C2045, 0x57205446, 0x20544941, 0x0A525245, 0x50495000, 0x49522045
+    .WORD 0x20544847, 0x54494157, 0x52524520, 0x2024000A, 0x6873000D, 0x316C6C65, 0x6E75203A, 0x70707573
+    .WORD 0x6574726F, 0x6F632064, 0x6E616D6D, 0x79732064, 0x7861746E, 0x0000000A, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+
+; /c/shell2.bin, 15443 bytes
+    .ASCIIZ "/c/shell2.bin"
+    .SPACE 110
+    .ASCIIZ "00000036123"
+    .SPACE 20
+    .ASCIIZ "0"
+    .SPACE 354
+    ; file data (15443 bytes, padded to 15872)
+    .WORD 0x631D0000, 0x02020D84, 0x0F030000, 0x00000000, 0x10010000, 0x10020000, 0x10030000, 0x30000000
+    .WORD 0x00043650, 0x11030000, 0x11020000, 0x11010000, 0x30000000, 0x0004665E, 0x10010000, 0x0F010000
+    .WORD 0x00000001, 0x400F0000, 0x11010000, 0x40010000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100
+    .WORD 0x30000000, 0x000430C8, 0x01890100, 0x0F010000, 0x00000001, 0x01820800, 0x01830900, 0x40040000
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x0F080000, 0x00043FB4
+    .WORD 0x64180000, 0x0F010000, 0x00000001, 0x01820800, 0x0F030000, 0x00000001, 0x40040000, 0x11080000
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100, 0x0F090000, 0x00000000
+    .WORD 0x20020889, 0x04020080, 0x06000000, 0x000430FC, 0x02090981, 0x05000000, 0x000430E0, 0x01810900
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000
+    .WORD 0x01880100, 0x01890200, 0x61A80000, 0x61190000, 0x040A0100, 0x07000000, 0x00043158, 0x040A0080
+    .WORD 0x06000000, 0x0004315C, 0x02080881, 0x02090981, 0x05000000, 0x00043128, 0x03010A01, 0x110A0000
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000
+    .WORD 0x01880100, 0x01890200, 0x018A0300, 0x040A0080, 0x06000000, 0x000431B4, 0x61190000, 0x64180000
+    .WORD 0x02080881, 0x02090981, 0x030A0A81, 0x05000000, 0x0004318C, 0x01810800, 0x110A0000, 0x11090000
+    .WORD 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000, 0x01880100
+    .WORD 0x01890200, 0x018A0300, 0x040A0080, 0x06000000, 0x00043208, 0x64980000, 0x02080881, 0x030A0A81
+    .WORD 0x05000000, 0x000431E8, 0x01810800, 0x110A0000, 0x11090000, 0x11080000, 0x110F0000, 0x31000000
+    .WORD 0x40040000, 0x31000000, 0x40050000, 0x31000000, 0x40080000, 0x31000000, 0x40060000, 0x31000000
+    .WORD 0x40070000, 0x31000000, 0x40140000, 0x31000000, 0x40110000, 0x31000000, 0x40120000, 0x31000000
+    .WORD 0x40130000, 0x31000000, 0x400E0000, 0x31000000, 0x400D0000, 0x31000000, 0x40100000, 0x31000000
+    .WORD 0x400F0000, 0x31000000, 0x40010000, 0x05000000, 0x0004328C, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x100F0000, 0x02010187, 0x0F020000
+    .WORD 0xFFFFFFF8, 0x09010102, 0x01850100, 0x0F040000, 0x00000000, 0x040400B0, 0x15000000, 0x0004355C
+    .WORD 0x0F020000, 0x00043294, 0x0F030000, 0x0000000C, 0x08030403, 0x02020203, 0x63320008, 0x04030080
+    .WORD 0x07000000, 0x00043538, 0x63320004, 0x04030500, 0x15000000, 0x00043544, 0x02040481, 0x05000000
+    .WORD 0x000434F4, 0x0F030000, 0x00000001, 0x66320008, 0x63120000, 0x05000000, 0x000435DC, 0x01810500
+    .WORD 0x400C0000, 0x04010080, 0x12000000, 0x000435D4, 0x0F040000, 0x00000000, 0x040400B0, 0x15000000
+    .WORD 0x000435D4, 0x0F020000, 0x00043294, 0x0F030000, 0x0000000C, 0x08030403, 0x02020203, 0x63320008
+    .WORD 0x04030080, 0x06000000, 0x000435B8, 0x02040481, 0x05000000, 0x00043578, 0x66120000, 0x66520004
+    .WORD 0x0F030000, 0x00000001, 0x66320008, 0x05000000, 0x000435DC, 0x0F010000, 0x00000000, 0x110F0000
+    .WORD 0x31000000, 0x100F0000, 0x04010080, 0x06000000, 0x00043648, 0x0F040000, 0x00000000, 0x040400B0
+    .WORD 0x15000000, 0x00043648, 0x0F020000, 0x00043294, 0x0F030000, 0x0000000C, 0x08030403, 0x02020203
+    .WORD 0x63320000, 0x04030100, 0x06000000, 0x0004363C, 0x02040481, 0x05000000, 0x000435FC, 0x0F030000
+    .WORD 0x00000000, 0x66320008, 0x110F0000, 0x31000000, 0x100F0000, 0x0F010000, 0x00043294, 0x0F030000
+    .WORD 0x00000030, 0x04030080, 0x06000000, 0x0004368C, 0x0F020000, 0x00000000, 0x64210000, 0x02010181
+    .WORD 0x03030381, 0x05000000, 0x00043664, 0x110F0000, 0x31000000, 0x100F0000, 0x10050000, 0x10060000
+    .WORD 0x10070000, 0x10080000, 0x10090000, 0x100A0000, 0x100B0000, 0x100C0000, 0x01880100, 0x01890200
+    .WORD 0x018B0300, 0x018C0400, 0x030D0D05, 0x018A0D00, 0x10050000, 0x10080000, 0x040C0081, 0x07000000
+    .WORD 0x00043708, 0x04090080, 0x15000000, 0x00043708, 0x0F020000, 0x0000002D, 0x64280000, 0x02080881
+    .WORD 0x28090900, 0x02090981, 0x04090080, 0x07000000, 0x00043738, 0x0F020000, 0x00000030, 0x64280000
+    .WORD 0x02080881, 0x0F020000, 0x00000000, 0x64280000, 0x05000000, 0x000437D8, 0x0F040000, 0x00000000
+    .WORD 0x01850900, 0x1606050B, 0x1707090B, 0x040B0090, 0x06000000, 0x00043764, 0x020707B0, 0x05000000
+    .WORD 0x00043784, 0x04070089, 0x14000000, 0x0004377C, 0x020707B0, 0x05000000, 0x00043784, 0x0307078A
+    .WORD 0x020707C1, 0x647A0000, 0x020A0A81, 0x02040481, 0x01890600, 0x04090080, 0x07000000, 0x00043740
+    .WORD 0x030A0A81, 0x04040080, 0x06000000, 0x000437CC, 0x612A0000, 0x64280000, 0x02080881, 0x030A0A81
+    .WORD 0x03040481, 0x05000000, 0x000437A4, 0x0F020000, 0x00000000, 0x64280000, 0x11010000, 0x11050000
+    .WORD 0x020D0D05, 0x110C0000, 0x110B0000, 0x110A0000, 0x11090000, 0x11080000, 0x11070000, 0x11060000
+    .WORD 0x11050000, 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000, 0x0000000A, 0x0F040000, 0x00000001
+    .WORD 0x0F050000, 0x0000000D, 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000
+    .WORD 0x00000010, 0x0F040000, 0x00000000, 0x0F050000, 0x00000009, 0x30000000, 0x00043694, 0x110F0000
+    .WORD 0x31000000, 0x100F0000, 0x0F030000, 0x00000008, 0x0F040000, 0x00000000, 0x0F050000, 0x0000000D
+    .WORD 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000, 0x00000002, 0x0F040000
+    .WORD 0x00000000, 0x0F050000, 0x00000021, 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000
+    .WORD 0x0F030000, 0x00000010, 0x0F040000, 0x00000001, 0x0F050000, 0x0000000A, 0x30000000, 0x00043694
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x0F030000, 0x00000002, 0x0F040000, 0x00000001, 0x0F050000
+    .WORD 0x00000022, 0x30000000, 0x00043694, 0x110F0000, 0x31000000, 0x100F0000, 0x01830100, 0x01840200
+    .WORD 0x61240000, 0x64210000, 0x04020080, 0x06000000, 0x00043944, 0x02010181, 0x02040481, 0x05000000
+    .WORD 0x00043920, 0x01810300, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100
+    .WORD 0x01810800, 0x0F020000, 0x00000000, 0x40060000, 0x01890100, 0x04010080, 0x12000000, 0x000439DC
+    .WORD 0x10090000, 0x0F010000, 0x00000008, 0x30000000, 0x000434D4, 0x11090000, 0x04010080, 0x06000000
+    .WORD 0x000439C4, 0x01880100, 0x66980000, 0x0F020000, 0x00000000, 0x66280004, 0x01810800, 0x05000000
+    .WORD 0x000439E4, 0x01810900, 0x40070000, 0x0F010000, 0x00000000, 0x05000000, 0x000439E4, 0x0F010000
+    .WORD 0x00000000, 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000
+    .WORD 0x01880100, 0x01890200, 0x04080080, 0x06000000, 0x00043A5C, 0x63180000, 0x01820900, 0x0F030000
+    .WORD 0x0000004C, 0x40050000, 0x04010080, 0x06000000, 0x00043A6C, 0x040100CC, 0x07000000, 0x00043A5C
+    .WORD 0x63280004, 0x02020281, 0x66280004, 0x0F010000, 0x00000001, 0x05000000, 0x00043A74, 0x0F010000
+    .WORD 0xFFFFFFFF, 0x05000000, 0x00043A74, 0x0F010000, 0x00000000, 0x11090000, 0x11080000, 0x110F0000
+    .WORD 0x31000000, 0x100F0000, 0x10080000, 0x01880100, 0x04080080, 0x06000000, 0x00043AC0, 0x63180000
+    .WORD 0x40070000, 0x01810800, 0x30000000, 0x000435E4, 0x0F010000, 0x00000000, 0x05000000, 0x00043AC8
+    .WORD 0x0F010000, 0xFFFFFFFF, 0x11080000, 0x110F0000, 0x31000000, 0x04010080, 0x06000000, 0x00043B00
+    .WORD 0x0F020000, 0x00000000, 0x66210004, 0x100F0000, 0x10080000, 0x01880100, 0x11080000, 0x110F0000
+    .WORD 0x31000000, 0x04010080, 0x06000000, 0x00043B18, 0x63110000, 0x31000000, 0x0F010000, 0xFFFFFFFF
+    .WORD 0x31000000, 0x100F0000, 0x30000000, 0x00043950, 0x04010080, 0x06000000, 0x00043B58, 0x01820100
+    .WORD 0x0F010000, 0x00000001, 0x30000000, 0x00043A84, 0x05000000, 0x00043B60, 0x0F010000, 0x00000000
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100, 0x030D0DCC, 0x01890D00
+    .WORD 0x01810800, 0x30000000, 0x00043950, 0x04010080, 0x06000000, 0x00043C2C, 0x01880100, 0x01810800
+    .WORD 0x01820900, 0x30000000, 0x000439F4, 0x04010080, 0x06000000, 0x00043C10, 0x0F020000, 0xFFFFFFFF
+    .WORD 0x04010200, 0x06000000, 0x00043C2C, 0x0201098C, 0x30000000, 0x00043050, 0x63290008, 0x04020082
+    .WORD 0x07000000, 0x00043BF8, 0x0F010000, 0x00043C48, 0x30000000, 0x00043090, 0x0F010000, 0x00043C4C
+    .WORD 0x30000000, 0x00043090, 0x05000000, 0x00043B9C, 0x01810800, 0x30000000, 0x00043A84, 0x0F010000
+    .WORD 0x00000000, 0x05000000, 0x00043C34, 0x0F010000, 0xFFFFFFFF, 0x020D0DCC, 0x11090000, 0x11080000
+    .WORD 0x110F0000, 0x31000000, 0x0000002F, 0x0000000A, 0x100F0000, 0x10080000, 0x10090000, 0x100A0000
+    .WORD 0x100B0000, 0x100C0000, 0x030D0DD0, 0x662D0000, 0x663D0004, 0x664D0008, 0x665D000C, 0x666D0010
+    .WORD 0x667D0014, 0x668D0018, 0x669D001C, 0x66AD0020, 0x66BD0024, 0x66CD0028, 0x01880100, 0x0F090000
+    .WORD 0x00000000, 0x018A0D00, 0x020B0DAC, 0x61180000, 0x04010080, 0x06000000, 0x00043ECC, 0x040100A5
+    .WORD 0x07000000, 0x00043D60, 0x02080881, 0x61280000, 0x04020080, 0x06000000, 0x00043ECC, 0x040200A5
+    .WORD 0x06000000, 0x00043D70, 0x040200F3, 0x06000000, 0x00043E04, 0x040200E4, 0x06000000, 0x00043E20
+    .WORD 0x040200E9, 0x06000000, 0x00043E20, 0x040200F8, 0x06000000, 0x00043E40, 0x040200E3, 0x06000000
+    .WORD 0x00043E60, 0x040200E2, 0x06000000, 0x00043E80, 0x040200EF, 0x06000000, 0x00043EA0, 0x0F010000
+    .WORD 0x00000025, 0x30000000, 0x00043090, 0x01810200, 0x30000000, 0x00043090, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043090, 0x05000000, 0x00043EC0, 0x0F010000, 0x00000025, 0x30000000, 0x00043090
+    .WORD 0x05000000, 0x00043EC0, 0x100F0000, 0x10030000, 0x30000000, 0x00043DC8, 0x63130000, 0x11030000
+    .WORD 0x110F0000, 0x31000000, 0x100F0000, 0x10030000, 0x30000000, 0x00043DC8, 0x63230000, 0x11030000
+    .WORD 0x110F0000, 0x31000000, 0x0409008B, 0x12000000, 0x00043DF0, 0x0303098B, 0x0F040000, 0x00000004
+    .WORD 0x08030304, 0x02030D03, 0x020303E8, 0x31000000, 0x0F040000, 0x00000004, 0x08030904, 0x02030A03
+    .WORD 0x31000000, 0x30000000, 0x00043D88, 0x02090981, 0x30000000, 0x00043EEC, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F30, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F50, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810200, 0x30000000, 0x00043090, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F70, 0x05000000, 0x00043EC0
+    .WORD 0x30000000, 0x00043DA8, 0x02090981, 0x01810B00, 0x30000000, 0x00043F90, 0x05000000, 0x00043EC0
+    .WORD 0x02080881, 0x05000000, 0x00043CAC, 0x020D0DD0, 0x110C0000, 0x110B0000, 0x110A0000, 0x11090000
+    .WORD 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x10080000, 0x10090000, 0x01880100, 0x30000000
+    .WORD 0x000430C8, 0x01890100, 0x0F010000, 0x00000001, 0x01820800, 0x01830900, 0x30000000, 0x00043220
+    .WORD 0x11090000, 0x11080000, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x0004380C, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x00043838, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x00043890, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x100F0000, 0x30000000, 0x00043864, 0x01810100
+    .WORD 0x30000000, 0x00043EEC, 0x110F0000, 0x31000000, 0x000A0020, 0x00000000, 0x0000100F, 0x00001008
+    .WORD 0x00001009, 0x0100100A, 0x00000188, 0x00000F09, 0x00000000, 0x00000F0A, 0x00000000, 0x00AD6128
+    .WORD 0x00000402, 0x3FF60700, 0x00000004, 0x00010F0A, 0x08810000, 0x00000208, 0x00806128, 0x00000402
+    .WORD 0x403E0600, 0x00B00004, 0x00000402, 0x403E1200, 0x00B90004, 0x00000402, 0x403E1400, 0x02B00004
+    .WORD 0x00000302, 0x000A0F03, 0x09030000, 0x09020809, 0x08810209, 0x00000208, 0x3FF60500, 0x00810004
+    .WORD 0x0000040A, 0x40520700, 0x09000004, 0x09812809, 0x09000209, 0x00000181, 0x0000110A, 0x00001109
+    .WORD 0x00001108, 0x0000110F, 0x00003100, 0x0000100F, 0x0D00100E, 0x0D88018E, 0xFFFC030D, 0x0000661E
+    .WORD 0x6B160F01, 0xFFF80004, 0xFFF8661E, 0x0000631E, 0xFFFC1001, 0x0000631E, 0x00041001, 0x0000631D
+    .WORD 0x0000632D, 0x31103000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x40CA0600
+    .WORD 0x00000004, 0x40E20500, 0x00000004, 0x00010F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x00000F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F, 0x00003100, 0x0000100F
+    .WORD 0x0000100E, 0x00001005, 0x00001006, 0x0D001007, 0x0D94018E, 0xFFFC030D, 0xFFF8661E, 0x0000662E
+    .WORD 0x00000F01, 0xFFF40000, 0x0000661E, 0x00000F01, 0xFFF00000, 0xFFF4661E, 0xFFF8631E, 0x0200632E
+    .WORD 0x00000401, 0x41521200, 0x00000004, 0x42BA0500, 0xFFF40004, 0xFFFC637E, 0x0607636E, 0x06000206
+    .WORD 0x00000185, 0xFFEF6715, 0xFFEF641E, 0x0000671E, 0x00080F02, 0x02000000, 0x00000401, 0x418A0600
+    .WORD 0x00000004, 0x41CA0500, 0xFFF00004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x41AA1400
+    .WORD 0x00000004, 0x41C20500, 0xFFF00004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000305, 0xFFF00181
+    .WORD 0x0000661E, 0x429A0500, 0xFFEF0004, 0x0000671E, 0x007F0F02, 0x02000000, 0x00000401, 0x41EA0600
+    .WORD 0x00000004, 0x422A0500, 0xFFF00004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x420A1400
+    .WORD 0x00000004, 0x42220500, 0xFFF00004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000305, 0xFFF00181
+    .WORD 0x0000661E, 0x429A0500, 0xFFEF0004, 0x0000671E, 0x000A0F02, 0x02000000, 0x00000401, 0x424A0700
+    .WORD 0x00000004, 0x429A0500, 0xFFEF0004, 0x0000671E, 0x000D0F02, 0x02000000, 0x00000401, 0x426A0700
+    .WORD 0x00000004, 0x429A0500, 0xFFF00004, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFEF0185, 0x0000671E
+    .WORD 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E, 0x0000635E
+    .WORD 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x41360500, 0xFFF00004, 0xFFFC637E
+    .WORD 0x0607636E, 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0x0E006415, 0x0000018D, 0x00001107
+    .WORD 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x0000100F, 0x0D00100E, 0x0D84018E
+    .WORD 0xFFFC030D, 0xFFFC661E, 0x0000631E, 0x006E0F02, 0x02000000, 0x00000401, 0x43260600, 0x00000004
+    .WORD 0x433E0500, 0x00000004, 0x000A0F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F, 0xFFFC3100
+    .WORD 0x0000631E, 0x00720F02, 0x02000000, 0x00000401, 0x435E0600, 0x00000004, 0x43760500, 0x00000004
+    .WORD 0x000D0F01, 0x0E000000, 0x0000018D, 0x0000110E, 0x0000110F, 0xFFFC3100, 0x0000631E, 0x00740F02
+    .WORD 0x02000000, 0x00000401, 0x43960600, 0x00000004, 0x43AE0500, 0x00000004, 0x00090F01, 0x0E000000
+    .WORD 0x0000018D, 0x0000110E, 0x0000110F, 0xFFFC3100, 0x0E00631E, 0x0000018D, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0D90018E
+    .WORD 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0xFFF0663E, 0xFFF0664E, 0x0000638E, 0xFFF86378, 0x0000636E
+    .WORD 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0xFFF40185, 0xFFFC637E, 0x0607636E, 0x06000206
+    .WORD 0x00000181, 0xFFF06615, 0xFFF0635E, 0x0000637E, 0x00006367, 0x00010F01, 0x06010000, 0x06000206
+    .WORD 0x00000181, 0x0E006615, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008
+    .WORD 0x0DA4018E, 0xFFFC030D, 0xFFF8661E, 0x0000662E, 0x00000F01, 0xFFF40000, 0x0000661E, 0x00000F01
+    .WORD 0xFFF00000, 0x0000661E, 0x00000F01, 0xFFEC0000, 0x0000661E, 0x00000F01, 0xFFE80000, 0x0000661E
+    .WORD 0x00010F01, 0xFFE40000, 0x0000661E, 0x00000F01, 0xFFDC0000, 0xFFE4661E, 0x0000631E, 0x00010F02
+    .WORD 0x02000000, 0x00000401, 0x44F60600, 0x00000004, 0x4B3E0500, 0xFFF40004, 0xFFFC637E, 0x0607636E
+    .WORD 0x06000206, 0x00000185, 0xFFE06715, 0xFFE0661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x452E0600, 0x00000004, 0x45420500, 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x4B360500
+    .WORD 0xFFEC0004, 0x0000631E, 0x00080F02, 0x02000000, 0x00000401, 0x45621500, 0x00000004, 0x45760500
+    .WORD 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x4B360500, 0xFFE80004, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x45960700, 0x00000004, 0x47160500, 0xFFE00004, 0xFFE8631E, 0x0200632E
+    .WORD 0x00000401, 0x45B20600, 0x00000004, 0x45DE0500, 0x00000004, 0x00000F01, 0xFFE80000, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x470E0500, 0xFFE00004
+    .WORD 0x0000631E, 0x005C0F02, 0x02000000, 0x00000401, 0x45FE0600, 0x00000004, 0x46C60500, 0xFFF40004
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0xFFF4661E, 0xFFFC637E, 0x0607636E
+    .WORD 0x06000206, 0x00000185, 0xFFE06715, 0xFFE0661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x464E0600, 0x00000004, 0x46620500, 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x46BE0500
+    .WORD 0xFFF00004, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFE00185, 0x0000631E, 0x00001001, 0x0000631D
+    .WORD 0x42F23000, 0x0D840004, 0x0000020D, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205
+    .WORD 0xFFF00181, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E
+    .WORD 0x470E0500, 0xFFF00004, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFE00185, 0x0000631E, 0xFFF06415
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFE00004, 0x0000631E, 0x00200F02
+    .WORD 0x02000000, 0x00000401, 0x47360600, 0x00000004, 0x47B60500, 0xFFDC0004, 0x0000631E, 0x00010F02
+    .WORD 0x02000000, 0x00000401, 0x47560600, 0x00000004, 0x47960500, 0xFFF00004, 0xFFFC637E, 0x0607636E
+    .WORD 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000
+    .WORD 0x05000205, 0xFFF00181, 0x0000661E, 0x00000F01, 0xFFDC0000, 0xFFF4661E, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFE00004, 0x0000631E, 0x00220F02
+    .WORD 0x02000000, 0x00000401, 0x47D60600, 0x00000004, 0x486E0500, 0xFFDC0004, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x47F60600, 0x00000004, 0x48460500, 0xFFFC0004, 0x0000631E, 0xFFF81001
+    .WORD 0x0000631E, 0xFFF01001, 0x0000631E, 0x00001001, 0xFFEC0F01, 0x0E01FFFF, 0x00000201, 0x000C1001
+    .WORD 0x0008631D, 0x0004632D, 0x0000633D, 0x0000634D, 0x43C23000, 0x0D900004, 0x0000020D, 0x00010F01
+    .WORD 0xFFDC0000, 0xFFE0661E, 0xFFE8631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205
+    .WORD 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFE00004, 0x0000631E, 0x00270F02, 0x02000000, 0x00000401
+    .WORD 0x488E0600, 0x00000004, 0x49260500, 0xFFDC0004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x48AE0600, 0x00000004, 0x48FE0500, 0xFFFC0004, 0x0000631E, 0xFFF81001, 0x0000631E, 0xFFF01001
+    .WORD 0x0000631E, 0x00001001, 0xFFEC0F01, 0x0E01FFFF, 0x00000201, 0x000C1001, 0x0008631D, 0x0004632D
+    .WORD 0x0000633D, 0x0000634D, 0x43C23000, 0x0D900004, 0x0000020D, 0x00010F01, 0xFFDC0000, 0xFFE0661E
+    .WORD 0xFFE8631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E
+    .WORD 0x4B360500, 0xFFE00004, 0x0000631E, 0x005C0F02, 0x02000000, 0x00000401, 0x49460600, 0x00000004
+    .WORD 0x4A7E0500, 0xFFDC0004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x49660600, 0x00000004
+    .WORD 0x49B60500, 0xFFFC0004, 0x0000631E, 0xFFF81001, 0x0000631E, 0xFFF01001, 0x0000631E, 0x00001001
+    .WORD 0xFFEC0F01, 0x0E01FFFF, 0x00000201, 0x000C1001, 0x0008631D, 0x0004632D, 0x0000633D, 0x0000634D
+    .WORD 0x43C23000, 0x0D900004, 0x0000020D, 0x00010F01, 0xFFDC0000, 0xFFF4661E, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0xFFF4661E, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185
+    .WORD 0xFFE06715, 0xFFE0661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x4A060600, 0x00000004
+    .WORD 0x4A1A0500, 0x00000004, 0x00000F01, 0xFFE40000, 0x0000661E, 0x4A760500, 0xFFF00004, 0xFFFC637E
+    .WORD 0x0607636E, 0x06000206, 0xFFE00185, 0x0000631E, 0x00001001, 0x0000631D, 0x42F23000, 0x0D840004
+    .WORD 0x0000020D, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4B360500, 0xFFDC0004
+    .WORD 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x4A9E0600, 0x00000004, 0x4AEE0500, 0xFFFC0004
+    .WORD 0x0000631E, 0xFFF81001, 0x0000631E, 0xFFF01001, 0x0000631E, 0x00001001, 0xFFEC0F01, 0x0E01FFFF
+    .WORD 0x00000201, 0x000C1001, 0x0008631D, 0x0004632D, 0x0000633D, 0x0000634D, 0x43C23000, 0x0D900004
+    .WORD 0x0000020D, 0x00010F01, 0xFFDC0000, 0xFFF0661E, 0xFFFC637E, 0x0607636E, 0x06000206, 0xFFE00185
+    .WORD 0x0000631E, 0xFFF06415, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x44D60500, 0xFFDC0004
+    .WORD 0x0000631E, 0x00010F02, 0x02000000, 0x00000401, 0x4B5E0600, 0x00000004, 0x4B7A0500, 0xFFF00004
+    .WORD 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0xFFEC6415, 0xFFF8637E
+    .WORD 0x0000636E, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00000F01, 0x00000000
+    .WORD 0x0E006615, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0D98018E
+    .WORD 0xFFFC030D, 0xFFF8661E, 0x0000662E, 0x00000F01, 0xFFF40000, 0x0000661E, 0x00000F01, 0xFFF00000
+    .WORD 0x0000661E, 0x00000F01, 0xFFEC0000, 0xFFF8661E, 0x0000635E, 0x00000F06, 0x00000000, 0x00010F01
+    .WORD 0x06010000, 0x06000306, 0x00000181, 0xFFF46615, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185
+    .WORD 0x00006715, 0x00000F02, 0x02000000, 0x00000401, 0x4C5E0700, 0x00000004, 0x4F9E0500, 0xFFF40004
+    .WORD 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0xFFE86715, 0xFFE8661E, 0x0000631E, 0x005C0F02
+    .WORD 0x02000000, 0x00000401, 0x4C960600, 0x00000004, 0x4D160500, 0xFFF40004, 0x0000638E, 0x00010F01
+    .WORD 0x08010000, 0x08000208, 0xFFFC0187, 0x0607636E, 0x06000206, 0x00000185, 0x00006715, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x4CD60700, 0x00000004, 0x4CF60500, 0xFFF40004, 0x0000635E, 0x00020F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4D0E0500, 0xFFF40004, 0x0000635E, 0x00010F01
+    .WORD 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFF00004, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x4D360700, 0x00000004, 0x4D7E0500, 0xFFE80004, 0xFFF0631E, 0x0200632E
+    .WORD 0x00000401, 0x4D520600, 0x00000004, 0x4D5E0500, 0x00000004, 0x00000F01, 0xFFF00000, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFE80004
+    .WORD 0x0000631E, 0x00220F02, 0x02000000, 0x00000401, 0x4D9E0600, 0x00000004, 0x4DC60500, 0xFFE80004
+    .WORD 0xFFF0631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E
+    .WORD 0x4F960500, 0xFFE80004, 0x0000631E, 0x00270F02, 0x02000000, 0x00000401, 0x4DE60600, 0x00000004
+    .WORD 0x4E0E0500, 0xFFE80004, 0xFFF0631E, 0xFFF4661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205
+    .WORD 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFE80004, 0x0000631E, 0x003C0F02, 0x02000000, 0x00000401
+    .WORD 0x4E2E0600, 0x00000004, 0x4E6E0500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000
+    .WORD 0x05000305, 0x0E000181, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x4F960500, 0xFFE80004, 0x0000631E, 0x003E0F02, 0x02000000, 0x00000401
+    .WORD 0x4E8E0600, 0x00000004, 0x4ECE0500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000
+    .WORD 0x05000305, 0x0E000181, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x4F960500, 0xFFE80004, 0x0000631E, 0x007C0F02, 0x02000000, 0x00000401
+    .WORD 0x4EEE0600, 0x00000004, 0x4F7E0500, 0xFFEC0004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x4F0E0700, 0x00000004, 0x4F460500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000
+    .WORD 0x05000305, 0x0E000181, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0xFFF83100, 0xFFF4635E, 0x0000631E, 0x00006615, 0x00010F01, 0xFFEC0000, 0xFFF4661E
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4F960500, 0xFFF40004
+    .WORD 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF40181, 0x0000661E, 0x4C2E0500, 0xFFEC0004
+    .WORD 0x0E00631E, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0D9C018E
+    .WORD 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0x0000663E, 0x00000F01, 0xFFF00000, 0x0000661E, 0x00000F01
+    .WORD 0xFFEC0000, 0x0000661E, 0x00000F01, 0xFFE40000, 0xFFF8661E, 0x0000635E, 0x00000F06, 0x00000000
+    .WORD 0x00010F01, 0x06010000, 0x06000306, 0x00000181, 0xFFF46615, 0x0000635E, 0x00000F01, 0x00000000
+    .WORD 0xFFF06615, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0x00006715, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x50720700, 0x00000004, 0x53C20500, 0xFFF00004, 0xFFFC637E, 0x0607636E, 0x06000206
+    .WORD 0x00000185, 0xFFE86715, 0xFFE8661E, 0x0000631E, 0x005C0F02, 0x02000000, 0x00000401, 0x50AA0600
+    .WORD 0x00000004, 0x512A0500, 0xFFF00004, 0x0000638E, 0x00010F01, 0x08010000, 0x08000208, 0xFFFC0187
+    .WORD 0x0607636E, 0x06000206, 0x00000185, 0x00006715, 0x00000F02, 0x02000000, 0x00000401, 0x50EA0700
+    .WORD 0x00000004, 0x510A0500, 0xFFF00004, 0x0000635E, 0x00020F01, 0x05010000, 0x05000205, 0xFFF00181
+    .WORD 0x0000661E, 0x51220500, 0xFFF00004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181
+    .WORD 0x0000661E, 0x53BA0500, 0xFFEC0004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x514A0700
+    .WORD 0x00000004, 0x51920500, 0xFFE80004, 0xFFEC631E, 0x0200632E, 0x00000401, 0x51660600, 0x00000004
+    .WORD 0x51720500, 0x00000004, 0x00000F01, 0xFFEC0000, 0xFFF0661E, 0x0000635E, 0x00010F01, 0x05010000
+    .WORD 0x05000205, 0xFFF00181, 0x0000661E, 0x53BA0500, 0xFFE80004, 0x0000631E, 0x00220F02, 0x02000000
+    .WORD 0x00000401, 0x51B20600, 0x00000004, 0x51DA0500, 0xFFE80004, 0xFFEC631E, 0xFFF0661E, 0x0000635E
+    .WORD 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0x0000661E, 0x53BA0500, 0xFFE80004, 0x0000631E
+    .WORD 0x00270F02, 0x02000000, 0x00000401, 0x51FA0600, 0x00000004, 0x52220500, 0xFFE80004, 0xFFEC631E
+    .WORD 0xFFF0661E, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0x0000661E, 0x53BA0500
+    .WORD 0xFFE80004, 0x0000631E, 0x003C0F02, 0x02000000, 0x00000401, 0x52420600, 0x00000004, 0x52820500
+    .WORD 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D
+    .WORD 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x53BA0500
+    .WORD 0xFFE80004, 0x0000631E, 0x003E0F02, 0x02000000, 0x00000401, 0x52A20600, 0x00000004, 0x53A20500
+    .WORD 0xFFE40004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x52C20700, 0x00000004, 0x52FA0500
+    .WORD 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D
+    .WORD 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x00010F01
+    .WORD 0xFFE40000, 0xFFF8661E, 0xFFF0635E, 0x0000631E, 0xFFF06615, 0x0000638E, 0x00010F01, 0x08010000
+    .WORD 0x08000208, 0xFFFC0187, 0x0607636E, 0x06000206, 0x00000185, 0x00006715, 0x003E0F02, 0x02000000
+    .WORD 0x00000401, 0x53520600, 0x00000004, 0x53820500, 0xFFF40004, 0x0000635E, 0x00010F01, 0x00000000
+    .WORD 0xFFF06615, 0x0000635E, 0x00020F01, 0x05010000, 0x05000205, 0xFFF00181, 0x0000661E, 0x539A0500
+    .WORD 0xFFF00004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0x0000661E, 0x53BA0500
+    .WORD 0xFFF00004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205, 0xFFF00181, 0x0000661E, 0x50420500
+    .WORD 0xFFE40004, 0x0E00631E, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x00001008
+    .WORD 0x0D001009, 0x0DC0018E, 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0xFFF8663E, 0x0000635E, 0x00000F01
+    .WORD 0x00000000, 0xFFF46615, 0x0000635E, 0x00000F01, 0x00000000, 0xFFFC6615, 0x0000631E, 0x00001001
+    .WORD 0xFFF00F01, 0x0E01FFFF, 0x00000201, 0xFFF41001, 0x0000631E, 0x00081001, 0x0004631D, 0x0000632D
+    .WORD 0x0000633D, 0x4FC23000, 0x0D8C0004, 0xFFEC020D, 0xFFEC661E, 0x0000631E, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x54921200, 0x00000004, 0x54CE0500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01
+    .WORD 0x05010000, 0x05000305, 0x0E000181, 0x0000018D, 0x00001109, 0x00001108, 0x00001107, 0x00001106
+    .WORD 0x00001105, 0x0000110E, 0x0000110F, 0xFFEC3100, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x54EE0600, 0x00000004, 0x551A0500, 0x00000004, 0x00000F01, 0x0E000000, 0x0000018D, 0x00001109
+    .WORD 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x00010F01
+    .WORD 0xFFE80000, 0xFFF4661E, 0x0000635E, 0x00006315, 0x00010F02, 0x02000000, 0x00000401, 0x554A0600
+    .WORD 0x00000004, 0x55560500, 0x00000004, 0x00020F01, 0xFFE80000, 0xFFF0661E, 0xFFFC637E, 0x0607636E
+    .WORD 0x06000206, 0x00000185, 0x00000F01, 0x00000000, 0x00006415, 0x00000F01, 0xFFE40000, 0xFFE4661E
+    .WORD 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0x00006715, 0x00200F02, 0x02000000, 0x00000401
+    .WORD 0x55AE0600, 0x00000004, 0x55CE0500, 0xFFE40004, 0x0000635E, 0x00010F01, 0x05010000, 0x05000205
+    .WORD 0xFFE40181, 0x0000661E, 0x557E0500, 0xFFE40004, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185
+    .WORD 0x00006715, 0x00000F02, 0x02000000, 0x00000401, 0x55FE0600, 0x00000004, 0x563A0500, 0x00000004
+    .WORD 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D, 0x00001109
+    .WORD 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0xFFF03100, 0xFFE8637E
+    .WORD 0x0701631E, 0x07000207, 0xFFFC0186, 0x0506635E, 0x05000205, 0x00000181, 0x00001001, 0xFFC00F01
+    .WORD 0x0E01FFFF, 0x00000201, 0x00041001, 0x0000631D, 0x0000632D, 0x44663000, 0x0D880004, 0x0000020D
+    .WORD 0x00000F07, 0x00000000, 0xFFC00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0x00000F02, 0x02000000, 0x00000401, 0x56C60600, 0x00000004
+    .WORD 0x57020500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181
+    .WORD 0x0000018D, 0x00001109, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x00010F07, 0x00000000, 0xFFC00F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000
+    .WORD 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00000F02, 0x02000000, 0x00000401, 0x574A0700
+    .WORD 0x00000004, 0x57860500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305
+    .WORD 0x0E000181, 0x0000018D, 0x00001109, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0xFFF83100, 0x0000635E, 0x00000F08, 0x00000000, 0xFFC00F07, 0x0E07FFFF, 0x00000207
+    .WORD 0x00040F09, 0x08090000, 0x07080808, 0x07000207, 0x00000186, 0x00006316, 0x00006615, 0x00010F01
+    .WORD 0x0E000000, 0x0000018D, 0x00001109, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008
+    .WORD 0x0D94018E, 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0xFFFC663E, 0x0000631E, 0x00001001, 0xFFF00F01
+    .WORD 0x0E01FFFF, 0x00000201, 0x00041001, 0x0000631D, 0x0000632D, 0x4BC23000, 0x0D880004, 0xFFEC020D
+    .WORD 0xFFEC661E, 0x0000631E, 0x00010F02, 0x02000000, 0x00000401, 0x58620700, 0x00000004, 0x58860500
+    .WORD 0xFFEC0004, 0x0E00631E, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0xFFF03100, 0xFFFC637E, 0x0607636E, 0x06000206, 0x00000185, 0x00000F01, 0x00000000
+    .WORD 0xFFFC6415, 0x0000631E, 0xFFF81001, 0x0000631E, 0x00041001, 0x0000631D, 0x0000632D, 0x44663000
+    .WORD 0x0D880004, 0xFFF0020D, 0x0000637E, 0x00010F01, 0x07010000, 0x07000207, 0xFFFC0186, 0x0506635E
+    .WORD 0x05000205, 0x00000181, 0xFFF41001, 0x0000631E, 0x00041001, 0x0000631D, 0x0000632D, 0x44663000
+    .WORD 0x0D880004, 0x0000020D, 0x00000F07, 0xFFF80000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0x00000F02, 0x02000000, 0x00000401, 0x59460600, 0x00000004
+    .WORD 0x597E0500, 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181
+    .WORD 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100
+    .WORD 0x00000F07, 0xFFF40000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185
+    .WORD 0x00006315, 0x00000F02, 0x02000000, 0x00000401, 0x59BE0600, 0x00000004, 0x59F60500, 0x00000004
+    .WORD 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D, 0x00001108
+    .WORD 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x00010F01, 0x0E000000
+    .WORD 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100
+    .WORD 0x0000100F, 0x0000100E, 0x0D001005, 0x0D90018E, 0xFFFC030D, 0xFFF8661E, 0x0000662E, 0x00150F01
+    .WORD 0xFFF40000, 0xFFF8661E, 0x0000631E, 0x00010F02, 0x02000000, 0x00000401, 0x5A660600, 0x00000004
+    .WORD 0x5A720500, 0x00000004, 0x00190F01, 0xFFF40000, 0xFFFC661E, 0x0000631E, 0xFFF41001, 0x0000631E
+    .WORD 0x00041001, 0x0000631D, 0x0000632D, 0x32383000, 0x0D880004, 0xFFF0020D, 0xFFF0661E, 0x0000631E
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x5ABA1200, 0x00000004, 0x5AE60500, 0x00000004, 0x00000F05
+    .WORD 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D, 0x00001105, 0x0000110E
+    .WORD 0x0000110F, 0xFFF03100, 0x0000631E, 0x00001001, 0x00010F01, 0x00000000, 0x00041001, 0x0000631D
+    .WORD 0x0000632D, 0x32483000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x5B2A1200
+    .WORD 0x00000004, 0x5B6E0500, 0xFFF00004, 0x0000631E, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004
+    .WORD 0x0000020D, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D
+    .WORD 0x00001105, 0x0000110E, 0x0000110F, 0xFFF03100, 0x0000631E, 0x00001001, 0x0000631D, 0x32403000
+    .WORD 0x0D840004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x5BA21200, 0x00000004, 0x5BCE0500
+    .WORD 0x00000004, 0x00000F05, 0x00000000, 0x00010F01, 0x05010000, 0x05000305, 0x0E000181, 0x0000018D
+    .WORD 0x00001105, 0x0000110E, 0x0000110F, 0x00003100, 0x00000F01, 0x0E000000, 0x0000018D, 0x00001105
+    .WORD 0x0000110E, 0x0000110F, 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007
+    .WORD 0x0D001008, 0x0D90018E, 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0x0000663E, 0x32683000, 0xFFF00004
+    .WORD 0xFFF0661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x5C421200, 0x00000004, 0x5C5A0500
+    .WORD 0x00000004, 0x6B1B0F01, 0x00000004, 0x3C503000, 0x00000004, 0x5DE20500, 0xFFF00004, 0x0000631E
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x5C7A0600, 0x00000004, 0x5D8E0500, 0xFFF80004, 0x0000631E
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x5C9A0700, 0x00000004, 0x5D060500, 0xFFF80004, 0x0000631E
+    .WORD 0xFFF41001, 0x0000631E, 0x00041001, 0x0000631D, 0x0000632D, 0x5A1E3000, 0x0D880004, 0x0000020D
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x5CDA1200, 0x00000004, 0x5D060500, 0x00000004, 0x6B250F01
+    .WORD 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000
+    .WORD 0x0D840004, 0x0000020D, 0x00000F07, 0xFFFC0000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0xFFFC1001, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000
+    .WORD 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D, 0x32703000, 0x0D8C0004, 0x0000020D, 0x6B330F01
+    .WORD 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000
+    .WORD 0x0D840004, 0x0000020D, 0x5DE20500, 0xFFF00004, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000
+    .WORD 0x00041001, 0x0000631D, 0x0000632D, 0x32783000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x5DD21200, 0x00000004, 0x5DE20500, 0x00000004, 0x6B3F0F01, 0x00000004, 0x3C503000
+    .WORD 0x0E000004, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0x00003100, 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x0D001008, 0x0DA8018E
+    .WORD 0xFFFC030D, 0xFFF8661E, 0xFFF4662E, 0xFFF0663E, 0x0000664E, 0xFFE80F01, 0x0E01FFFF, 0x00000201
+    .WORD 0x00001001, 0x0000631D, 0x32303000, 0x0D840004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x5E6E1200, 0x00000004, 0x5E9E0500, 0x00000004, 0x6B510F01, 0x00000004, 0x3C503000, 0x0E000004
+    .WORD 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x00003100
+    .WORD 0x32683000, 0xFFE40004, 0xFFE4661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x5ECA1200
+    .WORD 0x00000004, 0x5F7A0500, 0x00000004, 0x00000F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206
+    .WORD 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D
+    .WORD 0x32403000, 0x0D840004, 0x0000020D, 0x00010F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206
+    .WORD 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D
+    .WORD 0x32403000, 0x0D840004, 0x0000020D, 0x6B5B0F01, 0x00000004, 0x3C503000, 0x0E000004, 0x0000018D
+    .WORD 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0xFFE43100, 0x0000631E
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x5F9A0600, 0x00000004, 0x61720500, 0x00000004, 0x00000F07
+    .WORD 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206
+    .WORD 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x00010F07
+    .WORD 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206
+    .WORD 0x00000185, 0x00006315, 0x00001001, 0x00010F01, 0x00000000, 0x00041001, 0x0000631D, 0x0000632D
+    .WORD 0x32483000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401, 0x60461200, 0x00000004
+    .WORD 0x60B20500, 0x00000004, 0x00010F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08
+    .WORD 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000
+    .WORD 0x0D840004, 0x0000020D, 0x6B650F01, 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000
+    .WORD 0x00001001, 0x0000631D, 0x32883000, 0x0D840004, 0x0000020D, 0x00010F07, 0x00000000, 0xFFE80F06
+    .WORD 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315
+    .WORD 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x00000F07, 0xFFFC0000, 0x0000636E
+    .WORD 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0xFFFC1001, 0x0000631E
+    .WORD 0x00001001, 0x00000F01, 0x00000000, 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D, 0x32703000
+    .WORD 0x0D8C0004, 0x0000020D, 0x6B730F01, 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000
+    .WORD 0x00001001, 0x0000631D, 0x32883000, 0x0D840004, 0x0000020D, 0x32683000, 0xFFE00004, 0xFFE0661E
+    .WORD 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x619E1200, 0x00000004, 0x62A20500, 0x00000004
+    .WORD 0x00000F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D
+    .WORD 0x00010F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D
+    .WORD 0x6B7F0F01, 0x00000004, 0x3C503000, 0xFFE40004, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000
+    .WORD 0x00041001, 0x0000631D, 0x0000632D, 0x32783000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x62721200, 0x00000004, 0x62820500, 0x00000004, 0x6B890F01, 0x00000004, 0x3C503000
+    .WORD 0x0E000004, 0x0000018D, 0x00001108, 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F
+    .WORD 0xFFE03100, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x62C20600, 0x00000004, 0x65260500
+    .WORD 0x00000004, 0x00010F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000
+    .WORD 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004
+    .WORD 0x0000020D, 0x00000F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000
+    .WORD 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x00000F01, 0x00000000, 0x00041001
+    .WORD 0x0000631D, 0x0000632D, 0x32483000, 0x0D880004, 0x0000020D, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x636E1200, 0x00000004, 0x63DA0500, 0x00000004, 0x00000F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF
+    .WORD 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001
+    .WORD 0x0000631D, 0x32403000, 0x0D840004, 0x0000020D, 0x6B9D0F01, 0x00000004, 0x3C503000, 0x00000004
+    .WORD 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000, 0x0D840004, 0x0000020D, 0x00000F07
+    .WORD 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206
+    .WORD 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000, 0x0D840004, 0xFFF4020D, 0x0000631E
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x643A0700, 0x00000004, 0x64A60500, 0xFFF40004, 0x0000631E
+    .WORD 0xFFF01001, 0x0000631E, 0x00041001, 0x0000631D, 0x0000632D, 0x5A1E3000, 0x0D880004, 0x0000020D
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x647A1200, 0x00000004, 0x64A60500, 0x00000004, 0x6BAB0F01
+    .WORD 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000
+    .WORD 0x0D840004, 0x0000020D, 0x00000F07, 0xFFF80000, 0x0000636E, 0x00040F08, 0x07080000, 0x06070807
+    .WORD 0x06000206, 0x00000185, 0x00006315, 0xFFF81001, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000
+    .WORD 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D, 0x32703000, 0x0D8C0004, 0x0000020D, 0x6BB90F01
+    .WORD 0x00000004, 0x3C503000, 0x00000004, 0x00010F01, 0x00000000, 0x00001001, 0x0000631D, 0x32883000
+    .WORD 0x0D840004, 0x0000020D, 0x00000F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08
+    .WORD 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000
+    .WORD 0x0D840004, 0x0000020D, 0x00010F07, 0x00000000, 0xFFE80F06, 0x0E06FFFF, 0x00000206, 0x00040F08
+    .WORD 0x07080000, 0x06070807, 0x06000206, 0x00000185, 0x00006315, 0x00001001, 0x0000631D, 0x32403000
+    .WORD 0x0D840004, 0xFFE4020D, 0x0000631E, 0x00001001, 0x00000F01, 0x00000000, 0x00041001, 0x0000631D
+    .WORD 0x0000632D, 0x32783000, 0x0D880004, 0xFFDC020D, 0xFFE0661E, 0x0000631E, 0x00001001, 0x00000F01
+    .WORD 0x00000000, 0x00041001, 0x0000631D, 0x0000632D, 0x32783000, 0x0D880004, 0xFFD8020D, 0xFFDC661E
+    .WORD 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x661E1200, 0x00000004, 0x662E0500, 0x00000004
+    .WORD 0x6BC50F01, 0x00000004, 0x3C503000, 0xFFD80004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401
+    .WORD 0x664E1200, 0x00000004, 0x665E0500, 0x00000004, 0x6BD90F01, 0x00000004, 0x3C503000, 0x00000004
+    .WORD 0x0000100F, 0x0000100E, 0x00001005, 0x00001006, 0x00001007, 0x00001008, 0x0D00100C, 0x0000018E
+    .WORD 0x01040F0C, 0x0D0C0000, 0x0000030D, 0x00010F01, 0xFEFC0000, 0xFEFC661E, 0x0000631E, 0x00010F02
+    .WORD 0x02000000, 0x00000401, 0x66B60600, 0x00000004, 0x6AEA0500, 0x00000004, 0x6BEE0F01, 0x00000004
+    .WORD 0x3C503000, 0x00000004, 0x00000F01, 0x00000000, 0x00001001, 0xFF800F01, 0x0E01FFFF, 0x00000201
+    .WORD 0x00001001, 0x007F0F01, 0x00000000, 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D, 0x32283000
+    .WORD 0x0D8C0004, 0xFF0C020D, 0xFF0C661E, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x672A1300
+    .WORD 0x00000004, 0x673E0500, 0x00000004, 0x00000F01, 0xFEFC0000, 0x0000661E, 0x6AE20500, 0xFF0C0004
+    .WORD 0x0000637E, 0xFF800F06, 0x0E06FFFF, 0x06070206, 0x06000206, 0x00000185, 0x00000F01, 0x00000000
+    .WORD 0x00006415, 0xFF800F01, 0x0E01FFFF, 0x00000201, 0xFF0C1001, 0x0000631E, 0x00041001, 0x0000631D
+    .WORD 0x0000632D, 0x40FA3000, 0x0D880004, 0x0000020D, 0x00000F07, 0x00000000, 0xFF800F06, 0x0E06FFFF
+    .WORD 0x06070206, 0x06000206, 0x00000185, 0x00006715, 0x00000F02, 0x02000000, 0x00000401, 0x67CA0700
+    .WORD 0x00000004, 0x6AE20500, 0x00000004, 0xFF800F01, 0x0E01FFFF, 0x00000201, 0x00001001, 0xFF100F01
+    .WORD 0x0E01FFFF, 0x00000201, 0x00001001, 0xFF000F01, 0x0E01FFFF, 0x00000201, 0x00081001, 0x0004631D
+    .WORD 0x0000632D, 0x0000633D, 0x53E63000, 0x0D8C0004, 0xFF04020D, 0xFF04661E, 0x0000631E, 0x00000F02
+    .WORD 0x02000000, 0x00000401, 0x68361200, 0x00000004, 0x684E0500, 0x00000004, 0x6BF20F01, 0x00000004
+    .WORD 0x3C503000, 0x00000004, 0x6AE20500, 0x00000004, 0xFF800F01, 0x0E01FFFF, 0x00000201, 0x00001001
+    .WORD 0xFF380F01, 0x0E01FFFF, 0x00000201, 0x00001001, 0xFF140F01, 0x0E01FFFF, 0x00000201, 0x00081001
+    .WORD 0x0004631D, 0x0000632D, 0x0000633D, 0x57E63000, 0x0D8C0004, 0xFF08020D, 0xFF08661E, 0x0000631E
+    .WORD 0x00000F02, 0x02000000, 0x00000401, 0x68BA1200, 0x00000004, 0x68D20500, 0x00000004, 0x6C160F01
+    .WORD 0x00000004, 0x3C503000, 0x00000004, 0x6AE20500, 0xFF080004, 0x0000631E, 0x00010F02, 0x02000000
+    .WORD 0x00000401, 0x68F20600, 0x00000004, 0x69460500, 0x00000004, 0xFF380F01, 0x0E01FFFF, 0x00000201
+    .WORD 0x00001001, 0xFF140F01, 0x0E01FFFF, 0x00000201, 0xFF101001, 0x0000631E, 0xFF001001, 0x0000631E
+    .WORD 0x000C1001, 0x0008631D, 0x0004632D, 0x0000633D, 0x0000634D, 0x5E023000, 0x0D900004, 0x0000020D
+    .WORD 0x6AE20500, 0x00000004, 0xFF800F01, 0x0E01FFFF, 0x00000201, 0x00001001, 0xFF5C0F01, 0x0E01FFFF
+    .WORD 0x00000201, 0x00041001, 0x0000631D, 0x0000632D, 0x44663000, 0x0D880004, 0x0000020D, 0x00000F07
+    .WORD 0x00000000, 0xFF5C0F06, 0x0E06FFFF, 0x00000206, 0x00040F08, 0x07080000, 0x06070807, 0x06000206
+    .WORD 0x00000185, 0x00006315, 0x00000F02, 0x02000000, 0x00000401, 0x69C20700, 0x00000004, 0x6AB20500
+    .WORD 0xFF100004, 0x0000631E, 0x00000F02, 0x02000000, 0x00000401, 0x69E20600, 0x00000004, 0x6A720500
+    .WORD 0x00000004, 0xFF800F01, 0x0E01FFFF, 0x00000201, 0x00001001, 0x0000631D, 0x406A3000, 0x0D840004
+    .WORD 0x0000020D, 0x00010F02, 0x02000000, 0x00000401, 0x6A1E0600, 0x00000004, 0x6A320500, 0x00000004
+    .WORD 0x00000F01, 0xFEFC0000, 0x0000661E, 0x6A6A0500, 0x00000004, 0xFF5C0F01, 0x0E01FFFF, 0x00000201
+    .WORD 0xFF101001, 0x0000631E, 0xFF001001, 0x0000631E, 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D
+    .WORD 0x5BEA3000, 0x0D8C0004, 0x0000020D, 0x6AAA0500, 0x00000004, 0xFF5C0F01, 0x0E01FFFF, 0x00000201
+    .WORD 0xFF101001, 0x0000631E, 0xFF001001, 0x0000631E, 0x00081001, 0x0004631D, 0x0000632D, 0x0000633D
+    .WORD 0x5BEA3000, 0x0D8C0004, 0x0000020D, 0x6AE20500, 0xFF040004, 0x0000631E, 0x00000F02, 0x02000000
+    .WORD 0x00000401, 0x6AD21400, 0x00000004, 0x6AE20500, 0x00000004, 0x6C3A0F01, 0x00000004, 0x3C503000
+    .WORD 0x00000004, 0x66960500, 0x00000004, 0x00000F01, 0x0E000000, 0x0000018D, 0x0000110C, 0x00001108
+    .WORD 0x00001107, 0x00001106, 0x00001105, 0x0000110E, 0x0000110F, 0x75713100, 0x46007469, 0x204B524F
+    .WORD 0x0A525245, 0x44455200, 0x43455249, 0x52452054, 0x45000A52, 0x56434558, 0x52452045, 0x43000A52
+    .WORD 0x414D4D4F, 0x5720444E, 0x20544941, 0x0A525245, 0x50495000, 0x52452045, 0x46000A52, 0x204B524F
+    .WORD 0x0A525245, 0x50495000, 0x55442045, 0x52452050, 0x45000A52, 0x56434558, 0x52452045, 0x46000A52
+    .WORD 0x204B524F, 0x0A525245, 0x50495000, 0x454C2045, 0x57205446, 0x20544941, 0x0A525245, 0x50495000
+    .WORD 0x55442045, 0x52452050, 0x52000A52, 0x52494445, 0x20544345, 0x0A525245, 0x45584500, 0x20455643
+    .WORD 0x0A525245, 0x50495000, 0x454C2045, 0x57205446, 0x20544941, 0x0A525245, 0x50495000, 0x49522045
+    .WORD 0x20544847, 0x54494157, 0x52524520, 0x2024000A, 0x6873000D, 0x326C6C65, 0x6E69203A, 0x696C6176
+    .WORD 0x65722064, 0x65726964, 0x6F697463, 0x7973206E, 0x7861746E, 0x6873000A, 0x326C6C65, 0x6E75203A
+    .WORD 0x70707573, 0x6574726F, 0x6F632064, 0x6E616D6D, 0x79732064, 0x7861746E, 0x6873000A, 0x326C6C65
+    .WORD 0x696D203A, 0x6E697373, 0x6F632067, 0x6E616D6D, 0x00000A64, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+    .WORD 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+
 ; /etc/logo.txt, 769 bytes
     .ASCIIZ "/etc/logo.txt"
     .SPACE 110
@@ -18112,4 +19125,4 @@ tarfs_start:
 
     .SPACE 1024
 tarfs_end:
-0x000FAC00    nop
+0x00101E00    nop

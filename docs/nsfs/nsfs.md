@@ -25,6 +25,7 @@ NS_DELETE    0x02  namespace = R4, payload empty
 FILE_CREATE  0x10  namespace = R4, payload = UTF-8 path or file payload
 FILE_DELETE  0x11  namespace = R4, payload = UTF-8 path
 FILE_APPEND  0x12  namespace = R4, payload = file payload
+FILE_REWRITE 0x13  namespace = R4, payload = file payload
 DIR_CREATE   0x20  namespace = R4, payload = UTF-8 path
 DIR_DELETE   0x21  namespace = R4, payload = UTF-8 path
 NSFS_INDEX   0x30  namespace = R4, payload empty
@@ -44,12 +45,13 @@ Status codes follow errno values:
 
 ## File Payload
 
-`FILE_APPEND` uses a binary envelope so file content can be arbitrary bytes:
+`FILE_APPEND` and `FILE_REWRITE` use a binary envelope so file content can be
+arbitrary bytes:
 
 ```text
 u32 path_len      little-endian byte length of the path
 path bytes        UTF-8 path, no required NUL
-file data bytes   bytes to append or initial create data
+file data bytes   bytes to append or the complete replacement contents
 ```
 
 `FILE_CREATE` accepts both this envelope and the older path-only payload. That
@@ -174,6 +176,21 @@ Chunks are immutable. When append fills or extends a tail, NSFS writes a new
 chunk and updates only the new manifest. Older versions still reference the old
 tail chunk.
 
+## Rewrite Semantics
+
+`FILE_REWRITE` replaces all file contents, creating the file if it does not
+exist. It writes fresh immutable chunks and publishes a new manifest with an
+incremented version; an empty payload after the path creates an empty file.
+Existing manifest versions remain available through `filever` history. The
+manifest update is persisted through the store's atomic file replacement, so a
+reader sees the prior or new manifest, not a partially updated manifest.
+
+This is a single-request operation containing the complete replacement data.
+For `O_TRUNC`, the kernel sends an empty `FILE_REWRITE` when opening an NSFS
+file, then subsequent writes use `FILE_APPEND`. Thus shell `>` truncates before
+the command runs, while `>>` uses append writes. Replacement output is not
+atomic as a whole: a failed command can leave a partially written file.
+
 ## Delete Semantics
 
 `FILE_DELETE` is also versioned:
@@ -239,6 +256,7 @@ nsfs_create_namespace(ns)
 nsfs_delete_namespace(ns)
 nsfs_create_file(ns, path_ptr, path_len)
 nsfs_append_file(ns, path_ptr, path_len, data_ptr, data_len)
+nsfs_rewrite_file(ns, path_ptr, path_len, data_ptr, data_len)
 nsfs_delete_file(ns, path_ptr, path_len)
 nsfs_create_dir(ns, path_ptr, path_len)
 nsfs_delete_dir(ns, path_ptr, path_len)

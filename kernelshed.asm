@@ -2975,7 +2975,89 @@ nsfs_lookup_done:
 ;=====================================================================
 
 nsfs_open:
+    PUSH LR
+    PUSH R6
+    PUSH R7
+    PUSH R8
+    PUSH R9
+    PUSH R10
+
+    MOV R8 R1
+    LDW R9 [R8 + FILE_FLAGS]
+    MOV R1 R9
+    AND R1 R1 O_TRUNC
+    CMP R1 0
+    BEQ nsfs_open_success
+
+    MOV R1 R9
+    AND R1 R1 O_ACCMODE
+    CMP R1 O_RDONLY
+    BEQ nsfs_open_access
+
+    LDW R9 [R8 + FILE_INODE]
+    LDW R1 [R9 + INODE_TYPE]
+    LI R2 INODE_REG
+    CMP R1 R2
+    BNE nsfs_open_isdir
+    LDW R9 [R9 + INODE_PRIVATE]
+    CMP R9 0
+    BEQ nsfs_open_io
+
+    LDW R1 [R9 + NSFS_NODE_PATH]
+    BL get_path_len
+    MOV R6 R1
+
+    GET_CURR_TASK_IDX R4
+    GET_TASK_PTR R5, R4
+    TASK_GET_KBUF_WR R7, R5
+    STW R6 [R7]
+    MOV R1 R7
+    ADD R1 R1 4
+    LDW R2 [R9 + NSFS_NODE_PATH]
+    MOV R3 R6
+    BL memcpy
+
+    GET_CURR_TASK_IDX R4
+    GET_TASK_PTR R5, R4
+    TASK_GET_KBUF_WR R2, R5
+    MOV R1 FILE_REWRITE
+    MOV R3 R6
+    ADD R3 R3 4
+    LDW R4 [R9 + NSFS_NODE_NAMESPACE]
+    CALL bmi_call
+    CMP R1 0
+    BNE nsfs_open_io
+
+    LI R1 NSFS_DEFAULT_NS
+    BL nsfs_refresh_index
+    CMP R1 0
+    BNE nsfs_open_io
+
     LI R1 0
+    STW R1 [R9 + NSFS_NODE_SIZE]
+    LDW R2 [R8 + FILE_INODE]
+    STW R1 [R2 + INODE_SIZE]
+    STW R1 [R8 + FILE_OFFSET]
+    B nsfs_open_done
+
+nsfs_open_access:
+    LI R1 ERR_ACCES
+    B nsfs_open_done
+nsfs_open_isdir:
+    LI R1 ERR_ISDIR
+    B nsfs_open_done
+nsfs_open_io:
+    LI R1 ERR_IO
+    B nsfs_open_done
+nsfs_open_success:
+    LI R1 0
+nsfs_open_done:
+    POP R10
+    POP R9
+    POP R8
+    POP R7
+    POP R6
+    POP LR
     RET
 ;=====================================================================
 ; nsfs_close
@@ -9406,6 +9488,17 @@ vfs_open:
     MOV R2 R8                ; inode*
     MOV R3 R10               ; flags
     BL file_init
+
+    LDW R1 [R8 + INODE_OPS]
+    LI R2 nsfs_ops
+    CMP R1 R2
+    BNE vfs_open_skip_fs_open
+    MOV R1 R9
+    BL nsfs_open
+    CMP R1 0
+    BNE fail_open_callback
+
+vfs_open_skip_fs_open:
     
     MOV R1 R9
     BL fd_alloc             ; R1 inited file ptr 
@@ -9432,6 +9525,13 @@ fail_fd:
     BL file_free
     LI R1 ERR_MFILE
     B  vfs_exit
+
+fail_open_callback:
+    MOV R1 R8
+    BL inode_put
+    MOV R1 R9
+    BL file_free
+    B vfs_exit
 
 fail_noent:
     LI R1 ERR_NOENT
@@ -11745,6 +11845,7 @@ bmi_call_error:
 .EQU FILE_CREATE, 0x10
 .EQU FILE_DELETE, 0x11
 .EQU FILE_APPEND, 0x12
+.EQU FILE_REWRITE, 0x13
 .EQU DIR_CREATE,  0x20
 .EQU DIR_DELETE,  0x21
 .EQU NSFS_INDEX,  0x30

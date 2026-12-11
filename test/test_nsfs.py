@@ -7,6 +7,7 @@ from device.nsfs import (
     FILE_APPEND,
     FILE_CREATE,
     FILE_DELETE,
+    FILE_REWRITE,
     DIR_CREATE,
     BMI_READ_FILE,
     NS_CREATE,
@@ -210,6 +211,50 @@ def main():
             "payload": b"",
             "flags": 0,
         }) == (NSFS_E2BIG, b"")
+
+        replacement = (b"n" * NSFS_CHUNK_SIZE) + b"!"
+        assert store.handle_packet({
+            "opcode": FILE_REWRITE,
+            "namespace": 0,
+            "payload": file_payload("/output.txt", replacement),
+            "flags": 0,
+        }) == (NSFS_OK, b"")
+        rewritten = store.data["kv"][store._path_key(0, "/output.txt")]
+        assert rewritten["version"] == 1
+        assert rewritten["size"] == len(replacement)
+        assert len(rewritten["chunks"]) == 2
+        assert rewritten["tail"] == rewritten["chunks"][-1]
+
+        replacement_again = b"replacement"
+        assert store.handle_packet({
+            "opcode": FILE_REWRITE,
+            "namespace": 0,
+            "payload": file_payload("/output.txt", replacement_again),
+            "flags": 0,
+        }) == (NSFS_OK, b"")
+        rewritten_again = store.data["kv"][store._path_key(0, "/output.txt")]
+        assert rewritten_again["version"] == 2
+        assert rewritten_again["size"] == len(replacement_again)
+        assert store._filever_key(0, "/output.txt", 1) in store.data["kv"]
+        status, payload = store.handle_packet({
+            "opcode": BMI_READ_FILE,
+            "namespace": 0,
+            "payload": read_payload("/output.txt", 0, len(replacement_again)),
+            "flags": 0,
+        })
+        assert status == NSFS_OK
+        assert payload == replacement_again
+
+        assert store.handle_packet({
+            "opcode": FILE_REWRITE,
+            "namespace": 0,
+            "payload": file_payload("/output.txt"),
+            "flags": 0,
+        }) == (NSFS_OK, b"")
+        rewritten_empty = store.data["kv"][store._path_key(0, "/output.txt")]
+        assert rewritten_empty["version"] == 3
+        assert rewritten_empty["size"] == 0
+        assert rewritten_empty["chunks"] == []
 
     print("NSFS chunk regression test passed")
 
