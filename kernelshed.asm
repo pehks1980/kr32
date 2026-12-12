@@ -6829,6 +6829,9 @@ TIMER_TICKS:
 ; kernel file pool for 32 openings open can be made for the same fd
 ; FILE_SIZE = file struct size
 ; holds list of file structs
+; file_used is array of used file structs 
+; in the pool, when array element is NULL means 
+; free, non-NULL means used
 ;==============================================================
 
 .EQU MAX_FILES, 32    ;max files can be opened
@@ -9856,31 +9859,33 @@ file_free:
     LDW  R2 [R1 + FILE_INODE]
 
     CMP R2 0
-    BEQ file_free_release
+    BEQ file_free_release       ; if no inode, just release file object
 
     LDW R3 [R2 + INODE_TYPE]
     LI R4 INODE_PIPE
     CMP R3 R4
-    BNE file_free_release_inode
-
-    LDW R9 [R2 + INODE_PRIVATE]
+    BNE file_free_release_inode ; if not pipe, just release inode and file object
+    ; in case of pipe, we need to wake up any readers/writers waiting 
+    ; because the pipe is being closed and leaving them may cause a deadlock
+    ; on the pipe before releasing the inode and file object
+    LDW R9 [R2 + INODE_PRIVATE]  ; R9 = pipe inode private data - pipe object struct
     LDW R3 [R10 + FILE_FLAGS]
     AND R3 R3 O_ACCMODE
     CMP R3 O_RDONLY
-    BEQ file_free_pipe_reader
-
+    BEQ file_free_pipe_reader   ; if file is read-only, wake up writers
+    ; if file is write-only, wake up readers
     LDW R4 [R9 + PIPE_WRITERS]
-    CMP R4 0
-    BEQ file_free_wake_readers
+    CMP R4 0                    
+    BEQ file_free_wake_readers  ; if no writers, wake up readers
     SUB R4 R4 1
-    STW R4 [R9 + PIPE_WRITERS]
+    STW R4 [R9 + PIPE_WRITERS]  ; decrement writer count
 
 file_free_wake_readers:
     PUSH R9
     PUSH R10
-    MOV R1 R9
-    ADD R1 R1 PIPE_RWAIT
-    BL waitq_wake_all
+    MOV R1 R9               ; (R9) = pipe inode private data
+    ADD R1 R1 PIPE_RWAIT    ; R1 = &pipe->read_wait
+    BL waitq_wake_all       ; wake all readers waiting on the pipe
     POP R10
     POP R9
     B file_free_release_pipe_inode
@@ -9890,51 +9895,49 @@ file_free_pipe_reader:
     CMP R4 0
     BEQ file_free_wake_writers
     SUB R4 R4 1
-    STW R4 [R9 + PIPE_READERS]
+    STW R4 [R9 + PIPE_READERS]  ; decrement reader count
 
 file_free_wake_writers:
     PUSH R9
     PUSH R10
     MOV R1 R9
-    ADD R1 R1 PIPE_WWAIT
-    BL waitq_wake_all
+    ADD R1 R1 PIPE_WWAIT        ; R1 = &pipe->write_wait
+    BL waitq_wake_all           ; wake all writers waiting on the pipe
     POP R10
     POP R9
 
 file_free_release_pipe_inode:
-    MOV R1 R10
-    LDW R1 [R1 + FILE_INODE]
-    BL inode_put
+    MOV R1 R10                  ; R10 = file ptr and its pipe (it has 2 file objects)
+    LDW R1 [R1 + FILE_INODE]    ; get inode ptr from file ptr
+    BL inode_put                ; decrement inode refcnt and free it if 0
 
     LDW R2 [R9 + PIPE_READERS]
     CMP R2 0
-    BNE file_free_release
+    BNE file_free_release       ; if there are still readers, don't free the pipe yet
+
     LDW R2 [R9 + PIPE_WRITERS]
     CMP R2 0
-    BNE file_free_release
+    BNE file_free_release       ; if there are still writers, don't free the pipe yet
     MOV R1 R9
-    BL pipe_free
+    BL pipe_free                ; free the pipe object if no readers or writers remain
     B file_free_release
 
-file_free_release_inode:
-    MOV R1 R2
-    BL inode_put
+file_free_release_inode:        ; in case of just a file, just release the inode and file object
+    MOV R1 R2                   ; R2 = inode ptr
+    BL inode_put                ; decrement inode refcnt and free it if 0
 
 file_free_release:
-    MOV R1 R10
+    MOV R1 R10                   ; R10 = file ptr    
     LI  R2 file_pool
-    SUB R3 R1 R2                 ; offset from pool base
+    SUB R3 R1 R2                 ; offset from file_pool base
 
-    LI  R4 FILE_SIZE
-    DIV R5 R3 R4                 ; slot number
-
+    LI  R4 FILE_SIZE             ; file object size
+    DIV R5 R3 R4                 ; slot number = offset / FILE_SIZE 
     SHL R5 R5 2                  ; slot * 4
-
     LI  R6 file_used
-    ADD R6 R6 R5                 ; address of slot in file_used
-
+    ADD R6 R6 R5                 ; R6 = &file_used[slot]
     LI R7 0
-    STW R7 [R6]                  ; mark free
+    STW R7 [R6]                  ; mark file_pool slot free by clearing file_used[slot]
     POP R10 
     POP R9
     POP R8

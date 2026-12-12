@@ -6,74 +6,134 @@
         "type": "dir"
       }
     },
-    "ns:0:log:3129": {
-      "op": "ns_create",
-      "time": 1797021880.590484
+    "ns:0:chunk:2076": {
+      "data": "Ci0tLSBEaXJlY3Rvcnk6IC8gLS0tCmJpbi8KYy8KZXRjLwpsaWIvCgouRFNfU3RvcmUKaG9tZS8KdG1wLwp2YXIvCg==",
+      "size": 67
     },
-    "ns:0:log:3130": {
+    "ns:0:filever:/file.txt:1": {
+      "chunks": [],
+      "created_txid": 3207,
+      "deleted": false,
+      "modified_txid": 3207,
+      "previous": null,
+      "size": 0,
+      "tail": null,
+      "type": "file",
+      "version": 1
+    },
+    "ns:0:filever:/file.txt:2": {
+      "chunks": [],
+      "created_txid": 3207,
+      "deleted": false,
+      "modified_txid": 3208,
+      "previous": "ns:0:filever:/file.txt:1",
+      "size": 0,
+      "tail": null,
+      "type": "file",
+      "version": 2
+    },
+    "ns:0:log:3201": {
+      "op": "ns_create",
+      "time": 1797096802.317645
+    },
+    "ns:0:log:3202": {
       "op": "dir_create",
       "path": "/tmp",
-      "time": 1797021880.593558
+      "time": 1797096802.3211331
     },
-    "ns:0:log:3131": {
+    "ns:0:log:3203": {
       "op": "dir_create",
       "path": "/var",
-      "time": 1797021880.596819
+      "time": 1797096802.324523
     },
-    "ns:0:log:3132": {
+    "ns:0:log:3204": {
       "op": "dir_create",
       "path": "/var/tmp",
-      "time": 1797021880.6017962
+      "time": 1797096802.328835
     },
-    "ns:0:log:3133": {
+    "ns:0:log:3205": {
       "op": "dir_create",
       "path": "/var/run",
-      "time": 1797021880.6060748
+      "time": 1797096802.333547
     },
-    "ns:0:log:3134": {
+    "ns:0:log:3206": {
       "op": "dir_create",
       "path": "/home",
-      "time": 1797021880.611569
+      "time": 1797096802.3383832
+    },
+    "ns:0:log:3207": {
+      "op": "file_create",
+      "path": "/file.txt",
+      "time": 1797096897.898583
+    },
+    "ns:0:log:3208": {
+      "bytes": 0,
+      "new_version": 2,
+      "old_version": 1,
+      "op": "file_rewrite",
+      "path": "/file.txt",
+      "time": 1797096898.0940428
+    },
+    "ns:0:log:3209": {
+      "bytes": 67,
+      "new_version": 3,
+      "old_version": 2,
+      "op": "file_append",
+      "path": "/file.txt",
+      "time": 1797096902.631382
     },
     "ns:0:meta": {
       "admissions": [],
       "checkpoint": null,
-      "created_txid": 3129,
+      "created_txid": 3201,
       "env": {},
       "version": 1
     },
+    "ns:0:path:/file.txt": {
+      "chunks": [
+        2076
+      ],
+      "created_txid": 3207,
+      "deleted": false,
+      "modified_txid": 3209,
+      "previous": "ns:0:filever:/file.txt:2",
+      "size": 67,
+      "tail": 2076,
+      "type": "file",
+      "version": 3
+    },
     "ns:0:path:/home": {
       "children": {},
-      "created_txid": 3134,
-      "modified_txid": 3134,
+      "created_txid": 3206,
+      "modified_txid": 3206,
       "type": "dir"
     },
     "ns:0:path:/tmp": {
       "children": {},
-      "created_txid": 3130,
-      "modified_txid": 3130,
+      "created_txid": 3202,
+      "modified_txid": 3202,
       "type": "dir"
     },
     "ns:0:path:/var": {
       "children": {},
-      "created_txid": 3131,
-      "modified_txid": 3131,
+      "created_txid": 3203,
+      "modified_txid": 3203,
       "type": "dir"
     },
     "ns:0:path:/var/run": {
       "children": {},
-      "created_txid": 3133,
-      "modified_txid": 3133,
+      "created_txid": 3205,
+      "modified_txid": 3205,
       "type": "dir"
     },
     "ns:0:path:/var/tmp": {
       "children": {},
-      "created_txid": 3132,
-      "modified_txid": 3132,
+      "created_txid": 3204,
+      "modified_txid": 3204,
       "type": "dir"
     }
   },
-  "next_chunk_id": 2034,
-  "next_txid": 3135,
+  "next_chunk_id": 2077,
+  "next_txid": 3210,
   "version": 1
 }

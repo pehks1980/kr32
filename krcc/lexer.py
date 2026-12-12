@@ -18,8 +18,11 @@ class Token:
 KEYWORDS = {
     "int",
     "char",
+    "bool",
     "const",
     "void",
+    "true",
+    "false",
     "return",
     "if",
     "else",

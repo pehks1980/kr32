@@ -1,7 +1,14 @@
 """Type rules and machine representations for the supported C subset."""
 
 # const-qualified scalar types share their representation with the base type.
-SCALAR_TYPES = ("int", "char", "const int", "const char")
+SCALAR_TYPES = (
+    "int",
+    "char",
+    "bool",
+    "const int",
+    "const char",
+    "const bool",
+)
 
 
 def is_pointer_type(type_name):
@@ -36,7 +43,7 @@ def can_assign(target_type, source_type, null_pointer_constant=False):
         target_pointee = pointee_type(target_type)
         source_pointee = pointee_type(source_type)
         if (
-            source_pointee in ("int", "char")
+            source_pointee in ("int", "char", "bool")
             and target_pointee == f"const {source_pointee}"
         ):
             return True
@@ -50,7 +57,7 @@ def can_assign(target_type, source_type, null_pointer_constant=False):
 def size_of(type_name):
     if type_name in ("char", "const char"):
         return 1
-    if type_name in ("int", "const int") or is_pointer_type(type_name):
+    if type_name in ("int", "const int", "bool", "const bool") or is_pointer_type(type_name):
         return 4
     return None
 
@@ -66,7 +73,7 @@ def load_instruction(type_name):
     # Plain char is signed in this compiler.
     if type_name in ("char", "const char"):
         return "LDBS"
-    if type_name in ("int", "const int") or is_pointer_type(type_name):
+    if type_name in ("int", "const int", "bool", "const bool") or is_pointer_type(type_name):
         return "LDW"
     raise ValueError(f"unsupported load type: {type_name}")
 
@@ -74,6 +81,6 @@ def load_instruction(type_name):
 def store_instruction(type_name):
     if type_name in ("char", "const char"):
         return "STB"
-    if type_name in ("int", "const int") or is_pointer_type(type_name):
+    if type_name in ("int", "const int", "bool", "const bool") or is_pointer_type(type_name):
         return "STW"
     raise ValueError(f"unsupported store type: {type_name}")

@@ -4,7 +4,9 @@ import unittest
 
 import sys
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+KRCC_ROOT = PROJECT_ROOT / "krcc"
+sys.path.insert(0, str(KRCC_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from codegen import CodeGenerator
@@ -17,8 +19,7 @@ from tools.preprocess_cmacros import Preprocessor
 from vmp import CPU
 
 
-PROJECT_ROOT = Path(__file__).parent.parent
-EXAMPLES = Path(__file__).parent / "examples"
+EXAMPLES = KRCC_ROOT / "examples"
 
 
 def compile_source(source):
@@ -111,6 +112,56 @@ class IfCodegenTests(unittest.TestCase):
 
         self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
         self.assertEqual(cpu.reg[1], 120)
+
+    def test_function_with_conditional_return_has_fallthrough_epilogue(self):
+        assembly = compile_source(
+            """
+            void maybe_return(int condition) {
+                if (condition) {
+                    return;
+                }
+            }
+            int dereference(char *text) {
+                return text[0];
+            }
+            int main(void) {
+                maybe_return(0);
+                return 42;
+            }
+            """
+        )
+        cpu = run_main(assemble(assembly))
+
+        self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
+        self.assertEqual(cpu.reg[1], 42)
+
+    def test_unary_minus_compiles_and_executes(self):
+        assembly = compile_source(
+            """
+            int main(void) {
+                return -1;
+            }
+            """
+        )
+        cpu = run_main(assemble(assembly))
+
+        self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
+        self.assertEqual(cpu.reg[1], 0xFFFFFFFF)
+
+    def test_unary_minus_respects_expression_precedence(self):
+        assembly = compile_source(
+            """
+            int main(void) {
+                int value;
+                value = 2;
+                return -(value + 1) * -2 + -1;
+            }
+            """
+        )
+        cpu = run_main(assemble(assembly))
+
+        self.assertEqual(cpu.stop_reason, ("breakpoint", 0x100))
+        self.assertEqual(cpu.reg[1], 5)
 
 
 if __name__ == "__main__":

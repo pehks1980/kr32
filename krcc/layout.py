@@ -16,6 +16,7 @@ from nodes import (
     IfStatement,
     CallExpression,
     CallStatement,
+    UnaryExpression,
 )
 from c_types import alignment_of, size_of
 
@@ -209,6 +210,10 @@ class StorageLayout:
         if isinstance(
             expression, (AddressOf, Dereference)
         ):
+            self.layout_expression(expression.operand)
+            return
+
+        if isinstance(expression, UnaryExpression):
             self.layout_expression(expression.operand)
             return
 

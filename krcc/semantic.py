@@ -3,6 +3,7 @@
 from nodes import (
     IntLiteral,
     CharLiteral,
+    BoolLiteral,
     StringLiteral,
     Print,
     Return,
@@ -10,6 +11,7 @@ from nodes import (
     Variable,
     AddressOf,
     Dereference,
+    UnaryExpression,
     BinaryExpression,
     Assignment,
     PointerAssignment,
@@ -240,7 +242,7 @@ class SemanticAnalyzer:
 
             for symbol, initializer in zip(statement.symbols, initializers):
                 if initializer is None:
-                    if symbol.var_type in ("const int", "const char"):
+                    if symbol.var_type in ("const int", "const char", "const bool"):
                         raise SemanticError(
                             f"const variable '{symbol.name}' must be initialized"
                         )
@@ -279,7 +281,7 @@ class SemanticAnalyzer:
                 raise SemanticError(
                     f"array '{statement.name}' is not assignable"
                 )
-            if symbol.var_type in ("const int", "const char"):
+            if symbol.var_type in ("const int", "const char", "const bool"):
                 raise SemanticError(
                     f"cannot assign to const variable '{statement.name}'"
                 )
@@ -310,7 +312,7 @@ class SemanticAnalyzer:
                 raise SemanticError(
                     f"cannot dereference expression of type '{pointer_type}'"
                 )
-            if target_type in ("const int", "const char"):
+            if target_type in ("const int", "const char", "const bool"):
                 raise SemanticError(
                     "cannot assign through a pointer to const data"
                 )
@@ -335,7 +337,7 @@ class SemanticAnalyzer:
 
         if isinstance(statement, ArrayAssignment):
             target_type = self.analyze_expression(statement.target)
-            if target_type in ("const int", "const char"):
+            if target_type in ("const int", "const char", "const bool"):
                 raise SemanticError(
                     "cannot assign to a const array element"
                 )
@@ -476,6 +478,9 @@ class SemanticAnalyzer:
         if isinstance(expression, CharLiteral):
             return "int"
 
+        if isinstance(expression, BoolLiteral):
+            return "bool"
+
         # String literals do not reference symbols.
         if isinstance(expression, StringLiteral):
             return "const char *"
@@ -519,6 +524,15 @@ class SemanticAnalyzer:
                 )
             expression.result_type = target_type
             return target_type
+
+        if isinstance(expression, UnaryExpression):
+            operand_type = self.analyze_expression(expression.operand)
+            if operand_type not in SCALAR_TYPES:
+                raise SemanticError(
+                    f"operator '!' requires a scalar operand, "
+                    f"got '{operand_type}'"
+                )
+            return "int"
 
         if isinstance(expression, ArraySubscript):
             base_type = self.analyze_expression(expression.base)

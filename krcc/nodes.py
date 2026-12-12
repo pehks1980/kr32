@@ -16,6 +16,11 @@ class CharLiteral:
 
 
 @dataclass
+class BoolLiteral:
+    value: int
+
+
+@dataclass
 class StringLiteral:
     value: str
 
@@ -76,6 +81,12 @@ class AddressOf:
 
 @dataclass
 class Dereference:
+    operand: object
+
+
+@dataclass
+class UnaryExpression:
+    operator: str
     operand: object
 
 

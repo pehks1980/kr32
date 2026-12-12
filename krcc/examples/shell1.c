@@ -1,12 +1,13 @@
 #include "kr32.h"
+#include <stdbool.h>
 
-int is_quit(char *command)
+bool is_quit(char *command)
 {
     const char *str = "quit";
     if (strcmp(str, command) == 0) {
-        return 1;
+        return true;
     }
-    return 0;
+    return false;
 }
 
 void normalize_input(char *buffer, int count)
@@ -27,8 +28,8 @@ void normalize_input(char *buffer, int count)
             if (write_position > 0) {
                 write_position = write_position - 1;
             }
-        } else if (value != 10) {
-            if (value != 13) {
+        } else if (value != '\n') {
+            if (value != '\r') {
                 buffer[write_position] = value;
                 write_position = write_position + 1;
             }
@@ -41,13 +42,13 @@ void normalize_input(char *buffer, int count)
 int decode_escape(int value)
 {
     if (value == 'n') {
-        return 10;
+        return '\n';
     }
     if (value == 'r') {
-        return 13;
+        return '\r';
     }
     if (value == 't') {
-        return 9;
+        return '\t';
     }
     return value;
 }
@@ -69,32 +70,32 @@ void parse_command(char *line, char **arguments)
     int write_position;
     int argument_count;
     int quote;
-    int active;
+    bool active;
     int value;
-    int in_argument;
+    bool in_argument;
 
     read_position = 0;
     write_position = 0;
     argument_count = 0;
     quote = 0;
-    active = 1;
-    in_argument = 0;
+    active = true;
+    in_argument = false;
 
-    while (active == 1) {
+    while (active) {
         value = line[read_position];
         if (value == 0) {
-            active = 0;
+            active = false;
         } else if (argument_count >= 8) {
-            active = 0;
+            active = false;
         } else if (quote != 0) {
             if (value == quote) {
                 quote = 0;
                 read_position = read_position + 1;
-            } else if (value == 92) {
+            } else if (value == '\\') {
                 read_position = read_position + 1;
                 value = line[read_position];
                 if (value == 0) {
-                    active = 0;
+                    active = false;
                 } else {
                     line[write_position] = decode_escape(value);
                     write_position = write_position + 1;
@@ -105,65 +106,65 @@ void parse_command(char *line, char **arguments)
                 write_position = write_position + 1;
                 read_position = read_position + 1;
             }
-        } else if (value == 32) {
-            if (in_argument == 1) {
+        } else if (value == ' ') {
+            if (in_argument) {
                 line[write_position] = 0;
                 write_position = write_position + 1;
-                in_argument = 0;
+                in_argument = false;
             }
             read_position = read_position + 1;
-        } else if (value == 34) {
-            if (in_argument == 0) {
+        } else if (value == '"') {
+            if (!in_argument) {
                 start_argument(
                     line,
                     arguments,
                     write_position,
                     &argument_count
                 );
-                in_argument = 1;
-            }
-            quote = value;
-            read_position = read_position + 1;
-        } else if (value == 39) {
-            if (in_argument == 0) {
-                start_argument(
-                    line,
-                    arguments,
-                    write_position,
-                    &argument_count
-                );
-                in_argument = 1;
+                in_argument = true;
             }
             quote = value;
             read_position = read_position + 1;
-        } else if (value == 92) {
-            if (in_argument == 0) {
+        } else if (value == '\'') {
+            if (!in_argument) {
                 start_argument(
                     line,
                     arguments,
                     write_position,
                     &argument_count
                 );
-                in_argument = 1;
+                in_argument = true;
+            }
+            quote = value;
+            read_position = read_position + 1;
+        } else if (value == '\\') {
+            if (!in_argument) {
+                start_argument(
+                    line,
+                    arguments,
+                    write_position,
+                    &argument_count
+                );
+                in_argument = true;
             }
             read_position = read_position + 1;
             value = line[read_position];
             if (value == 0) {
-                active = 0;
+                active = false;
             } else {
                 line[write_position] = decode_escape(value);
                 write_position = write_position + 1;
                 read_position = read_position + 1;
             }
         } else {
-            if (in_argument == 0) {
+            if (!in_argument) {
                 start_argument(
                     line,
                     arguments,
                     write_position,
                     &argument_count
                 );
-                in_argument = 1;
+                in_argument = true;
             }
             line[write_position] = value;
             write_position = write_position + 1;
@@ -171,7 +172,7 @@ void parse_command(char *line, char **arguments)
         }
     }
 
-    if (in_argument == 1) {
+    if (in_argument) {
         line[write_position] = 0;
     }
     arguments[argument_count] = 0;
@@ -187,11 +188,11 @@ int scan_pipeline(char *line, int *pipe_position)
     read_position = 0;
     quote = 0;
     pipe_count = 0;
-    *pipe_position = 0 - 1;
+    *pipe_position = -1;
 
     while (line[read_position] != 0) {
         value = line[read_position];
-        if (value == 92) {
+        if (value == '\\') {
             if (line[read_position + 1] != 0) {
                 read_position = read_position + 2;
             } else {
@@ -202,19 +203,19 @@ int scan_pipeline(char *line, int *pipe_position)
                 quote = 0;
             }
             read_position = read_position + 1;
-        } else if (value == 34) {
+        } else if (value == '"') {
             quote = value;
             read_position = read_position + 1;
-        } else if (value == 39) {
+        } else if (value == '\'') {
             quote = value;
             read_position = read_position + 1;
-        } else if (value == 60) {
-            return 0 - 1;
-        } else if (value == 62) {
-            return 0 - 1;
-        } else if (value == 124) {
+        } else if (value == '<') {
+            return -1;
+        } else if (value == '>') {
+            return -1;
+        } else if (value == '|') {
             if (pipe_count != 0) {
-                return 0 - 1;
+                return -1;
             }
             *pipe_position = read_position;
             pipe_count = 1;
@@ -245,10 +246,10 @@ int parse_pipeline(
     parse_command(line, left_arguments);
     parse_command(&line[pipe_position + 1], right_arguments);
     if (left_arguments[0] == 0) {
-        return 0 - 1;
+        return -1;
     }
     if (right_arguments[0] == 0) {
-        return 0 - 1;
+        return -1;
     }
 
     return 1;
@@ -346,14 +347,14 @@ int main(void)
     char *right_arguments[9];
     int bytes_read;
     int pipeline_status;
-    int running;
+    bool running;
 
-    running = 1;
-    while (running == 1) {
+    running = true;
+    while (running) {
         printf("$ \r");
         bytes_read = read(0, input, 127);
         if (bytes_read <= 0) {
-            running = 0;
+            running = false;
         } else {
             input[bytes_read] = 0;
             normalize_input(input, bytes_read);
@@ -370,8 +371,8 @@ int main(void)
                 } else {
                     parse_command(input, arguments);
                     if (arguments[0] != 0) {
-                        if (is_quit(input) == 1) {
-                            running = 0;
+                        if (is_quit(input)) {
+                            running = false;
                         } else {
                             execute_command(arguments);
                         }

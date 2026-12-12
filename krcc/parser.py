@@ -1,6 +1,7 @@
 from nodes import (
     IntLiteral,
     CharLiteral,
+    BoolLiteral,
     Print,
     Return,
     StringLiteral,
@@ -11,6 +12,7 @@ from nodes import (
     Variable,
     AddressOf,  # &
     Dereference, # *
+    UnaryExpression,
     Assignment,
     PointerAssignment, # =
     ArrayAssignment,
@@ -143,7 +145,7 @@ class Parser:
             parameter :=
                 scalar_type "*"* [IDENT]
 
-            scalar_type := ["const"] ("int" | "char")
+            scalar_type := ["const"] ("int" | "char" | "bool")
         """
 
         # Function return type.
@@ -273,6 +275,7 @@ class Parser:
         if token.kind == "KEYWORD" and token.value in (
             "int",
             "char",
+            "bool",
             "const",
         ):
             return self.parse_variable_declaration()
@@ -561,9 +564,9 @@ class Parser:
             self.advance()
 
         token = self.current()
-        if token.kind != "KEYWORD" or token.value not in ("int", "char"):
+        if token.kind != "KEYWORD" or token.value not in ("int", "char", "bool"):
             raise ParserError(
-                f"{token.line}:{token.column}: expected 'int' or 'char', "
+                f"{token.line}:{token.column}: expected 'int', 'char', or 'bool', "
                 f"got {token.value!r}"
             )
         scalar_type = self.advance().value
@@ -627,6 +630,10 @@ class Parser:
         if token.kind == "CHAR":
             self.advance()
             return CharLiteral(value=ord(token.value))
+
+        if token.kind == "KEYWORD" and token.value in ("true", "false"):
+            self.advance()
+            return BoolLiteral(value=1 if token.value == "true" else 0)
 
         if token.kind == "STRING":
             self.advance()
@@ -753,6 +760,10 @@ class Parser:
         """
 
         precedence = {
+            # Logical operators
+            "||": 2,
+            "&&": 3,
+
             # Comparison operators
             "<": 5,
             ">": 5,
@@ -922,6 +933,19 @@ class Parser:
 
     def parse_unary_expression(self):
         token = self.current()
+        if token.kind == "OP" and token.value == "!":
+            self.advance()
+            return UnaryExpression(
+                operator="!",
+                operand=self.parse_unary_expression(),
+            )
+        if token.kind == "OP" and token.value == "-":
+            self.advance()
+            return BinaryExpression(
+                left=IntLiteral(value=0),
+                operator="-",
+                right=self.parse_unary_expression(),
+            )
         if token.kind == "OP" and token.value in ("&", "*"):
             operator = self.advance().value
             operand = self.parse_unary_expression()

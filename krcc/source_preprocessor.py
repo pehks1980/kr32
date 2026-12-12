@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 _INCLUDE_DIRECTIVE = re.compile(
-    r'^\s*#\s*include\s+"([^"]+)"\s*(?://.*)?$'
+    r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)\s*(?://.*)?$'
 )
 
 
@@ -62,8 +62,9 @@ def preprocess_source(source, source_path=None, include_dirs=()):
                     "#include directives are supported"
                 )
 
+            include_name = match.group(1) or match.group(2)
             include_path = resolve_include(
-                match.group(1),
+                include_name,
                 current_directory,
                 source_name,
                 line_number,

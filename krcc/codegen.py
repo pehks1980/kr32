@@ -8,6 +8,7 @@ from nodes import (
     Return,
     IntLiteral,
     CharLiteral,
+    BoolLiteral,
     StringLiteral,
     VariableDeclaration,
     Variable,
@@ -18,6 +19,7 @@ from nodes import (
     PointerAssignment,
     ArrayAssignment,
     BinaryExpression,
+    UnaryExpression,
     IfStatement,
     While,
     DoWhile,
@@ -107,6 +109,20 @@ class CodeGenerator:
         label = f"{prefix}_{self.label_counter}"
         self.label_counter += 1
         return label
+
+    def normalize_bool(self, register="R1"):
+        true_label = self.new_label("bool_true")
+        end_label = self.new_label("bool_end")
+        self.emit(
+            f"    CMP {register} R0",
+            "normalize boolean value",
+        )
+        self.emit(f"    BNE {true_label}", "nonzero boolean becomes true")
+        self.emit(f"    LI {register} 0", "store false")
+        self.emit(f"    B {end_label}")
+        self.emit(f"{true_label}:")
+        self.emit(f"    LI {register} 1", "store true")
+        self.emit(f"{end_label}:")
 
     # main entry point for code generation, takes the AST and generates assembly code
     def generate(self, ast):
@@ -227,16 +243,13 @@ class CodeGenerator:
 
         # Store incoming parameters in their stack-frame slots.
         self.generate_parameters(function)
-        # set a flag to track whether a return statement has been generated
-        self.return_generated = False
         # Generate code for each statement in the function body.
         for statement in function.body:
             self.generate_statement(statement)
-        # If no return statement was generated, we need to generate a default return.
-        if not self.return_generated:
-            if function.return_type != "void":
-                self.emit("    LI R1 0", "default return value")
-            self.generate_epilogue()
+        # A return inside a branch does not guarantee every path returns.
+        if function.return_type != "void":
+            self.emit("    LI R1 0", "default return value")
+        self.generate_epilogue()
 
         used_registers = self.registers.get_used_registers()
         insertions = [
@@ -286,6 +299,8 @@ class CodeGenerator:
                 if initializer is None:
                     continue
                 self.generate_expression(initializer, "R1")
+                if symbol.var_type in ("bool", "const bool"):
+                    self.normalize_bool("R1")
                 instruction = store_instruction(symbol.var_type)
                 self.emit(
                     f"    {instruction} R1 [FP {symbol.stack_offset:+d}]",
@@ -345,6 +360,8 @@ class CodeGenerator:
         instruction = store_instruction(symbol.var_type)
 
         self.generate_expression(statement.value, "R1")
+        if symbol.var_type in ("bool", "const bool"):
+            self.normalize_bool("R1")
         self.emit(
             f"    {instruction} R1 [FP {offset:+d}]",
             f"store value in local variable '{statement.name}'",
@@ -359,6 +376,8 @@ class CodeGenerator:
         try:
             self.generate_expression(statement.pointer, address_register)
             self.generate_expression(statement.value, "R1")
+            if statement.pointee_type in ("bool", "const bool"):
+                self.normalize_bool("R1")
             instruction = store_instruction(statement.pointee_type)
             self.emit(
                 f"    {instruction} R1 [{address_register}]",
@@ -379,6 +398,8 @@ class CodeGenerator:
                 address_register,
             )
             self.generate_expression(statement.value, "R1")
+            if statement.element_type in ("bool", "const bool"):
+                self.normalize_bool("R1")
             instruction = store_instruction(statement.element_type)
             self.emit(
                 f"    {instruction} R1 [{address_register}]",
@@ -457,6 +478,12 @@ class CodeGenerator:
             self.emit(
                 f"    LI {target} {expression.value}",
                 f"load character literal {expression.value}",
+            )
+            return
+        if isinstance(expression, BoolLiteral):
+            self.emit(
+                f"    LI {target} {expression.value}",
+                f"load boolean literal {expression.value}",
             )
             return
         if isinstance(expression, StringLiteral):
@@ -571,6 +598,23 @@ class CodeGenerator:
                 self.registers.release(address_register)
             return
 
+        if isinstance(expression, UnaryExpression):
+            if expression.operator != "!":
+                raise CodegenError(
+                    f"Unsupported unary operator: {expression.operator}"
+                )
+            self.generate_expression(expression.operand, target)
+            false_label = self.new_label("not_false")
+            end_label = self.new_label("not_end")
+            self.emit(f"    CMP {target} R0", "test boolean operand")
+            self.emit(f"    BEQ {false_label}", "zero becomes true")
+            self.emit(f"    LI {target} 0", "nonzero becomes false")
+            self.emit(f"    B {end_label}")
+            self.emit(f"{false_label}:")
+            self.emit(f"    LI {target} 1", "zero becomes true")
+            self.emit(f"{end_label}:")
+            return
+
         # the most intetesting part of expression generation is the binary expressions, 
         # like "a + b" or "x * y" and so on
         # to parse and generate code for them, we need to evaluate the left and right operands,
@@ -581,6 +625,78 @@ class CodeGenerator:
         # its based on reading ast generated by the parser, and traversing 
         # it recursively to generate code for each node
         if isinstance(expression, BinaryExpression):
+
+            comparison_branches = {
+                "<": "BLT",
+                "<=": "BLE",
+                ">": "BGT",
+                ">=": "BGE",
+                "==": "BEQ",
+                "!=": "BNE",
+            }
+            if expression.operator in comparison_branches:
+                try:
+                    left_register = self.registers.allocate()
+                except RegisterAllocationError as error:
+                    raise CodegenError(str(error)) from error
+
+                true_label = self.new_label("compare_true")
+                end_label = self.new_label("compare_end")
+                try:
+                    self.generate_expression(expression.left, left_register)
+                    self.generate_expression(expression.right, "R1")
+                    self.emit(
+                        f"    CMP {left_register} R1",
+                        f"compare for '{expression.operator}'",
+                    )
+                    self.emit(
+                        f"    {comparison_branches[expression.operator]} "
+                        f"{true_label}",
+                        "comparison is true",
+                    )
+                    self.emit(f"    LI R1 0", "comparison is false")
+                    self.emit(f"    B {end_label}")
+                    self.emit(f"{true_label}:")
+                    self.emit(f"    LI R1 1", "comparison is true")
+                    self.emit(f"{end_label}:")
+                    if target != "R1":
+                        self.emit(
+                            f"    MOV {target} R1",
+                            "move comparison result",
+                        )
+                finally:
+                    self.registers.release(left_register)
+                return
+
+            if expression.operator in ("&&", "||"):
+                true_label = self.new_label("logical_true")
+                false_label = self.new_label("logical_false")
+                end_label = self.new_label("logical_end")
+
+                self.generate_expression(expression.left, "R1")
+                self.emit("    CMP R1 R0", "test left logical operand")
+
+                if expression.operator == "&&":
+                    self.emit(f"    BEQ {false_label}", "false AND is false")
+                    self.generate_expression(expression.right, "R1")
+                    self.emit("    CMP R1 R0", "test right logical operand")
+                    self.emit(f"    BEQ {false_label}", "false AND is false")
+                    self.emit(f"    B {true_label}", "true AND is true")
+                else:
+                    self.emit(f"    BNE {true_label}", "true OR is true")
+                    self.generate_expression(expression.right, "R1")
+                    self.emit("    CMP R1 R0", "test right logical operand")
+                    self.emit(f"    BNE {true_label}", "true OR is true")
+
+                self.emit(f"{false_label}:")
+                self.emit("    LI R1 0", "logical result is false")
+                self.emit(f"    B {end_label}")
+                self.emit(f"{true_label}:")
+                self.emit("    LI R1 1", "logical result is true")
+                self.emit(f"{end_label}:")
+                if target != "R1":
+                    self.emit(f"    MOV {target} R1", "move logical result")
+                return
 
             # Map C operators to KR32 instructions.
             operator_map = {
@@ -706,12 +822,11 @@ class CodeGenerator:
         # if the return statement has a value, (or value expression too) generate code for it
         if statement.value is not None:
             self.generate_expression(statement.value)
+            if getattr(self, "current_function", None) is not None:
+                if self.current_function.return_type in ("bool", "const bool"):
+                    self.normalize_bool("R1")
         # add epilogue code to restore registers and return to caller
         self.generate_epilogue()
-        # set the flag to indicate that a return statement has been generated
-        self.return_generated = True
-
-
     def generate_call(self, expression, target="R1"):
         """
         Generate code for a function call.
@@ -958,29 +1073,32 @@ class CodeGenerator:
             }
 
             if op not in branch_map:
-                raise CodegenError(
-                    f"Unsupported condition operator: {op}"
+                if op not in ("&&", "||"):
+                    raise CodegenError(
+                        f"Unsupported condition operator: {op}"
+                    )
+                # Logical expressions generate a 0/1 result, so fall through
+                # to the simple-expression check below.
+            else:
+                # Evaluate left and right operands
+                self.generate_expression(expression.left, "R1")
+                self.generate_expression(expression.right, "R2")
+
+                # Compare R1 with R2
+                self.emit(
+                    "    CMP R1 R2",
+                    f"compare operands for condition '{op}'",
                 )
 
-            # Evaluate left and right operands
-            self.generate_expression(expression.left, "R1")
-            self.generate_expression(expression.right, "R2")
+                # Branch according to comparison result
+                branch_true = branch_map[op]
+                self.emit(
+                    f"    {branch_true} {true_label}",
+                    "take true branch when condition is true",
+                )
+                self.emit(f"    B {false_label}", "take false branch when condition is false")
 
-            # Compare R1 with R2
-            self.emit(
-                "    CMP R1 R2",
-                f"compare operands for condition '{op}'",
-            )
-
-            # Branch according to comparison result
-            branch_true = branch_map[op]
-            self.emit(
-                f"    {branch_true} {true_label}",
-                "take true branch when condition is true",
-            )
-            self.emit(f"    B {false_label}", "take false branch when condition is false")
-
-            return
+                return
 
         # ------------------------------------------------
         # Case 2: Simple expression

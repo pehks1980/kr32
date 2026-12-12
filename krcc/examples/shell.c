@@ -1,13 +1,13 @@
 #include "kr32.h"
+#include <stdbool.h>
 
-int is_quit(char *command)
+bool is_quit(char *command)
 {
     const char *str = "quit";
     if (strcmp(str, command) == 0) {
-        // The command is "quit", return 1 to indicate that the shell should exit.
-        return 1;
+        return true;
     }
-    return 0;
+    return false;
 }
 
 void normalize_input(char *buffer, int count)
@@ -71,26 +71,26 @@ void parse_command(char *line, char **arguments)
     int write_position;
     int argument_count;
     int quote;
-    int active;
+    bool active;
     int value;
-    int in_argument;
+    bool in_argument;
 
     read_position = 0;
     write_position = 0;
     argument_count = 0;
     quote = 0;
-    active = 1;
-    in_argument = 0;
+    active = true;
+    in_argument = false;
 
     // Build argv in place; quote delimiters are removed and adjacent quoted
     // and unquoted text remains part of the same argument.
     // The caller reserves a ninth slot for the terminating NULL.
-    while (active == 1) {
+    while (active) {
         value = line[read_position];
         if (value == 0) {
-            active = 0;
+            active = false;
         } else if (argument_count >= 8) {
-            active = 0;
+            active = false;
         } else if (quote != 0) {
             if (value == quote) {
                 quote = 0;
@@ -99,7 +99,7 @@ void parse_command(char *line, char **arguments)
                 read_position = read_position + 1;
                 value = line[read_position];
                 if (value == 0) {
-                    active = 0;
+                    active = false;
                 } else {
                     // Backslash escapes the next character, translating n/r/t.
                     line[write_position] = decode_escape(value);
@@ -112,64 +112,64 @@ void parse_command(char *line, char **arguments)
                 read_position = read_position + 1;
             }
         } else if (value == 32) {
-            if (in_argument == 1) {
+            if (in_argument) {
                 line[write_position] = 0;
                 write_position = write_position + 1;
-                in_argument = 0;
+                in_argument = false;
             }
             read_position = read_position + 1;
         } else if (value == 34) {
-            if (in_argument == 0) {
+            if (!in_argument) {
                 start_argument(
                     line,
                     arguments,
                     write_position,
                     &argument_count
                 );
-                in_argument = 1;
+                in_argument = true;
             }
             quote = value;
             read_position = read_position + 1;
         } else if (value == 39) {
-            if (in_argument == 0) {
+            if (!in_argument) {
                 start_argument(
                     line,
                     arguments,
                     write_position,
                     &argument_count
                 );
-                in_argument = 1;
+                in_argument = true;
             }
             quote = value;
             read_position = read_position + 1;
         } else if (value == 92) {
-            if (in_argument == 0) {
+            if (!in_argument) {
                 start_argument(
                     line,
                     arguments,
                     write_position,
                     &argument_count
                 );
-                in_argument = 1;
+                in_argument = true;
             }
             read_position = read_position + 1;
             value = line[read_position];
             if (value == 0) {
-                active = 0;
+                active = false;
             } else {
                 line[write_position] = decode_escape(value);
                 write_position = write_position + 1;
                 read_position = read_position + 1;
             }
         } else {
-            if (in_argument == 0) {
+            if (!in_argument) {
                 start_argument(
                     line,
                     arguments,
                     write_position,
                     &argument_count
                 );
-                in_argument = 1;
+                in_argument = true;
             }
             line[write_position] = value;
             write_position = write_position + 1;
@@ -177,7 +177,7 @@ void parse_command(char *line, char **arguments)
         }
     }
 
-    if (in_argument == 1) {
+    if (in_argument) {
         line[write_position] = 0;
     }
     arguments[argument_count] = 0;
@@ -189,16 +189,16 @@ int main(void)
     char *arguments[9];
     int bytes_read;
     int child_pid;
-    int running;
+    bool running;
 
-    running = 1;
-    while (running == 1) {
+    running = true;
+    while (running) {
         printf("$ \r");
         // read line from user input (stdin)
         bytes_read = read(0, input, 127);
         // null terminate the input string
         if (bytes_read <= 0) {
-            running = 0;
+            running = false;
         } else {
             // null terminate the input string
             input[bytes_read] = 0;
@@ -213,8 +213,8 @@ int main(void)
                 // args[3] = NULL (arguments)
                 parse_command(input, arguments);
                 // check if the command is "quit" to exit the shell
-                if (is_quit(input) == 1) {
-                    running = 0;
+                if (is_quit(input)) {
+                    running = false;
                 } else {
                     // fork a child process to execute the command
                     child_pid = fork();
@@ -222,7 +222,7 @@ int main(void)
                         // in the child process, execute the command using execve
                         execve(input, arguments, 0);
                         printf("EXECVE ERR\n");
-                        running = 0;
+                        running = false;
                     } else if (child_pid < 0) {
                         // fork failed
                         printf("FORK ERR\n");
