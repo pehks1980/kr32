@@ -6,15 +6,23 @@
         "type": "dir"
       }
     },
-    "ns:0:chunk:2076": {
-      "data": "Ci0tLSBEaXJlY3Rvcnk6IC8gLS0tCmJpbi8KYy8KZXRjLwpsaWIvCgouRFNfU3RvcmUKaG9tZS8KdG1wLwp2YXIvCg==",
-      "size": 67
+    "ns:0:chunk:2106": {
+      "data": "W0MICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAo=",
+      "size": 35
+    },
+    "ns:0:chunk:2107": {
+      "data": "MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMQ==",
+      "size": 34
+    },
+    "ns:0:chunk:2108": {
+      "data": "MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMQo=",
+      "size": 35
     },
     "ns:0:filever:/file.txt:1": {
       "chunks": [],
-      "created_txid": 3207,
+      "created_txid": 3259,
       "deleted": false,
-      "modified_txid": 3207,
+      "modified_txid": 3259,
       "previous": null,
       "size": 0,
       "tail": null,
@@ -23,117 +31,178 @@
     },
     "ns:0:filever:/file.txt:2": {
       "chunks": [],
-      "created_txid": 3207,
+      "created_txid": 3259,
       "deleted": false,
-      "modified_txid": 3208,
+      "modified_txid": 3260,
       "previous": "ns:0:filever:/file.txt:1",
       "size": 0,
       "tail": null,
       "type": "file",
       "version": 2
     },
-    "ns:0:log:3201": {
-      "op": "ns_create",
-      "time": 1797096802.317645
+    "ns:0:filever:/file.txt:3": {
+      "chunks": [
+        2106
+      ],
+      "created_txid": 3259,
+      "deleted": false,
+      "modified_txid": 3261,
+      "previous": "ns:0:filever:/file.txt:2",
+      "size": 35,
+      "tail": 2106,
+      "type": "file",
+      "version": 3
     },
-    "ns:0:log:3202": {
+    "ns:0:filever:/file.txt:4": {
+      "chunks": [],
+      "created_txid": 3259,
+      "deleted": false,
+      "modified_txid": 3262,
+      "previous": "ns:0:filever:/file.txt:3",
+      "size": 0,
+      "tail": null,
+      "type": "file",
+      "version": 4
+    },
+    "ns:0:filever:/file.txt:5": {
+      "chunks": [
+        2107
+      ],
+      "created_txid": 3259,
+      "deleted": false,
+      "modified_txid": 3263,
+      "previous": "ns:0:filever:/file.txt:4",
+      "size": 34,
+      "tail": 2107,
+      "type": "file",
+      "version": 5
+    },
+    "ns:0:log:3253": {
+      "op": "ns_create",
+      "time": 1797180363.548212
+    },
+    "ns:0:log:3254": {
       "op": "dir_create",
       "path": "/tmp",
-      "time": 1797096802.3211331
+      "time": 1797180363.5500412
     },
-    "ns:0:log:3203": {
+    "ns:0:log:3255": {
       "op": "dir_create",
       "path": "/var",
-      "time": 1797096802.324523
+      "time": 1797180363.5519612
     },
-    "ns:0:log:3204": {
+    "ns:0:log:3256": {
       "op": "dir_create",
       "path": "/var/tmp",
-      "time": 1797096802.328835
+      "time": 1797180363.554524
     },
-    "ns:0:log:3205": {
+    "ns:0:log:3257": {
       "op": "dir_create",
       "path": "/var/run",
-      "time": 1797096802.333547
+      "time": 1797180363.557201
     },
-    "ns:0:log:3206": {
+    "ns:0:log:3258": {
       "op": "dir_create",
       "path": "/home",
-      "time": 1797096802.3383832
+      "time": 1797180363.5603762
     },
-    "ns:0:log:3207": {
+    "ns:0:log:3259": {
       "op": "file_create",
       "path": "/file.txt",
-      "time": 1797096897.898583
+      "time": 1797180548.64272
     },
-    "ns:0:log:3208": {
+    "ns:0:log:3260": {
       "bytes": 0,
       "new_version": 2,
       "old_version": 1,
       "op": "file_rewrite",
       "path": "/file.txt",
-      "time": 1797096898.0940428
+      "time": 1797180548.762156
     },
-    "ns:0:log:3209": {
-      "bytes": 67,
+    "ns:0:log:3261": {
+      "bytes": 35,
       "new_version": 3,
       "old_version": 2,
       "op": "file_append",
       "path": "/file.txt",
-      "time": 1797096902.631382
+      "time": 1797180555.066099
+    },
+    "ns:0:log:3262": {
+      "bytes": 0,
+      "new_version": 4,
+      "old_version": 3,
+      "op": "file_rewrite",
+      "path": "/file.txt",
+      "time": 1797180582.6892958
+    },
+    "ns:0:log:3263": {
+      "bytes": 34,
+      "new_version": 5,
+      "old_version": 4,
+      "op": "file_append",
+      "path": "/file.txt",
+      "time": 1797180585.813709
+    },
+    "ns:0:log:3264": {
+      "bytes": 1,
+      "new_version": 6,
+      "old_version": 5,
+      "op": "file_append",
+      "path": "/file.txt",
+      "time": 1797180585.929169
     },
     "ns:0:meta": {
       "admissions": [],
       "checkpoint": null,
-      "created_txid": 3201,
+      "created_txid": 3253,
       "env": {},
       "version": 1
     },
     "ns:0:path:/file.txt": {
       "chunks": [
-        2076
+        2108
       ],
-      "created_txid": 3207,
+      "created_txid": 3259,
       "deleted": false,
-      "modified_txid": 3209,
-      "previous": "ns:0:filever:/file.txt:2",
-      "size": 67,
-      "tail": 2076,
+      "modified_txid": 3264,
+      "previous": "ns:0:filever:/file.txt:5",
+      "size": 35,
+      "tail": 2108,
       "type": "file",
-      "version": 3
+      "version": 6
     },
     "ns:0:path:/home": {
       "children": {},
-      "created_txid": 3206,
-      "modified_txid": 3206,
+      "created_txid": 3258,
+      "modified_txid": 3258,
       "type": "dir"
     },
     "ns:0:path:/tmp": {
       "children": {},
-      "created_txid": 3202,
-      "modified_txid": 3202,
+      "created_txid": 3254,
+      "modified_txid": 3254,
       "type": "dir"
     },
     "ns:0:path:/var": {
       "children": {},
-      "created_txid": 3203,
-      "modified_txid": 3203,
+      "created_txid": 3255,
+      "modified_txid": 3255,
       "type": "dir"
     },
     "ns:0:path:/var/run": {
       "children": {},
-      "created_txid": 3205,
-      "modified_txid": 3205,
+      "created_txid": 3257,
+      "modified_txid": 3257,
       "type": "dir"
     },
     "ns:0:path:/var/tmp": {
       "children": {},
-      "created_txid": 3204,
-      "modified_txid": 3204,
+      "created_txid": 3256,
+      "modified_txid": 3256,
       "type": "dir"
     }
   },
-  "next_chunk_id": 2077,
-  "next_txid": 3210,
+  "next_chunk_id": 2109,
+  "next_txid": 3265,
   "version": 1
 }

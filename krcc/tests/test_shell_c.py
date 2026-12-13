@@ -23,6 +23,7 @@ from vmp import CPU
 SHELL_SOURCE = KRCC_ROOT / "examples" / "shell.c"
 SHELL1_SOURCE = KRCC_ROOT / "examples" / "shell1.c"
 SHELL2_SOURCE = KRCC_ROOT / "examples" / "shell2.c"
+SHELL3_SOURCE = KRCC_ROOT / "examples" / "shell3.c"
 
 
 def compile_shell(source_path):
@@ -463,6 +464,82 @@ class CShell2Tests(CShellTestHarness):
                 )
                 self.assertEqual(cpu.reg[1], expected)
 
+
+class CShell3Tests(CShellTestHarness):
+    @classmethod
+    def setUpClass(cls):
+        cls.assembler = compile_shell(SHELL3_SOURCE)
+
+    def scan_separator(self, command):
+        line_address = 0x50000
+        position_address = 0x51000
+        background_address = 0x51004
+        source = command.encode("latin-1") + b"\0"
+        cpu = CPU()
+        cpu.physical_memory[:len(self.assembler.memory)] = bytes(
+            self.assembler.memory
+        )
+        cpu.physical_memory[
+            line_address:line_address + len(source)
+        ] = source
+
+        halt_address = 0x100
+        cpu.reg[1] = line_address
+        cpu.reg[2] = position_address
+        cpu.reg[3] = background_address
+        cpu.reg[cpu.LR_REG] = halt_address
+        cpu.breakpoints.add(halt_address)
+        cpu.quiet = True
+        cpu.run(
+            start=self.assembler.labels["SCAN_COMMAND_SEPARATOR"],
+            max_steps=100_000,
+        )
+        self.assertEqual(cpu.stop_reason, ("breakpoint", halt_address))
+        return (
+            cpu.reg[1],
+            struct.unpack_from(
+                "<I",
+                cpu.physical_memory,
+                position_address,
+            )[0],
+            struct.unpack_from(
+                "<I",
+                cpu.physical_memory,
+                background_address,
+            )[0],
+        )
+
+    def test_command_separators_ignore_quotes_and_escapes(self):
+        command = '/bin/echo "a;b&c"; /bin/cat'
+        self.assertEqual(
+            self.scan_separator(command),
+            (1, command.rindex(";"), 0),
+        )
+
+        command = r"/bin/echo a\;b & /bin/cat"
+        self.assertEqual(
+            self.scan_separator(command),
+            (2, command.index("&"), 1),
+        )
+
+        self.assertEqual(
+            self.scan_separator("/bin/echo 'a;b&c'"),
+            (0, 0xFFFFFFFF, 0),
+        )
+        self.assertEqual(
+            self.scan_separator('/bin/echo "a&&b"'),
+            (0, 0xFFFFFFFF, 0),
+        )
+
+    def test_command_separator_rejects_and_and_unclosed_quotes(self):
+        self.assertEqual(
+            self.scan_separator("/bin/echo a && /bin/cat")[0],
+            0xFFFFFFFF,
+        )
+        self.assertEqual(
+            self.scan_separator('/bin/echo "unfinished')[0],
+            0xFFFFFFFF,
+        )
 
 if __name__ == "__main__":
     unittest.main()
