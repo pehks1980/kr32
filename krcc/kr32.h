@@ -1,7 +1,7 @@
 // Function declarations for the KR32 userland routines.
-int puts(char *string);
+int puts(const char *string);
 int putchar(int character);
-int strlen(char *string);
+int strlen(const char *string);
 int strcmp(const char *left, const char *right);
 int write(int descriptor, const char *buffer, int length);
 int read(int descriptor, char *buffer, int length);

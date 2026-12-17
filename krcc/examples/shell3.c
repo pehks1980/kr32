@@ -1,5 +1,5 @@
 #include "kr32.h"
-#include <stdbool.h>
+#include "stdbool.h"
 
 // Check if the given command is "quit", indicating that the shell should exit.
 bool is_quit(char *command)

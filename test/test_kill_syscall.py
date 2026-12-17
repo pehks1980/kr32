@@ -10,7 +10,7 @@ from vmp import CPU
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-
+# 
 def write_u32(cpu, address, value):
     cpu.physical_memory[address:address + 4] = (
         value & 0xFFFFFFFF

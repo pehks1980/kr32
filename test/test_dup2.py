@@ -26,7 +26,7 @@ FD_TABLE_ADDRESS = 0x600000
 SOURCE_FILE_ADDRESS = 0x601000
 TRAPFRAME_ADDRESS = 0x700000
 
-
+# 
 class Dup2SyscallTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -37,7 +37,7 @@ class Dup2SyscallTests(unittest.TestCase):
         cls.assembler = Assembler()
         with contextlib.redirect_stdout(io.StringIO()):
             cls.assembler.build(expanded, write_output=False)
-
+    # test run_dup2:
     def run_dup2(self, oldfd, newfd, target_file_pointer=None):
         cpu = CPU()
         cpu.physical_memory[:len(self.assembler.memory)] = bytes(
@@ -89,7 +89,7 @@ class Dup2SyscallTests(unittest.TestCase):
             ("breakpoint", labels["TRAP_RESTORE"]),
         )
         return cpu
-
+    # test_dup_source
     def test_duplicates_source_onto_existing_standard_descriptor(self):
         cpu = self.run_dup2(3, 1)
 

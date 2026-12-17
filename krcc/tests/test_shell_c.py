@@ -15,6 +15,7 @@ from lexer import Lexer
 from parser import Parser
 from semantic import SemanticAnalyzer
 from source_preprocessor import preprocess_source
+from krlink import link_assembly
 from tools.assembler import Assembler
 from tools.preprocess_cmacros import Preprocessor
 from vmp import CPU
@@ -33,6 +34,7 @@ def compile_shell(source_path):
     ast = SemanticAnalyzer().analyze(ast)
     ast = StorageLayout().layout(ast)
     assembly = CodeGenerator().generate(ast)
+    assembly = link_assembly(assembly)
     expanded = Preprocessor(PROJECT_ROOT).process(assembly.splitlines())
     assembler = Assembler()
     assembler.build(expanded, write_output=False)

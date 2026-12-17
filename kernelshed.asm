@@ -2330,30 +2330,37 @@ syscall_getpid:
                                   ; on resume r1 will have pid read after svc call
     B trap_restore
 
+;==============================================================================+
 ; getprocs(buffer, capacity): copy active non-idle PIDs and return total count.
+; in R1 = buffer, R2 = capacity, if capacity == 0, just count active non-idle PIDs
+; out R1 = count of active non-idle PIDs, or error
+;==============================================================================+
 syscall_getprocs:
+
     LDW R8 [SP + TF_R1]
     LDW R9 [SP + TF_R2]
 
     CMP R9 0
-    BLT getprocs_invalid
+    BLT getprocs_invalid    ; if capacity < 0, invalid
     CMP R9 MAX_TASKS
-    BGT getprocs_invalid
+    BGT getprocs_invalid    ; if capacity > MAX_TASKS, invalid
     CMP R9 0
-    BEQ getprocs_scan_init
+    BEQ getprocs_scan_init  ; if capacity == 0, skip copying PIDs and just count
 
     MOV R1 R8
     MOV R2 R9
     SHL R2 R2 2
     LI R3 1
-    BL user_buffer_valid_range
+    BL user_buffer_valid_range  ; check if user buffer is valid for writing R9 * sizeof(int) bytes
     CMP R1 1
     BNE getprocs_fault
 
-getprocs_scan_init:
-    LI R10 0
-    LI R11 0
-
+getprocs_scan_init:             ; initialize scanning variables
+    LI R10 0                    ; R10 = task index
+    LI R11 0                    ; R11 = count of active non-idle PIDs found
+; in this loop we scan through all tasks, 
+; check if they are active and non-idle, and if so, 
+; copy their PIDs to the user buffer (if capacity allows) and count them.
 getprocs_scan:
     CMP R10 MAX_TASKS
     BGE getprocs_done
@@ -2363,31 +2370,32 @@ getprocs_scan:
     BEQ getprocs_next
     CMP R1 TASK_ZOMBIE
     BEQ getprocs_next
-    TASK_GET_PID R1, R12
+    TASK_GET_PID R1, R12    ; get PID of the task if it's not DEAD or ZOMBIE
     CMP R1 0
     BEQ getprocs_next
 
     CMP R11 R9
-    BGE getprocs_count_only
+    BGE getprocs_count_only ; skip copying PID if we've reached the capacity of the user buffer 
+                            ; or if capacity is 0 (just counting)
     MOV R1 R11
     SHL R1 R1 2
-    ADD R1 R8 R1
-    LI R2 4
+    ADD R1 R8 R1            ; R1 = user buffer + (count * sizeof(int))
+    LI R2 4                 ; R2 = size of int (4 bytes)
     MOV R4 R12
-    ADD R4 R4 TASK_PID
-    BL copy_to_user
+    ADD R4 R4 TASK_PID      ; R4 = &task->pid
+    BL copy_to_user         ; copy the PID (int) to the user buffer bytewise
     CMP R1 4
-    BNE getprocs_fault
+    BNE getprocs_fault      ; R1 (bytes copied) should be 4 if copy_to_user succeeded
 
 getprocs_count_only:
     ADD R11 R11 1
 
 getprocs_next:
     ADD R10 R10 1
-    B getprocs_scan
+    B getprocs_scan         ; update R10 and R11 and go to next scan task iteration
 
 getprocs_done:
-    MOV R1 R11
+    MOV R1 R11              ; on exit R1 has counted active Pids
     B getprocs_return
 
 getprocs_invalid:

@@ -13,6 +13,7 @@ from parser import Parser
 from semantic import SemanticAnalyzer
 from layout import StorageLayout
 from source_preprocessor import preprocess_source
+from krlink import link_assembly
 
 from tools.assembler import Assembler
 from tools.preprocess_cmacros import Preprocessor
@@ -32,6 +33,7 @@ def compile_source(source_path, output_path):
     layout = StorageLayout()
     ast = layout.layout(ast)
     assembly = CodeGenerator().generate(ast)
+    assembly = link_assembly(assembly)
     assembly = Preprocessor(PROJECT_ROOT).process(assembly.splitlines())
 
     assembler = Assembler()

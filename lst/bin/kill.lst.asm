@@ -18,10 +18,10 @@ _start:
     ; Accept only the supported command form: kill -9 PID.
 0x00043010       LDW R9 [SP + 8]
 0x00043014       LDB R6 [R9]
-0x00043018       CMP R6 45
+0x00043018       CMP R6 45       ; '-'
 0x0004301C       BNE kill_usage
 0x00043024       LDB R6 [R9 + 1]
-0x00043028       CMP R6 57
+0x00043028       CMP R6 57       ; '9'
 0x0004302C       BNE kill_usage
 0x00043034       LDB R6 [R9 + 2]
 0x00043038       CMP R6 0
