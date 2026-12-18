@@ -89,3 +89,5 @@ KR32 is not obligated to reproduce an existing operating system. Existing system
 No deadline. No final chapter. Just principles, interfaces, experiments, understanding — and the next thing to discover.
 
 Start with a virtual world in software. Add mechanisms as the world needs them. Eventually some mechanisms become hardware.
+
+KR32 is not an attempt to reproduce an existing operating system. It is an attempt to understand the essential principles of computing systems and implement them in the simplest architecture that works.
