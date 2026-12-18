@@ -49,12 +49,40 @@ file_loop:
     CMP R10 R8              ; if index >= argc, done
     BGE file_done
 
-    ; open(argv[index], O_RDONLY)
+    ; Probe for a directory first. O_DIRECTORY makes the kernel reject
+    ; regular files, while allowing directory descriptors to be closed here.
     MOV R2 R10               ; R2 = index * 4 (since argv is an array of pointers)
     SHL R2 R2 2
     ADD R2 R9 R2            ; R2 = address of argv[index]
     LDW R1 [R2]             ; R1 = filename
-    mov R2 O_RDONLY          ; O_RDONLY
+    LI R2 O_DIRECTORY
+    BL open
+    CMP R1 0
+    BLT open_regular_file
+
+    MOV R11 R1              ; directory fd
+    MOV R1 R11
+    BL close
+    LI R1 dir_error_prefix
+    BL puts
+    MOV R2 R10
+    SHL R2 R2 2
+    ADD R2 R9 R2
+    LDW R1 [R2]
+    BL puts
+    LI R1 newline_str
+    BL puts
+    LI R6 1
+    ADD R10 R10 1
+    B file_loop
+
+open_regular_file:
+    ; open(argv[index], O_RDONLY)
+    MOV R2 R10
+    SHL R2 R2 2
+    ADD R2 R9 R2
+    LDW R1 [R2]
+    LI R2 O_RDONLY
     BL open
     MOV R11 R1              ; R11 = fd
 
@@ -127,5 +155,7 @@ file_done:
 ;==============================================================================
 error_prefix:
     .ASCIIZ "cat: cannot open "
+dir_error_prefix:
+    .ASCIIZ "cat: is a directory: "
 newline_str_cat:
     .ASCIIZ "\n"

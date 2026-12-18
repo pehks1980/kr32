@@ -7,6 +7,10 @@ from pathlib import Path
 _INCLUDE_DIRECTIVE = re.compile(
     r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)\s*(?://.*)?$'
 )
+_DEFINE_DIRECTIVE = re.compile(
+    r'^\s*#\s*define\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.+?)\s*$'
+)
+_IDENTIFIER = re.compile(r'\b[A-Za-z_][A-Za-z0-9_]*\b')
 
 
 class SourcePreprocessorError(Exception):
@@ -25,6 +29,13 @@ def preprocess_source(source, source_path=None, include_dirs=()):
         *(Path(directory).resolve() for directory in include_dirs),
         Path(__file__).resolve().parent,
     ]
+    macros = {}
+
+    def expand_macros(line):
+        return _IDENTIFIER.sub(
+            lambda match: macros.get(match.group(0), match.group(0)),
+            line,
+        )
 
     def resolve_include(
         include_name, current_directory, source_name, line_number
@@ -52,7 +63,13 @@ def preprocess_source(source, source_path=None, include_dirs=()):
         for line_number, line in enumerate(text.splitlines(), start=1):
             stripped = line.lstrip()
             if not stripped.startswith("#"):
-                expanded.append(line)
+                expanded.append(expand_macros(line))
+                continue
+
+            define_match = _DEFINE_DIRECTIVE.fullmatch(line)
+            if define_match is not None:
+                macro_name, replacement = define_match.groups()
+                macros[macro_name] = replacement.split("//", 1)[0].strip()
                 continue
 
             match = _INCLUDE_DIRECTIVE.fullmatch(line)

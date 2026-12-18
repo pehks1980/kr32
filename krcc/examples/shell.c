@@ -1,4 +1,6 @@
-#include "kr32.h"
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
 #include <stdbool.h>
 
 bool is_quit(char *command)

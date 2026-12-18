@@ -98,11 +98,129 @@ class CodeGenerator:
         self.label_counter = 0
         #set up the register allocator for temporary registers
         self.registers = RegisterAllocator()
+        self.active_loop_counters = set()
 
     def emit(self, instruction, comment=None):
         if comment:
             instruction = f"{instruction:<36} ; {comment}"
         self.output.append(instruction)
+
+    def expression_hint(self, expression, quote_variables=True):
+        """Return a compact source-like description for an emitted operand."""
+        if isinstance(expression, Variable):
+            if quote_variables:
+                symbol = getattr(expression, "symbol", None)
+                prefix = "" if symbol is None else "*" * symbol.var_type.count(" *")
+                name = f"{prefix}{expression.name}"
+                if symbol is not None and symbol.array_length is not None:
+                    name = f"&{expression.name}"
+                return f"'{name}'"
+            return expression.name
+        if isinstance(expression, IntLiteral):
+            return str(expression.value)
+        if isinstance(expression, CharLiteral):
+            return repr(chr(expression.value))
+        if isinstance(expression, BoolLiteral):
+            return "true" if expression.value else "false"
+        if isinstance(expression, StringLiteral):
+            return repr(expression.value)
+        if isinstance(expression, AddressOf):
+            return f"&{self.expression_hint(expression.operand, quote_variables)}"
+        if isinstance(expression, Dereference):
+            return f"*{self.expression_hint(expression.operand, quote_variables)}"
+        if isinstance(expression, ArraySubscript):
+            base = expression.base
+            if isinstance(base, Variable):
+                symbol = getattr(base, "symbol", None)
+                if symbol is not None:
+                    stars = "*" * symbol.var_type.count(" *")
+                    index = self.expression_hint(expression.index, quote_variables=False)
+                    return f"{stars}{base.name}[{index}]"
+            return (
+                f"{self.expression_hint(expression.base, quote_variables)}"
+                f"[{self.expression_hint(expression.index, quote_variables)}]"
+            )
+        if isinstance(expression, UnaryExpression):
+            return (
+                f"{expression.operator}"
+                f"{self.expression_hint(expression.operand, quote_variables)}"
+            )
+        if isinstance(expression, BinaryExpression):
+            return (
+                f"({self.expression_hint(expression.left, quote_variables)} "
+                f"{expression.operator} "
+                f"{self.expression_hint(expression.right, quote_variables)})"
+            )
+        if isinstance(expression, CallExpression):
+            args = ", ".join(
+                self.expression_hint(arg, quote_variables)
+                for arg in expression.arguments
+            )
+            return f"{expression.name}({args})"
+        return "value"
+
+    def short_hint(self, expression, limit=32, quote_variables=True):
+        hint = self.expression_hint(expression, quote_variables)
+        if len(hint) <= limit:
+            return hint
+        if isinstance(expression, ArraySubscript):
+            # Keep the array name and index readable; summarize a complex index.
+            base = expression.base
+            if isinstance(base, Variable):
+                symbol = getattr(base, "symbol", None)
+                stars = "" if symbol is None else "*" * symbol.var_type.count(" *")
+                return f"{stars}{base.name}[index]"
+        return hint[: limit - 3] + "..."
+
+    def expression_variables(self, expression):
+        if isinstance(expression, Variable):
+            return {expression.name}
+        if isinstance(expression, (AddressOf, Dereference, UnaryExpression)):
+            return self.expression_variables(expression.operand)
+        if isinstance(expression, ArraySubscript):
+            return (
+                self.expression_variables(expression.base)
+                | self.expression_variables(expression.index)
+            )
+        if isinstance(expression, BinaryExpression):
+            return (
+                self.expression_variables(expression.left)
+                | self.expression_variables(expression.right)
+            )
+        if isinstance(expression, CallExpression):
+            names = set()
+            for argument in expression.arguments:
+                names |= self.expression_variables(argument)
+            return names
+        return set()
+
+    def updated_loop_counters(self, statements, candidates):
+        counters = set()
+        for statement in statements:
+            if isinstance(statement, Assignment) and statement.name in candidates:
+                value = statement.value
+                if (
+                    isinstance(value, BinaryExpression)
+                    and value.operator in ("+", "-")
+                    and (
+                        isinstance(value.left, Variable)
+                        and value.left.name == statement.name
+                        or isinstance(value.right, Variable)
+                        and value.right.name == statement.name
+                    )
+                ):
+                    counters.add(statement.name)
+            elif isinstance(statement, IfStatement):
+                counters |= self.updated_loop_counters(
+                    statement.then_body,
+                    candidates,
+                )
+                if statement.else_body:
+                    counters |= self.updated_loop_counters(
+                        statement.else_body,
+                        candidates,
+                    )
+        return counters
 
     # get a new unique label with the given prefix
     def new_label(self, prefix):
@@ -115,13 +233,13 @@ class CodeGenerator:
         end_label = self.new_label("bool_end")
         self.emit(
             f"    CMP {register} R0",
-            "normalize boolean value",
+            "test bool",
         )
-        self.emit(f"    BNE {true_label}", "nonzero boolean becomes true")
-        self.emit(f"    LI {register} 0", "store false")
+        self.emit(f"    BNE {true_label}", "true")
+        self.emit(f"    LI {register} 0")
         self.emit(f"    B {end_label}")
         self.emit(f"{true_label}:")
-        self.emit(f"    LI {register} 1", "store true")
+        self.emit(f"    LI {register} 1")
         self.emit(f"{end_label}:")
 
     # main entry point for code generation, takes the AST and generates assembly code
@@ -129,6 +247,7 @@ class CodeGenerator:
         self.output = []
         self.string_data = []
         self.label_counter = 0
+        self.active_loop_counters = set()
         #check if we have program code
         if not isinstance(ast, TranslationUnit):
             raise CodegenError("Expected a TranslationUnit AST")
@@ -186,7 +305,7 @@ class CodeGenerator:
             instruction = store_instruction(parameter.var_type)
             self.emit(
                 f"    {instruction} {register} [FP {offset:+d}]",
-                f"store parameter '{parameter.name}'"
+                f"{register} -> '{self.declarator_name(parameter.name, parameter.var_type)}'"
             )
 
 
@@ -212,10 +331,11 @@ class CodeGenerator:
         self.current_function = function
 
         self.emit(f"{function.name}:")
+        self.emit_function_header(function)
 
         # Save return address and caller's frame pointer.
-        self.emit("    PUSH LR", "save return address")
-        self.emit("    PUSH FP", "save caller's frame pointer")
+        self.emit("    PUSH LR")
+        self.emit("    PUSH FP")
 
         # Defer saving working registers until code generation has found
         # the complete set used by this function.
@@ -223,22 +343,22 @@ class CodeGenerator:
         self.epilogue_restore_indices = []
 
         # Establish frame pointer after saving registers.
-        self.emit("    MOV FP SP", "set this function's frame pointer")
+        self.emit("    MOV FP SP", "set frame pointer to the stack frame base")
 
         if function.frame_size <= 127:
             self.emit(
                 f"    SUB SP SP {function.frame_size}",
-                f"reserve {function.frame_size} bytes for function frame"
+                f"reserve {function.frame_size} bytes for local variables",
             )
         else:
             self.registers.mark_used("R12")
             self.emit(
                 f"    LI R12 {function.frame_size}",
-                "load function frame size",
+                "function stack frame size in bytes",
             )
             self.emit(
                 "    SUB SP SP R12",
-                f"reserve {function.frame_size} bytes for function frame",
+                "reserve stack space for local variables",
             )
 
         # Store incoming parameters in their stack-frame slots.
@@ -248,7 +368,7 @@ class CodeGenerator:
             self.generate_statement(statement)
         # A return inside a branch does not guarantee every path returns.
         if function.return_type != "void":
-            self.emit("    LI R1 0", "default return value")
+            self.emit("    LI R1 0", "default return")
         self.generate_epilogue()
 
         used_registers = self.registers.get_used_registers()
@@ -256,7 +376,7 @@ class CodeGenerator:
             (
                 prologue_save_index,
                 [
-                    f"    PUSH {register:<27} ; preserve caller's {register}"
+                    f"    PUSH {register}"
                     for register in used_registers
                 ],
             ),
@@ -264,7 +384,7 @@ class CodeGenerator:
                 (
                     index,
                     [
-                        f"    POP {register:<28} ; restore caller's {register}"
+                        f"    POP {register}"
                         for register in reversed(used_registers)
                     ],
                 )
@@ -274,17 +394,77 @@ class CodeGenerator:
         for index, instructions in sorted(insertions, reverse=True):
             self.output[index:index] = instructions
 
+    def function_variables(self, function):
+        """Return local declarations in source order, including nested blocks."""
+        variables = []
+
+        def visit(statements):
+            for statement in statements:
+                if isinstance(statement, VariableDeclaration):
+                    for symbol in getattr(statement, "symbols", []):
+                        variables.append(symbol)
+                elif isinstance(statement, IfStatement):
+                    visit(statement.then_body)
+                    if statement.else_body is not None:
+                        visit(statement.else_body)
+                elif isinstance(statement, (While, DoWhile)):
+                    visit(statement.body)
+
+        visit(function.body)
+        return variables
+
+    def emit_function_header(self, function):
+        """Emit a readable C-oriented summary before the function body."""
+        self.emit(";------------------------------")
+        self.emit("; args:")
+        if function.parameters:
+            for parameter in function.parameters:
+                self.emit(
+                    f"; {self.format_declaration(parameter.var_type, parameter.name)}"
+                )
+        else:
+            self.emit("; none")
+        self.emit("; ")
+        self.emit("; vars used:")
+        variables = self.function_variables(function)
+        if variables:
+            for symbol in variables:
+                if symbol.array_length is None:
+                    self.emit(
+                        f"; {self.format_declaration(symbol.var_type, symbol.name)}"
+                    )
+                else:
+                    self.emit(
+                        f"; {self.format_declaration(symbol.var_type, symbol.name)}"
+                        f"[{symbol.array_length}]"
+                    )
+        else:
+            self.emit("; none")
+        self.emit(";------------------------------")
+        self.emit(f"; returns: {function.return_type}")
+        self.emit(";------------------------------")
+
+    @staticmethod
+    def declarator_name(name, var_type):
+        return "*" * var_type.count(" *") + (name or "")
+
+    @classmethod
+    def format_declaration(cls, var_type, name):
+        depth = var_type.count(" *")
+        base_type = var_type.replace(" *", "")
+        return f"{base_type} {'*' * depth}{name}"
+
     def generate_epilogue(self):
 
         # Discard local variables and temporary stack allocations.
-        self.emit("    MOV SP FP", "discard local stack frame")
+        self.emit("    MOV SP FP", "release the function's stack frame")
 
         self.epilogue_restore_indices.append(len(self.output))
 
         # Restore caller's frame pointer and return address.
-        self.emit("    POP FP", "restore caller's frame pointer")
-        self.emit("    POP LR", "restore return address")
-        self.emit("    RET", "return to caller")
+        self.emit("    POP FP")
+        self.emit("    POP LR")
+        self.emit("    RET")
 
     # statement can be 
     # a variable declaration, assignment, return, print, 
@@ -304,7 +484,7 @@ class CodeGenerator:
                 instruction = store_instruction(symbol.var_type)
                 self.emit(
                     f"    {instruction} R1 [FP {symbol.stack_offset:+d}]",
-                    f"initialize local variable '{symbol.name}'",
+                    f"R1 -> '{symbol.name}'",
                 )
             return
         # assignments, return statements can be like "x = 5;" or "return x + 1;" and so on
@@ -364,7 +544,11 @@ class CodeGenerator:
             self.normalize_bool("R1")
         self.emit(
             f"    {instruction} R1 [FP {offset:+d}]",
-            f"store value in local variable '{statement.name}'",
+            (
+                f"counter '{statement.name}' <- R1"
+                if statement.name in self.active_loop_counters
+                else f"R1 -> '{statement.name}'"
+            ),
         )
 
     def generate_pointer_assignment(self, statement):
@@ -381,7 +565,7 @@ class CodeGenerator:
             instruction = store_instruction(statement.pointee_type)
             self.emit(
                 f"    {instruction} R1 [{address_register}]",
-                "store value through pointer",
+                f"R1 -> *{self.short_hint(statement.pointer)}",
             )
         finally:
             self.registers.release(address_register)
@@ -403,7 +587,7 @@ class CodeGenerator:
             instruction = store_instruction(statement.element_type)
             self.emit(
                 f"    {instruction} R1 [{address_register}]",
-                "store value in array element",
+                f"R1 -> {self.short_hint(statement.target)}",
             )
         finally:
             self.registers.release(address_register)
@@ -432,28 +616,20 @@ class CodeGenerator:
                 except RegisterAllocationError as error:
                     raise CodegenError(str(error)) from error
                 try:
-                    self.emit(
-                        f"    LI {scale_register} {element_size}",
-                        "load array element size",
-                    )
+                    self.emit(f"    LI {scale_register} {element_size}")
                     self.emit(
                         f"    MUL {index_register} "
-                        f"{index_register} {scale_register}",
-                        "scale array index",
+                        f"{index_register} {scale_register}"
                     )
                 finally:
                     self.registers.release(scale_register)
 
             self.emit(
                 f"    ADD {base_register} "
-                f"{base_register} {index_register}",
-                "calculate array element address",
+                f"{base_register} {index_register}"
             )
             if target != base_register:
-                self.emit(
-                    f"    MOV {target} {base_register}",
-                    "move array element address",
-                )
+                self.emit(f"    MOV {target} {base_register}")
         finally:
             self.registers.release(index_register)
             self.registers.release(base_register)
@@ -471,19 +647,18 @@ class CodeGenerator:
         if isinstance(expression, IntLiteral):
             self.emit(
                 f"    LI {target} {expression.value}",
-                f"load integer literal {expression.value}",
             )
             return
         if isinstance(expression, CharLiteral):
             self.emit(
                 f"    LI {target} {expression.value}",
-                f"load character literal {expression.value}",
+                self.short_hint(expression),
             )
             return
         if isinstance(expression, BoolLiteral):
             self.emit(
                 f"    LI {target} {expression.value}",
-                f"load boolean literal {expression.value}",
+                self.short_hint(expression),
             )
             return
         if isinstance(expression, StringLiteral):
@@ -494,7 +669,7 @@ class CodeGenerator:
             label = f"string_literal_{len(self.string_data)}"
             self.emit(
                 f"    LI {target} {label}",
-                "load string literal address",
+                "string",
             )
             self.string_data.extend([
                 "; string literal",
@@ -517,17 +692,16 @@ class CodeGenerator:
             if expression.symbol.array_length is not None:
                 self.emit(
                     f"    LI {target} {offset}",
-                    "load local array frame offset",
+                    f"&{self.short_hint(expression)}",
                 )
                 self.emit(
                     f"    ADD {target} FP {target}",
-                    "calculate local array address",
                 )
                 return
             instruction = load_instruction(expression.symbol.var_type)
             self.emit(
                 f"    {instruction} {target} [FP {offset:+d}]",
-                f"load local variable '{expression.name}'",
+                f"{target} <- '{expression.name}'",
             )
             return
 
@@ -544,7 +718,7 @@ class CodeGenerator:
                 instruction = load_instruction(expression.result_type)
                 self.emit(
                     f"    {instruction} {target} [{address_register}]",
-                    "load array element",
+                    f"{target} <- {self.short_hint(expression)}",
                 )
             finally:
                 self.registers.release(address_register)
@@ -561,11 +735,10 @@ class CodeGenerator:
                 offset = expression.operand.symbol.stack_offset
                 self.emit(
                     f"    LI {target} {offset}",
-                    "load local variable frame offset",
+                    f"&{self.short_hint(expression.operand)}",
                 )
                 self.emit(
                     f"    ADD {target} FP {target}",
-                    "calculate local variable address",
                 )
             elif isinstance(expression.operand, ArraySubscript):
                 self.generate_array_element_address(
@@ -592,7 +765,7 @@ class CodeGenerator:
                 instruction = load_instruction(expression.result_type)
                 self.emit(
                     f"    {instruction} {target} [{address_register}]",
-                    "load value through pointer",
+                    f"{target} <- *{self.short_hint(expression.operand)}",
                 )
             finally:
                 self.registers.release(address_register)
@@ -647,17 +820,17 @@ class CodeGenerator:
                     self.generate_expression(expression.right, "R1")
                     self.emit(
                         f"    CMP {left_register} R1",
-                        f"compare for '{expression.operator}'",
+                        f"compare {expression.operator}",
                     )
                     self.emit(
                         f"    {comparison_branches[expression.operator]} "
                         f"{true_label}",
-                        "comparison is true",
+                        "true",
                     )
-                    self.emit(f"    LI R1 0", "comparison is false")
+                    self.emit("    LI R1 0", "false")
                     self.emit(f"    B {end_label}")
                     self.emit(f"{true_label}:")
-                    self.emit(f"    LI R1 1", "comparison is true")
+                    self.emit("    LI R1 1", "true")
                     self.emit(f"{end_label}:")
                     if target != "R1":
                         self.emit(
@@ -677,22 +850,22 @@ class CodeGenerator:
                 self.emit("    CMP R1 R0", "test left logical operand")
 
                 if expression.operator == "&&":
-                    self.emit(f"    BEQ {false_label}", "false AND is false")
+                    self.emit(f"    BEQ {false_label}", "false")
                     self.generate_expression(expression.right, "R1")
-                    self.emit("    CMP R1 R0", "test right logical operand")
-                    self.emit(f"    BEQ {false_label}", "false AND is false")
-                    self.emit(f"    B {true_label}", "true AND is true")
+                    self.emit("    CMP R1 R0", "test")
+                    self.emit(f"    BEQ {false_label}", "false")
+                    self.emit(f"    B {true_label}", "true")
                 else:
-                    self.emit(f"    BNE {true_label}", "true OR is true")
+                    self.emit(f"    BNE {true_label}", "true")
                     self.generate_expression(expression.right, "R1")
-                    self.emit("    CMP R1 R0", "test right logical operand")
-                    self.emit(f"    BNE {true_label}", "true OR is true")
+                    self.emit("    CMP R1 R0", "test")
+                    self.emit(f"    BNE {true_label}", "true")
 
                 self.emit(f"{false_label}:")
-                self.emit("    LI R1 0", "logical result is false")
+                self.emit("    LI R1 0", "false")
                 self.emit(f"    B {end_label}")
                 self.emit(f"{true_label}:")
-                self.emit("    LI R1 1", "logical result is true")
+                self.emit("    LI R1 1", "true")
                 self.emit(f"{end_label}:")
                 if target != "R1":
                     self.emit(f"    MOV {target} R1", "move logical result")
@@ -789,7 +962,7 @@ class CodeGenerator:
                 if target != left_register:
                     self.emit(
                         f"    MOV {target} {left_register}",
-                        "move result to target register"
+                        "result"
                     )
 
             finally:
@@ -873,10 +1046,7 @@ class CodeGenerator:
         for argument in arguments:
             self.generate_expression(argument, "R1")
 
-            self.emit(
-                "    PUSH R1",
-                f"save function argument {argument} on stack"
-            )
+            self.emit("    PUSH R1")
 
         # -------------------------------------------------
         # Step 2: Load arguments into ABI registers.
@@ -897,7 +1067,7 @@ class CodeGenerator:
 
             self.emit(
                 f"    LDW {register} [SP + {offset}]",
-                f"pass argument {index + 1} in {register}"
+                f"{register} <- {self.short_hint(arguments[index])}"
             )
 
         # -------------------------------------------------
@@ -909,10 +1079,7 @@ class CodeGenerator:
         # The function returns its result in R1.
         # -------------------------------------------------
 
-        self.emit(
-            f"    BL {expression.name}",
-            f"call function '{expression.name}'"
-        )
+        self.emit(f"    BL {expression.name}")
 
         # -------------------------------------------------
         # Step 4: Release temporary argument storage.
@@ -922,10 +1089,7 @@ class CodeGenerator:
         # -------------------------------------------------
 
         if count:
-            self.emit(
-                f"    ADD SP SP {count * 4}",
-                "release temporary function arguments"
-            )
+            self.emit(f"    ADD SP SP {count * 4}")
 
         # -------------------------------------------------
         # Step 5: Move the return value if necessary.
@@ -935,10 +1099,7 @@ class CodeGenerator:
         # -------------------------------------------------
 
         if target != "R1":
-            self.emit(
-                f"    MOV {target} R1",
-                "move function result to target register"
-            )
+            self.emit(f"    MOV {target} R1")
 
 
     
@@ -964,7 +1125,7 @@ class CodeGenerator:
         # This prevents later expressions from overwriting earlier ones.
         for argument in arguments:
             self.generate_expression(argument, "R1")
-            self.emit("    PUSH R1", "save printf argument on stack")
+            self.emit("    PUSH R1")
 
         # Load arguments into R2-R12.
         # Arguments were pushed in order, so the first is deepest.
@@ -977,19 +1138,16 @@ class CodeGenerator:
                 self.registers.mark_used(register)
             self.emit(
                 f"    LDW {register} [SP + {offset}]",
-                f"pass printf argument in {register}",
+                f"{register} <- {self.short_hint(arguments[i])}",
             )
 
         # Format string is always the first argument in R1.
-        self.emit(f"    LI R1 {label}", "pass printf format string")
-        self.emit("    BL printf", "call runtime printf")
+        self.emit(f"    LI R1 {label}", "format string")
+        self.emit("    BL printf")
 
         # Release temporary argument storage.
         if count:
-            self.emit(
-                f"    ADD SP SP {count * 4}",
-                "release temporary printf arguments",
-            )
+            self.emit(f"    ADD SP SP {count * 4}")
 
         self.string_data.extend([
             "; printf format string",
@@ -1003,17 +1161,40 @@ class CodeGenerator:
         start = self.new_label("while_start")
         body = self.new_label("while_body")
         end = self.new_label("while_end")
-
+        candidates = self.expression_variables(statement.condition)
+        counters = self.updated_loop_counters(statement.body, candidates)
+        annotation = (
+            "while "
+            f"{self.short_hint(statement.condition, limit=60, quote_variables=False)}"
+        )
+        self.emit(f"; {annotation}")
+        if counters:
+            names = ", ".join(sorted(counters))
+            self.emit(f"; counter: {names}")
         self.emit(f"{start}:")
 
-        self.generate_condition(statement.condition,body, end)
+        self.generate_condition(
+            statement.condition,
+            body,
+            end,
+            condition_hint=self.short_hint(
+                statement.condition,
+                limit=44,
+                quote_variables=False,
+            ),
+        )
 
         self.emit(f"{body}:")
 
-        for child in statement.body:
-            self.generate_statement(child)
+        previous_counters = self.active_loop_counters
+        self.active_loop_counters = previous_counters | counters
+        try:
+            for child in statement.body:
+                self.generate_statement(child)
+        finally:
+            self.active_loop_counters = previous_counters
 
-        self.emit(f"    B {start}", "repeat the while condition")
+        self.emit(f"    B {start}", "loop")
 
         self.emit(f"{end}:")
 
@@ -1053,7 +1234,13 @@ class CodeGenerator:
 
         self.emit(f"{end_label}:")
 
-    def generate_condition(self, expression, true_label, false_label):
+    def generate_condition(
+        self,
+        expression,
+        true_label,
+        false_label,
+        condition_hint=None,
+    ):
 
         # ------------------------------------------------
         # Case 1: Comparison expression
@@ -1087,16 +1274,16 @@ class CodeGenerator:
                 # Compare R1 with R2
                 self.emit(
                     "    CMP R1 R2",
-                    f"compare operands for condition '{op}'",
+                    condition_hint or f"compare {op}",
                 )
 
                 # Branch according to comparison result
                 branch_true = branch_map[op]
                 self.emit(
                     f"    {branch_true} {true_label}",
-                    "take true branch when condition is true",
+                    "true",
                 )
-                self.emit(f"    B {false_label}", "take false branch when condition is false")
+                self.emit(f"    B {false_label}", "false")
 
                 return
 
@@ -1108,12 +1295,12 @@ class CodeGenerator:
         self.generate_expression(expression, "R1")
 
         # Compare expression against zero
-        self.emit("    CMP R1 R0", "check whether condition is nonzero")
+        self.emit("    CMP R1 R0", condition_hint or "test condition")
 
         # Non-zero = true
-        self.emit(f"    BNE {true_label}", "take true branch when condition is true")
+        self.emit(f"    BNE {true_label}", "true")
 
         # Zero = false
-        self.emit(f"    B {false_label}", "take false branch when condition is false")
+        self.emit(f"    B {false_label}", "false")
 
         

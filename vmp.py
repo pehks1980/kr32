@@ -189,6 +189,7 @@ class CPU:
         self.traceint = False
         self.trace_handler = False
         self.trace_fault = False
+        self.trace_user = False
         self.debug_dump_range = None
         self.current_instr_pc = None
         self.trace_output = True
@@ -407,6 +408,16 @@ class CPU:
         })
         return len(self.watchpoints) - 1
 
+    def add_watchpoint_reg_value(self, reg, value):
+        idx = reg & 0x1F
+        self.watchpoints.append({
+            "type": "reg_value",
+            "reg": idx,
+            "value": value & 0xFFFFFFFF,
+            "prev": self.r(idx),
+        })
+        return len(self.watchpoints) - 1
+
     def add_watchpoint_mem(self, addr, size=1):
         self.watchpoints.append({
             "type": "mem",
@@ -434,6 +445,19 @@ class CPU:
 
     def _check_watchpoints(self):
         for index, watch in enumerate(self.watchpoints):
+            if watch["type"] == "reg_value":
+                current = self.r(watch["reg"])
+                previous = watch["prev"]
+                watch["prev"] = current
+                if current == watch["value"] and previous != watch["value"]:
+                    self.stop_reason = ("watchpoint", index)
+                    self.stop_info = {
+                        "index": index,
+                        "watch": watch,
+                        "current": current,
+                    }
+                    return True
+                continue
             try:
                 current = self._watchpoint_current(watch)
             except Exception:
@@ -1346,6 +1370,8 @@ class CPU:
         for watch in preserve_watchpoints:
             if watch["type"] == "reg":
                 self.add_watchpoint_reg(watch["reg"])
+            elif watch["type"] == "reg_value":
+                self.add_watchpoint_reg_value(watch["reg"], watch["value"])
             else:
                 self.add_watchpoint_mem(watch["addr"], watch["size"])
 
@@ -1401,6 +1427,10 @@ class CPU:
             self.bmi.update()
 
 
+            trace_user_instruction = self.trace_user and self.mode == MODE_USER
+            trace_task_summary = (
+                self._task_trace_summary() if trace_user_instruction else ""
+            )
             instr = self.fetch()
             self.current_instr = instr
             self.instr_history.append((instr_pc, instr))
@@ -1771,7 +1801,11 @@ class CPU:
             else:
                 self.raise_trap(TRAP_INVALID_INSTR, op)
 
-            if self.trace_output and (self.trace or (self.trace_handler and self.in_trap_handler)):
+            if self.trace_output and (
+                self.trace
+                or (self.trace_handler and self.in_trap_handler)
+                or trace_user_instruction
+            ):
                 operands = self.trace_operands(op, a, b, c, ext, before_reg, mem_write)
                 skip_regs, skip_mem = self.trace_redundant_changes(op, a, b, c)
                 show_flags = self.trace_shows_flags(op, b)
@@ -1800,6 +1834,7 @@ class CPU:
                     detail_parts.append("no change")
                 details = " ; ".join(detail_parts)
                 print(
+                    f"{('[USER' + trace_task_summary + '] ') if trace_user_instruction else ''}"
                     f"PC:{instr_pc:08X}   {self.disasm(op, a, b, c, ext):19} "
                     f"; {details} "
                     f"; OP=0x{op:02X} (0x{instr:08X})"
@@ -1912,6 +1947,12 @@ def main():
         help="also print the trap-faulting instruction when a trap is delivered"
     )
     parser.add_argument(
+        "--traceuser", "--trace-user",
+        dest="traceuser",
+        action="store_true",
+        help="trace user-mode instructions with task and register context"
+    )
+    parser.add_argument(
         "--tracehandler",
         action="store_true",
         help="trace instructions only while inside trap/interrupt handlers"
@@ -1953,6 +1994,7 @@ def main():
     )
     cpu.traceint = args.traceint
     cpu.trace_fault = args.tracefault
+    cpu.trace_user = args.traceuser
     cpu.trace_handler = args.tracehandler
     cpu.trace_events = args.traceevents
     cpu.instr_history_limit = max(1, args.traceback)

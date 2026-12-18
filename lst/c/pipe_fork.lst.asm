@@ -98,27 +98,9 @@ strlen:
 0x00043090       PUSH R9
 0x00043094       MOV R8 R1
 0x00043098       LI R9 0
-strlen_loop:
-0x000430A0       LDB R2 [R8 + R9]     ; Read character at current offset
-0x000430A4       CMP R2 0
-0x000430A8       BEQ strlen_done
-0x000430B0       ADD R9 R9 1          ; Increment counter
-0x000430B4       B strlen_loop
-strlen_done:
-0x000430BC       MOV R1 R9
-0x000430C0       POP R9
-0x000430C4       POP R8
-0x000430C8       POP LR
-0x000430CC       RET
-
-;==============================================================================
-; strcmp - Compare two strings
-; IN:  R1 = string1, R2 = string2
-; OUT: R1 = 0 if equal, negative if string1 < string2, positive if greater
-;==============================================================================
 write:
-0x000430D0       SVC SYS_WRITE
-0x000430D4       RET
+0x000430A0       SVC SYS_WRITE
+0x000430A4       RET
 
 
 ;------------------------------------------------------------------------------
@@ -133,8 +115,8 @@ write:
 ;   R1 = bytes read
 ;------------------------------------------------------------------------------
 read:
-0x000430D8       SVC SYS_READ
-0x000430DC       RET
+0x000430A8       SVC SYS_READ
+0x000430AC       RET
 
 
 ;------------------------------------------------------------------------------
@@ -143,8 +125,8 @@ read:
 ; OUT: R1 = 0 on success or negative errno
 ;------------------------------------------------------------------------------
 sys_pipe:
-0x000430E0       SVC SYS_PIPE_NUM
-0x000430E4       RET
+0x000430B0       SVC SYS_PIPE_NUM
+0x000430B4       RET
 
 
 ;------------------------------------------------------------------------------
@@ -158,71 +140,50 @@ sys_pipe:
 ;   R1 = fd
 ;------------------------------------------------------------------------------
 close:
-0x000430E8       SVC SYS_CLOSE
-0x000430EC       RET
+0x000430B8       SVC SYS_CLOSE
+0x000430BC       RET
 
 ;------------------------------------------------------------------------------
 ; dup2(oldfd, newfd)
 ;------------------------------------------------------------------------------
 fork:
-0x000430F0       SVC SYS_FORK
-0x000430F4       RET
+0x000430C0       SVC SYS_FORK
+0x000430C4       RET
 
 
 ;------------------------------------------------------------------------------
 ; execve(path, argv, envp)
 ;------------------------------------------------------------------------------
 waitpid:
-0x000430F8       SVC SYS_WAITPID
-0x000430FC       RET
+0x000430C8       SVC SYS_WAITPID
+0x000430CC       RET
 
 
 ;------------------------------------------------------------------------------
 ; kill(pid, signal)
 ;------------------------------------------------------------------------------
-block_table:
-    ; This is an array of MAX_BLOCKS descriptors.
-    ; Each descriptor has: address, size, used_flag
-    ; Total size: MAX_BLOCKS * 12 bytes
-    .SPACE MAX_BLOCKS * BLOCK_DESC
-
-;------------------------------------------------------------------------------
-; malloc(size)
-;
-; Allocates memory from the heap.
-;
-; How it works:
-; 1. Align the requested size to 8 bytes (makes memory management easier)
-; 2. Search the block table for a free block that's large enough
-; 3. If found, mark it as used and return its address
-; 4. If not found, ask the kernel for more memory via sbrk syscall
-; 5. Add the new memory to the block table and return it
-;
-; Input:  R1 = size in bytes (e.g., 100)
-; Output: R1 = pointer to allocated memory (or 0 if failed)
-;------------------------------------------------------------------------------
 malloc_init:
     ; Save registers
-0x00043340       PUSH LR
+0x000430D0       PUSH LR
     ; Step 1: Clear the entire block table
     ; Set all bytes in block_table to 0
-0x00043344       LI R1 block_table     ; R1 = start address of table
-0x0004334C       LI R3 MAX_BLOCKS * BLOCK_DESC  ; R3 = total bytes to clear
+0x000430D4       LI R1 block_table     ; R1 = start address of table
+0x000430DC       LI R3 MAX_BLOCKS * BLOCK_DESC  ; R3 = total bytes to clear
 
 malloc_init_loop:
-0x00043354       CMP R3 0              ; Have we cleared all bytes?
-0x00043358       BEQ malloc_init_done  ; Yes, we're done
+0x000430E4       CMP R3 0              ; Have we cleared all bytes?
+0x000430E8       BEQ malloc_init_done  ; Yes, we're done
 
-0x00043360       LI R2 0               ; R2 = 0 (value to write)
-0x00043368       STB R2 [R1]           ; Store 0 at current address
-0x0004336C       ADD R1 R1 1           ; Move to next byte
-0x00043370       SUB R3 R3 1           ; Decrement byte counter
-0x00043374       B malloc_init_loop    ; Continue
+0x000430F0       LI R2 0               ; R2 = 0 (value to write)
+0x000430F8       STB R2 [R1]           ; Store 0 at current address
+0x000430FC       ADD R1 R1 1           ; Move to next byte
+0x00043100       SUB R3 R3 1           ; Decrement byte counter
+0x00043104       B malloc_init_loop    ; Continue
 
 malloc_init_done:
     ; Clean up and return
-0x0004337C       POP LR
-0x00043380       RET
+0x0004310C       POP LR
+0x00043110       RET
 
 
 ;==============================================================================
@@ -287,57 +248,57 @@ malloc_init_done:
 ; ================================================================
 
 itoa_core:
-0x00043384       PUSH LR
-0x00043388       PUSH R5
-0x0004338C       PUSH R6
-0x00043390       PUSH R7
-0x00043394       PUSH R8
-0x00043398       PUSH R9
-0x0004339C       PUSH R10
-0x000433A0       PUSH R11
-0x000433A4       PUSH R12
+0x00043114       PUSH LR
+0x00043118       PUSH R5
+0x0004311C       PUSH R6
+0x00043120       PUSH R7
+0x00043124       PUSH R8
+0x00043128       PUSH R9
+0x0004312C       PUSH R10
+0x00043130       PUSH R11
+0x00043134       PUSH R12
 
-0x000433A8       MOV  R8  R1          ; Save destination
-0x000433AC       MOV  R9  R2          ; Working value
-0x000433B0       MOV  R11 R3          ; Base
-0x000433B4       MOV  R12 R4          ; Sign flag
+0x00043138       MOV  R8  R1          ; Save destination
+0x0004313C       MOV  R9  R2          ; Working value
+0x00043140       MOV  R11 R3          ; Base
+0x00043144       MOV  R12 R4          ; Sign flag
     ; Allocate temp buffer (size passed in R5)
-0x000433B8       SUB  SP SP R5
-0x000433BC       MOV  R10 SP          ; Temp buffer pointer
+0x00043148       SUB  SP SP R5
+0x0004314C       MOV  R10 SP          ; Temp buffer pointer
 
-0x000433C0       PUSH R5              ; save R5 for frame leave
-0x000433C4       PUSH R8              ; save result bufer
+0x00043150       PUSH R5              ; save R5 for frame leave
+0x00043154       PUSH R8              ; save result bufer
 
     ; Check for sign (if signed and negative)
-0x000433C8       CMP  R12 1
-0x000433CC       BNE  itoa_core_unsigned
+0x00043158       CMP  R12 1
+0x0004315C       BNE  itoa_core_unsigned
 
-0x000433D4       CMP  R9 0
-0x000433D8       BGE  itoa_core_unsigned
+0x00043164       CMP  R9 0
+0x00043168       BGE  itoa_core_unsigned
 
     ; Negative number - add minus sign
-0x000433E0       LI   R2 45     ;'-'
-0x000433E8       STB  R2 [R8]
-0x000433EC       ADD  R8 R8 1
-0x000433F0       NOT  R9 R9
-0x000433F4       ADD  R9 R9 1
+0x00043170       LI   R2 45     ;'-'
+0x00043178       STB  R2 [R8]
+0x0004317C       ADD  R8 R8 1
+0x00043180       NOT  R9 R9
+0x00043184       ADD  R9 R9 1
     ;NEG  R9              ; Make positive
 
 itoa_core_unsigned:
     ; Special case: zero
-0x000433F8       CMP  R9 0
-0x000433FC       BNE  itoa_core_convert
+0x00043188       CMP  R9 0
+0x0004318C       BNE  itoa_core_convert
 
-0x00043404       LI   R2 48    ; '0'
-0x0004340C       STB  R2 [R8]
-0x00043410       ADD  R8 R8 1
-0x00043414       LI   R2 0
-0x0004341C       STB  R2 [R8]
-0x00043420       B    itoa_core_finish
+0x00043194       LI   R2 48    ; '0'
+0x0004319C       STB  R2 [R8]
+0x000431A0       ADD  R8 R8 1
+0x000431A4       LI   R2 0
+0x000431AC       STB  R2 [R8]
+0x000431B0       B    itoa_core_finish
 
 itoa_core_convert:
 
-0x00043428       LI  R4 0                  ; R4 = digit counter
+0x000431B8       LI  R4 0                  ; R4 = digit counter
 
 itoa_core_divloop:
     ; ------------------------------------------------------------
@@ -349,11 +310,11 @@ itoa_core_divloop:
     ; We need to keep R9 unchanged for MOD, so use R5
     ; as the DIV source.
     ; ------------------------------------------------------------
-0x00043430       MOV R5 R9
+0x000431C0       MOV R5 R9
     ; R6 = quotient
-0x00043434       DIV R6 R5 R11
+0x000431C4       DIV R6 R5 R11
     ; R7 = remainder
-0x00043438       MOD R7 R9 R11
+0x000431C8       MOD R7 R9 R11
     ; ------------------------------------------------------------
     ; Convert remainder to ASCII
     ;
@@ -364,23 +325,23 @@ itoa_core_divloop:
     ;     0..9  -> '0'..'9'
     ;     10..15 -> 'A'..'F'
     ; ------------------------------------------------------------
-0x0004343C       CMP R11 16
-0x00043440       BEQ itoa_core_hex_digit
+0x000431CC       CMP R11 16
+0x000431D0       BEQ itoa_core_hex_digit
     ; Base 2 or base 10
-0x00043448       ADD R7 R7 48             ; '0' + digit
-0x0004344C       B itoa_core_store
+0x000431D8       ADD R7 R7 48             ; '0' + digit
+0x000431DC       B itoa_core_store
 
 itoa_core_hex_digit:
-0x00043454       CMP R7 9
-0x00043458       BGT itoa_core_hex_letter
+0x000431E4       CMP R7 9
+0x000431E8       BGT itoa_core_hex_letter
     ; 0..9
-0x00043460       ADD R7 R7 48             ; '0' + digit
-0x00043464       B itoa_core_store
+0x000431F0       ADD R7 R7 48             ; '0' + digit
+0x000431F4       B itoa_core_store
 
 itoa_core_hex_letter:
     ; 10..15
-0x0004346C       SUB R7 R7 10
-0x00043470       ADD R7 R7 65             ; 'A' + (digit - 10)
+0x000431FC       SUB R7 R7 10
+0x00043200       ADD R7 R7 65             ; 'A' + (digit - 10)
 
 ; ================================================================
 ; Store generated digit
@@ -388,10 +349,10 @@ itoa_core_hex_letter:
 
 itoa_core_store:
 
-0x00043474       STB R7 [R10]    ;R10 is the temporary-buffer pointer.
+0x00043204       STB R7 [R10]    ;R10 is the temporary-buffer pointer.
 
-0x00043478       ADD R10 R10 1
-0x0004347C       ADD R4 R4 1     ; One more digit generated
+0x00043208       ADD R10 R10 1
+0x0004320C       ADD R4 R4 1     ; One more digit generated
 
     ; ------------------------------------------------------------
     ; The quotient becomes the value for the next iteration.
@@ -403,11 +364,11 @@ itoa_core_store:
     ;     1 / 10 = 0
     ; ------------------------------------------------------------
 
-0x00043480       MOV R9 R6
+0x00043210       MOV R9 R6
 
     ; Continue until quotient becomes zero
-0x00043484       CMP R9 0
-0x00043488       BNE itoa_core_divloop
+0x00043214       CMP R9 0
+0x00043218       BNE itoa_core_divloop
 
 ; ================================================================
 ; Digits are now stored backwards in temporary buffer.
@@ -418,46 +379,46 @@ itoa_core_store:
 ; Move back to the final digit:
 ; ================================================================
 
-0x00043490       SUB R10 R10 1
+0x00043220       SUB R10 R10 1
 
 ; ================================================================
 ; Copy digits from temporary buffer backwards
 ; ================================================================
 
 itoa_core_copy:
-0x00043494       CMP R4 0
-0x00043498       BEQ itoa_core_done
+0x00043224       CMP R4 0
+0x00043228       BEQ itoa_core_done
     ; Read last generated digit
-0x000434A0       LDB R2 [R10]
+0x00043230       LDB R2 [R10]
     ; Write it to destination
-0x000434A4       STB R2 [R8]
-0x000434A8       ADD R8 R8 1
+0x00043234       STB R2 [R8]
+0x00043238       ADD R8 R8 1
     ; Move backwards through temporary buffer
-0x000434AC       SUB R10 R10 1
+0x0004323C       SUB R10 R10 1
     ; One less digit
-0x000434B0       SUB R4 R4 1
-0x000434B4       B itoa_core_copy
+0x00043240       SUB R4 R4 1
+0x00043244       B itoa_core_copy
 
 itoa_core_done:
-0x000434BC       LI   R2 0
-0x000434C4       STB  R2 [R8]         ; Null terminate
+0x0004324C       LI   R2 0
+0x00043254       STB  R2 [R8]         ; Null terminate
 
 itoa_core_finish:
-0x000434C8       POP  R1              ; Return original pointer
-0x000434CC       POP  R5
+0x00043258       POP  R1              ; Return original pointer
+0x0004325C       POP  R5
     ; Clean up temp buffer
-0x000434D0       ADD  SP SP R5
+0x00043260       ADD  SP SP R5
 
-0x000434D4       POP R12
-0x000434D8       POP R11
-0x000434DC       POP R10
-0x000434E0       POP R9
-0x000434E4       POP R8
-0x000434E8       POP R7
-0x000434EC       POP R6
-0x000434F0       POP R5
-0x000434F4       POP LR
-0x000434F8       RET
+0x00043264       POP R12
+0x00043268       POP R11
+0x0004326C       POP R10
+0x00043270       POP R9
+0x00043274       POP R8
+0x00043278       POP R7
+0x0004327C       POP R6
+0x00043280       POP R5
+0x00043284       POP LR
+0x00043288       RET
 
 ;---------------------------------------------------------
 ; itoa_dec - Decimal conversion wrapper
@@ -467,16 +428,16 @@ itoa_core_finish:
 ; Returns: R1 = original buffer pointer
 ;---------------------------------------------------------
 itoa_dec:
-0x000434FC       PUSH LR
+0x0004328C       PUSH LR
 
     ; Max 11 digits + sign + null = 13 bytes
-0x00043500       LI   R3 10           ; Base 10
-0x00043508       LI   R4 1            ; Signed
-0x00043510       LI   R5 13           ; Temp buffer size
-0x00043518   CALL itoa_core
+0x00043290       LI   R3 10           ; Base 10
+0x00043298       LI   R4 1            ; Signed
+0x000432A0       LI   R5 13           ; Temp buffer size
+0x000432A8   CALL itoa_core
 
-0x00043520       POP  LR
-0x00043524       RET
+0x000432B0       POP  LR
+0x000432B4       RET
 
 ;---------------------------------------------------------
 ; itoa_hex - Hexadecimal conversion wrapper
@@ -486,16 +447,16 @@ itoa_dec:
 ; Returns: R1 = original buffer pointer
 ;---------------------------------------------------------
 itoa_hex:
-0x00043528       PUSH LR
+0x000432B8       PUSH LR
 
     ; Max 8 digits + null = 9 bytes
-0x0004352C       LI   R3 16           ; Base 16
-0x00043534       LI   R4 0            ; Unsigned (shows raw bits)
-0x0004353C       LI   R5 9            ; Temp buffer size
-0x00043544   CALL itoa_core
+0x000432BC       LI   R3 16           ; Base 16
+0x000432C4       LI   R4 0            ; Unsigned (shows raw bits)
+0x000432CC       LI   R5 9            ; Temp buffer size
+0x000432D4   CALL itoa_core
 
-0x0004354C       POP  LR
-0x00043550       RET
+0x000432DC       POP  LR
+0x000432E0       RET
 
 
 ;---------------------------------------------------------
@@ -506,16 +467,16 @@ itoa_hex:
 ; Returns: R1 = original buffer pointer
 ;---------------------------------------------------------
 itoa_oct:
-0x00043554       PUSH LR
+0x000432E4       PUSH LR
 
     ; Max 12 digits + null = 13 bytes
-0x00043558       LI   R3 8            ; Base 8
-0x00043560       LI   R4 0            ; Unsigned (shows raw bits)
-0x00043568       LI   R5 13           ; Temp buffer size
-0x00043570   CALL itoa_core
+0x000432E8       LI   R3 8            ; Base 8
+0x000432F0       LI   R4 0            ; Unsigned (shows raw bits)
+0x000432F8       LI   R5 13           ; Temp buffer size
+0x00043300   CALL itoa_core
 
-0x00043578       POP  LR
-0x0004357C       RET
+0x00043308       POP  LR
+0x0004330C       RET
 
 ;---------------------------------------------------------
 ; itoa_bin - Binary conversion wrapper
@@ -525,16 +486,16 @@ itoa_oct:
 ; Returns: R1 = original buffer pointer
 ;---------------------------------------------------------
 itoa_bin:
-0x00043580       PUSH LR
+0x00043310       PUSH LR
 
     ; Max 32 bits + null = 33 bytes
-0x00043584       LI   R3 2            ; Base 2
-0x0004358C       LI   R4 0            ; Unsigned (shows raw bits)
-0x00043594       LI   R5 33           ; Temp buffer size
-0x0004359C   CALL itoa_core
+0x00043314       LI   R3 2            ; Base 2
+0x0004331C       LI   R4 0            ; Unsigned (shows raw bits)
+0x00043324       LI   R5 33           ; Temp buffer size
+0x0004332C   CALL itoa_core
 
-0x000435A4       POP  LR
-0x000435A8       RET
+0x00043334       POP  LR
+0x00043338       RET
 
 ;---------------------------------------------------------
 ; itoa_signed_hex - Signed hexadecimal wrapper
@@ -543,222 +504,131 @@ itoa_bin:
 ; R2 = signed integer
 ; Returns: R1 = original buffer pointer
 ;---------------------------------------------------------
-printf:
-0x000435AC       PUSH LR
-0x000435B0       PUSH R8
-0x000435B4       PUSH R9
-0x000435B8       PUSH R10
-0x000435BC       PUSH R11
-0x000435C0       PUSH R12
+itoa_signed_hex:
+0x0004333C       PUSH LR
 
-0x000435C4       SUB SP SP 80              ; local frame: 44 + 34 + padding
+    ; Max 8 digits + sign + null = 10 bytes
+0x00043340       LI   R3 16           ; Base 16
+0x00043348       LI   R4 1            ; Signed (shows sign)
+0x00043350       LI   R5 10           ; Temp buffer size
+0x00043358   CALL itoa_core
+
+0x00043360       POP  LR
+0x00043364       RET
+
+;---------------------------------------------------------
+; itoa_signed_bin - Signed binary wrapper
+;
+; R1 = destination buffer
+; R2 = signed integer
+; Returns: R1 = original buffer pointer
+;---------------------------------------------------------
+itoa_signed_bin:
+0x00043368       PUSH LR
+
+    ; Max 32 bits + sign + null = 34 bytes
+0x0004336C       LI   R3 2            ; Base 2
+0x00043374       LI   R4 1            ; Signed (shows sign)
+0x0004337C       LI   R5 34           ; Temp buffer size
+0x00043384   CALL itoa_core
+
+0x0004338C       POP  LR
+0x00043390       RET
+
+;------------------------------------------------------------------------------
+; strcpy(dest, src)
+;
+; Copies string from src to dest including terminating null character
+;
+; Input:
+;   R1 = destination pointer
+;   R2 = source pointer
+;
+; Output:
+;   R1 = destination pointer (original)
+;------------------------------------------------------------------------------
+printf:
+0x00043394       PUSH LR
+0x00043398       PUSH R8
+0x0004339C       PUSH R9
+0x000433A0       PUSH R10
+0x000433A4       PUSH R11
+0x000433A8       PUSH R12
+
+0x000433AC       SUB SP SP 80              ; local frame: 44 + 34 + padding
 
     ; Save R2..R12 to local array
-0x000435C8       STW R2 [SP + 0]
-0x000435CC       STW R3 [SP + 4]
-0x000435D0       STW R4 [SP + 8]
-0x000435D4       STW R5 [SP + 12]
-0x000435D8       STW R6 [SP + 16]
-0x000435DC       STW R7 [SP + 20]
-0x000435E0       STW R8 [SP + 24]
-0x000435E4       STW R9 [SP + 28]
-0x000435E8       STW R10 [SP + 32]
-0x000435EC       STW R11 [SP + 36]
-0x000435F0       STW R12 [SP + 40]
+0x000433B0       STW R2 [SP + 0]
+0x000433B4       STW R3 [SP + 4]
+0x000433B8       STW R4 [SP + 8]
+0x000433BC       STW R5 [SP + 12]
+0x000433C0       STW R6 [SP + 16]
+0x000433C4       STW R7 [SP + 20]
+0x000433C8       STW R8 [SP + 24]
+0x000433CC       STW R9 [SP + 28]
+0x000433D0       STW R10 [SP + 32]
+0x000433D4       STW R11 [SP + 36]
+0x000433D8       STW R12 [SP + 40]
 
-0x000435F4       MOV R8 R1                 ; format pointer
-0x000435F8       LI  R9 0                  ; argument index
+0x000433DC       MOV R8 R1                 ; format pointer
+0x000433E0       LI  R9 0                  ; argument index
 
-0x00043600       MOV R10 SP                ; base of saved registers
-0x00043604       ADD R11 SP 44             ; conversion buffer
+0x000433E8       MOV R10 SP                ; base of saved registers
+0x000433EC       ADD R11 SP 44             ; conversion buffer
 
-printf_loop:
-0x00043608       LDB R1 [R8]     ;read fmt string char
-0x0004360C       CMP R1 0
-0x00043610       BEQ printf_done
-
-0x00043618       CMP R1 37   ;check for '%'
-0x0004361C       BNE printf_normal_char
-
-0x00043624       ADD R8 R8 1 ; its a '%', move to next char for specifier
-0x00043628       LDB R2 [R8]
-0x0004362C       CMP R2 0
-0x00043630       BEQ printf_done
-
-0x00043638       CMP R2 37   ; check for '%%'
-0x0004363C       BEQ printf_percent
-0x00043644       CMP R2 115  ; check for '%s'
-0x00043648       BEQ printf_string
-0x00043650       CMP R2 100  ;check for '%d'
-0x00043654       BEQ printf_int
-0x0004365C       CMP R2 105  ;check for '%i'
-0x00043660       BEQ printf_int
-0x00043668       CMP R2 120  ;check for '%x'
-0x0004366C       BEQ printf_hex
-0x00043674       CMP R2 99   ;check for '%c'
-0x00043678       BEQ printf_char
-0x00043680       CMP R2 98   ;check for '%b'
-0x00043684       BEQ printf_bin
-0x0004368C       CMP R2 111  ;check for '%o'
-0x00043690       BEQ printf_oct
-
-    ; unknown specifier
-0x00043698       LI  R1 37   ;unknown specifier, print '%'
-0x000436A0   CALL putchar
-0x000436A8       MOV R1 R2   ; print the unknown specifier char
-0x000436AC   CALL putchar
-0x000436B4       B   printf_continue
-
-printf_normal_char:
-0x000436BC   CALL putchar
-0x000436C4       B   printf_continue
-
-printf_percent:
-0x000436CC       LI  R1 37   ;print '%'
-0x000436D4   CALL putchar
-0x000436DC       B   printf_continue
-
-;------------------------------------------------------------------------------
-; Argument fetch helpers (same as before)
-;------------------------------------------------------------------------------
 _fetch_arg_r1:
-0x000436E4       PUSH LR
-0x000436E8       PUSH R3
-0x000436EC   CALL _get_arg_address
-0x000436F4       LDW R1 [R3]
-0x000436F8       POP R3
-0x000436FC       POP LR
-0x00043700       RET
+0x000433F0       PUSH LR
+0x000433F4       PUSH R3
+0x000433F8   CALL _get_arg_address
+0x00043400       LDW R1 [R3]
+0x00043404       POP R3
+0x00043408       POP LR
+0x0004340C       RET
 
 _fetch_arg_r2:
-0x00043704       PUSH LR
-0x00043708       PUSH R3
-0x0004370C   CALL _get_arg_address
-0x00043714       LDW R2 [R3]
-0x00043718       POP R3
-0x0004371C       POP LR
-0x00043720       RET
+0x00043410       PUSH LR
+0x00043414       PUSH R3
+0x00043418   CALL _get_arg_address
+0x00043420       LDW R2 [R3]
+0x00043424       POP R3
+0x00043428       POP LR
+0x0004342C       RET
 
 _get_arg_address:   ; fetch the address of the next argument based on R9 (arg index)
-0x00043724       CMP R9 11       ; if arg index >= 11, it's on the stack
-0x00043728       BLT _arg_in_regs
-0x00043730       SUB R3 R9 11    ; R3 = number of extra args on stack
-0x00043734       LI  R4 4
-0x0004373C       MUL R3 R3 R4
-0x00043740       ADD R3 SP R3    ; R3 = address of first extra arg on stack (not sure if this is correct)
-0x00043744       ADD R3 R3 104   ; offset to caller's first extra arg 104
+0x00043430       CMP R9 11       ; if arg index >= 11, it's on the stack
+0x00043434       BLT _arg_in_regs
+0x0004343C       SUB R3 R9 11    ; R3 = number of extra args on stack
+0x00043440       LI  R4 4
+0x00043448       MUL R3 R3 R4
+0x0004344C       ADD R3 SP R3    ; R3 = address of first extra arg on stack (not sure if this is correct)
+0x00043450       ADD R3 R3 104   ; offset to caller's first extra arg 104
                     ;is the size of the local frame (80) + saved registers (44)
-0x00043748       RET
+0x00043454       RET
 
 _arg_in_regs:       ; fetch argument from R2..R12 based on R9
-0x0004374C       LI  R4 4
-0x00043754       MUL R3 R9 R4    ; R9 = arg index, (R3 = offset in bytes)
-0x00043758       ADD R3 R10 R3   ; R3 = address of saved register in local array, R10 = base of saved registers
-0x0004375C       RET
+0x00043458       LI  R4 4
+0x00043460       MUL R3 R9 R4    ; R9 = arg index, (R3 = offset in bytes)
+0x00043464       ADD R3 R10 R3   ; R3 = address of saved register in local array, R10 = base of saved registers
+0x00043468       RET
 
 ;------------------------------------------------------------------------------
 ; Specifier handlers
 ;------------------------------------------------------------------------------
-printf_string:
-0x00043760   CALL _fetch_arg_r1
-0x00043768       ADD R9 R9 1
-0x0004376C   CALL _print_string
-0x00043774       B   printf_continue
-
-printf_int:
-0x0004377C   CALL _fetch_arg_r2
-
-   ; MOV R1 R2           ;convert number from string format cmd to integer (may be singed)
-   ; CALL atoi
-   ; MOV R2 R1
-
-0x00043784       ADD R9 R9 1
-0x00043788       MOV R1 R11          ; r11 is the conversion buffer (on stack)
-0x0004378C   CALL _print_number
-0x00043794       B   printf_continue
-
-printf_hex:
-0x0004379C   CALL _fetch_arg_r2
-
-  ;  MOV R1 R2           ;convert number from string format cmd to integer (may be singed)
-  ;  CALL atoi
-  ;  MOV R2 R1
-
-0x000437A4       ADD R9 R9 1
-0x000437A8       MOV R1 R11          ; r11 is the conversion buffer (on stack) and so on for other conversions helpers..
-0x000437AC   CALL _print_hex
-0x000437B4       B   printf_continue
-
-printf_char:
-    ;CALL _fetch_arg_r1
-0x000437BC   CALL _fetch_arg_r2
-   ; LDb R1 [R1]         ;get char by its ptr
-0x000437C4       ADD R9 R9 1
-0x000437C8       MOV R1 R2           ;get char
-0x000437CC   CALL putchar
-0x000437D4       B   printf_continue
-
-printf_bin:
-0x000437DC   CALL _fetch_arg_r2
-
-  ;  MOV R1 R2           ;convert number from string format cmd to integer (may be singed)
-  ;  CALL atoi
-  ;  MOV R2 R1
-
-0x000437E4       ADD R9 R9 1
-0x000437E8       MOV R1 R11
-0x000437EC   CALL _print_bin
-0x000437F4       B   printf_continue
-
-printf_oct:
-0x000437FC   CALL _fetch_arg_r2
-
-  ;  MOV R1 R2           ;convert number from string format cmd to integer (may be singed)
-  ;  CALL atoi
-  ;  MOV R2 R1
-
-0x00043804       ADD R9 R9 1
-0x00043808       MOV R1 R11
-0x0004380C   CALL _print_oct
-0x00043814       B   printf_continue
-
-printf_continue:    ;to continue processing format string
-0x0004381C       ADD R8 R8 1
-0x00043820       B   printf_loop
-
-printf_done:
-0x00043828       ADD SP SP 80
-0x0004382C       POP R12
-0x00043830       POP R11
-0x00043834       POP R10
-0x00043838       POP R9
-0x0004383C       POP R8
-0x00043840       POP LR
-0x00043844       RET
-
-;------------------------------------------------------------------------------
-; _print_string - Write a null‑terminated string to stdout (no newline)
-;
-; Uses the libc `write` wrapper (fd, buffer, len) instead of direct SVC.
-;
-; IN:  R1 = pointer to string
-; OUT: none
-;------------------------------------------------------------------------------
 _print_string:
-0x00043848       PUSH LR
-0x0004384C       PUSH R8
-0x00043850       PUSH R9
-0x00043854       MOV R8 R1
-0x00043858   CALL strlen
-0x00043860       MOV R9 R1
-0x00043864       LI  R1 STDOUT_FD
-0x0004386C       MOV R2 R8
-0x00043870       MOV R3 R9
-0x00043874   CALL write
-0x0004387C       POP R9
-0x00043880       POP R8
-0x00043884       POP LR
-0x00043888       RET
+0x0004346C       PUSH LR
+0x00043470       PUSH R8
+0x00043474       PUSH R9
+0x00043478       MOV R8 R1
+0x0004347C   CALL strlen
+0x00043484       MOV R9 R1
+0x00043488       LI  R1 STDOUT_FD
+0x00043490       MOV R2 R8
+0x00043494       MOV R3 R9
+0x00043498   CALL write
+0x000434A0       POP R9
+0x000434A4       POP R8
+0x000434A8       POP LR
+0x000434AC       RET
 
 
 ;------------------------------------------------------------------------------
@@ -769,12 +639,12 @@ _print_string:
 ; OUT: none
 ;------------------------------------------------------------------------------
 _print_number:
-0x0004388C       PUSH LR
-0x00043890   CALL itoa_dec
-0x00043898       MOV R1 R1                 ; R1 still points to buffer start
-0x0004389C   CALL _print_string
-0x000438A4       POP LR
-0x000438A8       RET
+0x000434B0       PUSH LR
+0x000434B4   CALL itoa_dec
+0x000434BC       MOV R1 R1                 ; R1 still points to buffer start
+0x000434C0   CALL _print_string
+0x000434C8       POP LR
+0x000434CC       RET
 
 ;------------------------------------------------------------------------------
 ; _print_hex - Format and print an unsigned integer in hex (uses itoa_hex)
@@ -784,12 +654,12 @@ _print_number:
 ; OUT: none
 ;------------------------------------------------------------------------------
 _print_hex:
-0x000438AC       PUSH LR
-0x000438B0   CALL itoa_hex
-0x000438B8       MOV R1 R1
-0x000438BC   CALL _print_string
-0x000438C4       POP LR
-0x000438C8       RET
+0x000434D0       PUSH LR
+0x000434D4   CALL itoa_hex
+0x000434DC       MOV R1 R1
+0x000434E0   CALL _print_string
+0x000434E8       POP LR
+0x000434EC       RET
 
 ;------------------------------------------------------------------------------
 ; _print_hex - Format and print an unsigned integer in hex (uses itoa_hex)
@@ -799,12 +669,12 @@ _print_hex:
 ; OUT: none
 ;------------------------------------------------------------------------------
 _print_bin:
-0x000438CC       PUSH LR
-0x000438D0   CALL itoa_bin
-0x000438D8       MOV R1 R1
-0x000438DC   CALL _print_string
-0x000438E4       POP LR
-0x000438E8       RET
+0x000434F0       PUSH LR
+0x000434F4   CALL itoa_bin
+0x000434FC       MOV R1 R1
+0x00043500   CALL _print_string
+0x00043508       POP LR
+0x0004350C       RET
 
 ;------------------------------------------------------------------------------
 ; _print_oct - Format and print an unsigned integer in octal (uses itoa_oct)
@@ -814,16 +684,37 @@ _print_bin:
 ; OUT: none
 ;------------------------------------------------------------------------------
 _print_oct:
-0x000438EC       PUSH LR
-0x000438F0   CALL itoa_oct
-0x000438F8       MOV R1 R1
-0x000438FC   CALL _print_string
-0x00043904       POP LR
-0x00043908       RET
+0x00043510       PUSH LR
+0x00043514   CALL itoa_oct
+0x0004351C       MOV R1 R1
+0x00043520   CALL _print_string
+0x00043528       POP LR
+0x0004352C       RET
 
 ;==============================================================================
 ; Data Section
 ;==============================================================================
+block_table:
+    ; This is an array of MAX_BLOCKS descriptors.
+    ; Each descriptor has: address, size, used_flag
+    ; Total size: MAX_BLOCKS * 12 bytes
+    .SPACE MAX_BLOCKS * BLOCK_DESC
+
+;------------------------------------------------------------------------------
+; malloc(size)
+;
+; Allocates memory from the heap.
+;
+; How it works:
+; 1. Align the requested size to 8 bytes (makes memory management easier)
+; 2. Search the block table for a free block that's large enough
+; 3. If found, mark it as used and return its address
+; 4. If not found, ask the kernel for more memory via sbrk syscall
+; 5. Add the new memory to the block table and return it
+;
+; Input:  R1 = size in bytes (e.g., 100)
+; Output: R1 = pointer to allocated memory (or 0 if failed)
+;------------------------------------------------------------------------------
 ch_buf:
     .ASCIIZ "\0"
 
@@ -847,337 +738,337 @@ ch_buf:
 ;------------------------------------------------------------------------------
 
 atoi:
-0x0004390E       PUSH LR
-0x00043912       PUSH R8
-0x00043916       PUSH R9
-0x0004391A       PUSH R10
+0x00043772       PUSH LR
+0x00043776       PUSH R8
+0x0004377A       PUSH R9
+0x0004377E       PUSH R10
 
-0x0004391E       MOV R8 R1          ; R8 = string
-0x00043922       LI  R9 0           ; R9 = result
-0x0004392A       LI  R10 0          ; R10 = negative flag
+0x00043782       MOV R8 R1          ; R8 = string
+0x00043786       LI  R9 0           ; R9 = result
+0x0004378E       LI  R10 0          ; R10 = negative flag
 
     ; Check '-'
-0x00043932       LDB R2 [R8]
-0x00043936       CMP R2 45          ; '-'
-0x0004393A       BNE atoi_loop
-0x00043942       LI R10 1
-0x0004394A       ADD R8 R8 1
+0x00043796       LDB R2 [R8]
+0x0004379A       CMP R2 45          ; '-'
+0x0004379E       BNE atoi_loop
+0x000437A6       LI R10 1
+0x000437AE       ADD R8 R8 1
 atoi_loop:
-0x0004394E       LDB R2 [R8]
+0x000437B2       LDB R2 [R8]
     ; end of string
-0x00043952       CMP R2 0
-0x00043956       BEQ atoi_done
+0x000437B6       CMP R2 0
+0x000437BA       BEQ atoi_done
     ; only accept '0'..'9'
-0x0004395E       CMP R2 48       ; '0'
-0x00043962       BLT atoi_done
-0x0004396A       CMP R2 57       ; '9'
-0x0004396E       BGT atoi_done
+0x000437C2       CMP R2 48       ; '0'
+0x000437C6       BLT atoi_done
+0x000437CE       CMP R2 57       ; '9'
+0x000437D2       BGT atoi_done
 
     ; digit = char - '0'
-0x00043976       SUB R2 R2 48
+0x000437DA       SUB R2 R2 48
 
     ; result = result * 10 + digit
-0x0004397A       LI  R3 10
-0x00043982       MUL R9 R9 R3
-0x00043986       ADD R9 R9 R2
-0x0004398A       ADD R8 R8 1
-0x0004398E       B atoi_loop
+0x000437DE       LI  R3 10
+0x000437E6       MUL R9 R9 R3
+0x000437EA       ADD R9 R9 R2
+0x000437EE       ADD R8 R8 1
+0x000437F2       B atoi_loop
 atoi_done:
-0x00043996       CMP R10 1
-0x0004399A       BNE atoi_positive
+0x000437FA       CMP R10 1
+0x000437FE       BNE atoi_positive
     ; negate NEG =)
-0x000439A2       NOT R9 R9
-0x000439A6       ADD R9 R9 1
+0x00043806       NOT R9 R9
+0x0004380A       ADD R9 R9 1
 atoi_positive:
-0x000439AA       MOV R1 R9
-0x000439AE       POP R10
-0x000439B2       POP R9
-0x000439B6       POP R8
-0x000439BA       POP LR
-0x000439BE       RET
+0x0004380E       MOV R1 R9
+0x00043812       POP R10
+0x00043816       POP R9
+0x0004381A       POP R8
+0x0004381E       POP LR
+0x00043822       RET
 
 main:
-0x000439C2       PUSH LR                          ; save return address
-0x000439C6       PUSH FP                          ; save caller's frame pointer
-0x000439CA       PUSH R5                          ; preserve caller's R5
-0x000439CE       PUSH R6                          ; preserve caller's R6
-0x000439D2       PUSH R7                          ; preserve caller's R7
-0x000439D6       PUSH R8                          ; preserve caller's R8
-0x000439DA       MOV FP SP                        ; set this function's frame pointer
-0x000439DE       SUB SP SP 32                     ; reserve 32 bytes for function frame
-0x000439E2       LI R1 string_literal_0           ; load string literal address
-0x000439EA       STW R1 [FP -24]                  ; initialize local variable 'message'
-0x000439EE       LI R1 -8                         ; load local array frame offset
-0x000439F6       ADD R1 FP R1                     ; calculate local array address
-0x000439FA       PUSH R1                          ; save function argument Variable(name='descriptors') on stack
-0x000439FE       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00043A02       BL sys_pipe                      ; call function 'sys_pipe'
-0x00043A0A       ADD SP SP 4                      ; release temporary function arguments
-0x00043A0E       LI R2 0                          ; load integer literal 0
-0x00043A16       CMP R1 R2                        ; compare operands for condition '<'
-0x00043A1A       BLT if_then_0                    ; take true branch when condition is true
-0x00043A22       B if_end_1                       ; take false branch when condition is false
+0x00043826       PUSH LR                          ; save return address
+0x0004382A       PUSH FP                          ; save caller's frame pointer
+0x0004382E       PUSH R5                          ; preserve caller's R5
+0x00043832       PUSH R6                          ; preserve caller's R6
+0x00043836       PUSH R7                          ; preserve caller's R7
+0x0004383A       PUSH R8                          ; preserve caller's R8
+0x0004383E       MOV FP SP                        ; set this function's frame pointer
+0x00043842       SUB SP SP 32                     ; reserve 32 bytes for function frame
+0x00043846       LI R1 string_literal_0           ; load string literal address
+0x0004384E       STW R1 [FP -24]                  ; initialize local variable 'message'
+0x00043852       LI R1 -8                         ; load local array frame offset
+0x0004385A       ADD R1 FP R1                     ; calculate local array address
+0x0004385E       PUSH R1                          ; save function argument Variable(name='descriptors') on stack
+0x00043862       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x00043866       BL sys_pipe                      ; call function 'sys_pipe'
+0x0004386E       ADD SP SP 4                      ; release temporary function arguments
+0x00043872       LI R2 0                          ; load integer literal 0
+0x0004387A       CMP R1 R2                        ; compare operands for condition '<'
+0x0004387E       BLT if_then_0                    ; take true branch when condition is true
+0x00043886       B if_end_1                       ; take false branch when condition is false
 if_then_0:
-0x00043A2A       LI R1 printf_string_3            ; pass printf format string
-0x00043A32       BL printf                        ; call runtime printf
-0x00043A3A       LI R1 1                          ; load integer literal 1
-0x00043A42       MOV SP FP                        ; discard local stack frame
-0x00043A46       POP R8                           ; restore caller's R8
-0x00043A4A       POP R7                           ; restore caller's R7
-0x00043A4E       POP R6                           ; restore caller's R6
-0x00043A52       POP R5                           ; restore caller's R5
-0x00043A56       POP FP                           ; restore caller's frame pointer
-0x00043A5A       POP LR                           ; restore return address
-0x00043A5E       RET                              ; return to caller
+0x0004388E       LI R1 printf_string_3            ; pass printf format string
+0x00043896       BL printf                        ; call runtime printf
+0x0004389E       LI R1 1                          ; load integer literal 1
+0x000438A6       MOV SP FP                        ; discard local stack frame
+0x000438AA       POP R8                           ; restore caller's R8
+0x000438AE       POP R7                           ; restore caller's R7
+0x000438B2       POP R6                           ; restore caller's R6
+0x000438B6       POP R5                           ; restore caller's R5
+0x000438BA       POP FP                           ; restore caller's frame pointer
+0x000438BE       POP LR                           ; restore return address
+0x000438C2       RET                              ; return to caller
 if_end_1:
-0x00043A62       BL fork                          ; call function 'fork'
-0x00043A6A       STW R1 [FP -12]                  ; store value in local variable 'process_id'
-0x00043A6E       LDW R1 [FP -12]                  ; load local variable 'process_id'
-0x00043A72       LI R2 0                          ; load integer literal 0
-0x00043A7A       CMP R1 R2                        ; compare operands for condition '<'
-0x00043A7E       BLT if_then_2                    ; take true branch when condition is true
-0x00043A86       B if_end_3                       ; take false branch when condition is false
+0x000438C6       BL fork                          ; call function 'fork'
+0x000438CE       STW R1 [FP -12]                  ; store value in local variable 'process_id'
+0x000438D2       LDW R1 [FP -12]                  ; load local variable 'process_id'
+0x000438D6       LI R2 0                          ; load integer literal 0
+0x000438DE       CMP R1 R2                        ; compare operands for condition '<'
+0x000438E2       BLT if_then_2                    ; take true branch when condition is true
+0x000438EA       B if_end_3                       ; take false branch when condition is false
 if_then_2:
-0x00043A8E       LI R7 0                          ; load integer literal 0
-0x00043A96       LI R6 -8                         ; load local array frame offset
-0x00043A9E       ADD R6 FP R6                     ; calculate local array address
-0x00043AA2       LI R8 4                          ; load array element size
-0x00043AAA       MUL R7 R7 R8                     ; scale array index
-0x00043AAE       ADD R6 R6 R7                     ; calculate array element address
-0x00043AB2       MOV R5 R6                        ; move array element address
-0x00043AB6       LDW R1 [R5]                      ; load array element
-0x00043ABA       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00043ABE       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00043AC2       BL close                         ; call function 'close'
-0x00043ACA       ADD SP SP 4                      ; release temporary function arguments
-0x00043ACE       LI R7 1                          ; load integer literal 1
-0x00043AD6       LI R6 -8                         ; load local array frame offset
-0x00043ADE       ADD R6 FP R6                     ; calculate local array address
-0x00043AE2       LI R8 4                          ; load array element size
-0x00043AEA       MUL R7 R7 R8                     ; scale array index
-0x00043AEE       ADD R6 R6 R7                     ; calculate array element address
-0x00043AF2       MOV R5 R6                        ; move array element address
-0x00043AF6       LDW R1 [R5]                      ; load array element
-0x00043AFA       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00043AFE       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00043B02       BL close                         ; call function 'close'
-0x00043B0A       ADD SP SP 4                      ; release temporary function arguments
-0x00043B0E       LI R1 printf_string_6            ; pass printf format string
-0x00043B16       BL printf                        ; call runtime printf
-0x00043B1E       LI R1 1                          ; load integer literal 1
-0x00043B26       MOV SP FP                        ; discard local stack frame
-0x00043B2A       POP R8                           ; restore caller's R8
-0x00043B2E       POP R7                           ; restore caller's R7
-0x00043B32       POP R6                           ; restore caller's R6
-0x00043B36       POP R5                           ; restore caller's R5
-0x00043B3A       POP FP                           ; restore caller's frame pointer
-0x00043B3E       POP LR                           ; restore return address
-0x00043B42       RET                              ; return to caller
+0x000438F2       LI R7 0                          ; load integer literal 0
+0x000438FA       LI R6 -8                         ; load local array frame offset
+0x00043902       ADD R6 FP R6                     ; calculate local array address
+0x00043906       LI R8 4                          ; load array element size
+0x0004390E       MUL R7 R7 R8                     ; scale array index
+0x00043912       ADD R6 R6 R7                     ; calculate array element address
+0x00043916       MOV R5 R6                        ; move array element address
+0x0004391A       LDW R1 [R5]                      ; load array element
+0x0004391E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
+0x00043922       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x00043926       BL close                         ; call function 'close'
+0x0004392E       ADD SP SP 4                      ; release temporary function arguments
+0x00043932       LI R7 1                          ; load integer literal 1
+0x0004393A       LI R6 -8                         ; load local array frame offset
+0x00043942       ADD R6 FP R6                     ; calculate local array address
+0x00043946       LI R8 4                          ; load array element size
+0x0004394E       MUL R7 R7 R8                     ; scale array index
+0x00043952       ADD R6 R6 R7                     ; calculate array element address
+0x00043956       MOV R5 R6                        ; move array element address
+0x0004395A       LDW R1 [R5]                      ; load array element
+0x0004395E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
+0x00043962       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x00043966       BL close                         ; call function 'close'
+0x0004396E       ADD SP SP 4                      ; release temporary function arguments
+0x00043972       LI R1 printf_string_6            ; pass printf format string
+0x0004397A       BL printf                        ; call runtime printf
+0x00043982       LI R1 1                          ; load integer literal 1
+0x0004398A       MOV SP FP                        ; discard local stack frame
+0x0004398E       POP R8                           ; restore caller's R8
+0x00043992       POP R7                           ; restore caller's R7
+0x00043996       POP R6                           ; restore caller's R6
+0x0004399A       POP R5                           ; restore caller's R5
+0x0004399E       POP FP                           ; restore caller's frame pointer
+0x000439A2       POP LR                           ; restore return address
+0x000439A6       RET                              ; return to caller
 if_end_3:
-0x00043B46       LDW R1 [FP -12]                  ; load local variable 'process_id'
-0x00043B4A       LI R2 0                          ; load integer literal 0
-0x00043B52       CMP R1 R2                        ; compare operands for condition '=='
-0x00043B56       BEQ if_then_4                    ; take true branch when condition is true
-0x00043B5E       B if_end_5                       ; take false branch when condition is false
+0x000439AA       LDW R1 [FP -12]                  ; load local variable 'process_id'
+0x000439AE       LI R2 0                          ; load integer literal 0
+0x000439B6       CMP R1 R2                        ; compare operands for condition '=='
+0x000439BA       BEQ if_then_4                    ; take true branch when condition is true
+0x000439C2       B if_end_5                       ; take false branch when condition is false
 if_then_4:
-0x00043B66       LI R7 1                          ; load integer literal 1
-0x00043B6E       LI R6 -8                         ; load local array frame offset
-0x00043B76       ADD R6 FP R6                     ; calculate local array address
-0x00043B7A       LI R8 4                          ; load array element size
-0x00043B82       MUL R7 R7 R8                     ; scale array index
-0x00043B86       ADD R6 R6 R7                     ; calculate array element address
-0x00043B8A       MOV R5 R6                        ; move array element address
-0x00043B8E       LDW R1 [R5]                      ; load array element
-0x00043B92       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00043B96       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00043B9A       BL close                         ; call function 'close'
-0x00043BA2       ADD SP SP 4                      ; release temporary function arguments
-0x00043BA6       LI R7 0                          ; load integer literal 0
-0x00043BAE       LI R6 -8                         ; load local array frame offset
-0x00043BB6       ADD R6 FP R6                     ; calculate local array address
-0x00043BBA       LI R8 4                          ; load array element size
-0x00043BC2       MUL R7 R7 R8                     ; scale array index
-0x00043BC6       ADD R6 R6 R7                     ; calculate array element address
-0x00043BCA       MOV R5 R6                        ; move array element address
-0x00043BCE       LDW R1 [R5]                      ; load array element
-0x00043BD2       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00043BD6       LI R1 -29                        ; load local array frame offset
-0x00043BDE       ADD R1 FP R1                     ; calculate local array address
-0x00043BE2       PUSH R1                          ; save function argument Variable(name='received') on stack
-0x00043BE6       LI R1 4                          ; load integer literal 4
-0x00043BEE       PUSH R1                          ; save function argument IntLiteral(value=4) on stack
-0x00043BF2       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x00043BF6       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x00043BFA       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x00043BFE       BL read                          ; call function 'read'
-0x00043C06       ADD SP SP 12                     ; release temporary function arguments
-0x00043C0A       STW R1 [FP -16]                  ; store value in local variable 'count'
-0x00043C0E       LI R7 0                          ; load integer literal 0
-0x00043C16       LI R6 -8                         ; load local array frame offset
-0x00043C1E       ADD R6 FP R6                     ; calculate local array address
-0x00043C22       LI R8 4                          ; load array element size
-0x00043C2A       MUL R7 R7 R8                     ; scale array index
-0x00043C2E       ADD R6 R6 R7                     ; calculate array element address
-0x00043C32       MOV R5 R6                        ; move array element address
-0x00043C36       LDW R1 [R5]                      ; load array element
-0x00043C3A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00043C3E       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00043C42       BL close                         ; call function 'close'
-0x00043C4A       ADD SP SP 4                      ; release temporary function arguments
-0x00043C4E       LDW R1 [FP -16]                  ; load local variable 'count'
-0x00043C52       LI R2 4                          ; load integer literal 4
-0x00043C5A       CMP R1 R2                        ; compare operands for condition '!='
-0x00043C5E       BNE if_then_6                    ; take true branch when condition is true
-0x00043C66       B if_end_7                       ; take false branch when condition is false
+0x000439CA       LI R7 1                          ; load integer literal 1
+0x000439D2       LI R6 -8                         ; load local array frame offset
+0x000439DA       ADD R6 FP R6                     ; calculate local array address
+0x000439DE       LI R8 4                          ; load array element size
+0x000439E6       MUL R7 R7 R8                     ; scale array index
+0x000439EA       ADD R6 R6 R7                     ; calculate array element address
+0x000439EE       MOV R5 R6                        ; move array element address
+0x000439F2       LDW R1 [R5]                      ; load array element
+0x000439F6       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
+0x000439FA       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x000439FE       BL close                         ; call function 'close'
+0x00043A06       ADD SP SP 4                      ; release temporary function arguments
+0x00043A0A       LI R7 0                          ; load integer literal 0
+0x00043A12       LI R6 -8                         ; load local array frame offset
+0x00043A1A       ADD R6 FP R6                     ; calculate local array address
+0x00043A1E       LI R8 4                          ; load array element size
+0x00043A26       MUL R7 R7 R8                     ; scale array index
+0x00043A2A       ADD R6 R6 R7                     ; calculate array element address
+0x00043A2E       MOV R5 R6                        ; move array element address
+0x00043A32       LDW R1 [R5]                      ; load array element
+0x00043A36       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
+0x00043A3A       LI R1 -29                        ; load local array frame offset
+0x00043A42       ADD R1 FP R1                     ; calculate local array address
+0x00043A46       PUSH R1                          ; save function argument Variable(name='received') on stack
+0x00043A4A       LI R1 4                          ; load integer literal 4
+0x00043A52       PUSH R1                          ; save function argument IntLiteral(value=4) on stack
+0x00043A56       LDW R1 [SP + 8]                  ; pass argument 1 in R1
+0x00043A5A       LDW R2 [SP + 4]                  ; pass argument 2 in R2
+0x00043A5E       LDW R3 [SP + 0]                  ; pass argument 3 in R3
+0x00043A62       BL read                          ; call function 'read'
+0x00043A6A       ADD SP SP 12                     ; release temporary function arguments
+0x00043A6E       STW R1 [FP -16]                  ; store value in local variable 'count'
+0x00043A72       LI R7 0                          ; load integer literal 0
+0x00043A7A       LI R6 -8                         ; load local array frame offset
+0x00043A82       ADD R6 FP R6                     ; calculate local array address
+0x00043A86       LI R8 4                          ; load array element size
+0x00043A8E       MUL R7 R7 R8                     ; scale array index
+0x00043A92       ADD R6 R6 R7                     ; calculate array element address
+0x00043A96       MOV R5 R6                        ; move array element address
+0x00043A9A       LDW R1 [R5]                      ; load array element
+0x00043A9E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
+0x00043AA2       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x00043AA6       BL close                         ; call function 'close'
+0x00043AAE       ADD SP SP 4                      ; release temporary function arguments
+0x00043AB2       LDW R1 [FP -16]                  ; load local variable 'count'
+0x00043AB6       LI R2 4                          ; load integer literal 4
+0x00043ABE       CMP R1 R2                        ; compare operands for condition '!='
+0x00043AC2       BNE if_then_6                    ; take true branch when condition is true
+0x00043ACA       B if_end_7                       ; take false branch when condition is false
 if_then_6:
-0x00043C6E       LI R1 printf_string_9            ; pass printf format string
-0x00043C76       BL printf                        ; call runtime printf
-0x00043C7E       LI R1 1                          ; load integer literal 1
-0x00043C86       MOV SP FP                        ; discard local stack frame
-0x00043C8A       POP R8                           ; restore caller's R8
-0x00043C8E       POP R7                           ; restore caller's R7
-0x00043C92       POP R6                           ; restore caller's R6
-0x00043C96       POP R5                           ; restore caller's R5
-0x00043C9A       POP FP                           ; restore caller's frame pointer
-0x00043C9E       POP LR                           ; restore return address
-0x00043CA2       RET                              ; return to caller
+0x00043AD2       LI R1 printf_string_9            ; pass printf format string
+0x00043ADA       BL printf                        ; call runtime printf
+0x00043AE2       LI R1 1                          ; load integer literal 1
+0x00043AEA       MOV SP FP                        ; discard local stack frame
+0x00043AEE       POP R8                           ; restore caller's R8
+0x00043AF2       POP R7                           ; restore caller's R7
+0x00043AF6       POP R6                           ; restore caller's R6
+0x00043AFA       POP R5                           ; restore caller's R5
+0x00043AFE       POP FP                           ; restore caller's frame pointer
+0x00043B02       POP LR                           ; restore return address
+0x00043B06       RET                              ; return to caller
 if_end_7:
-0x00043CA6       LI R7 4                          ; load integer literal 4
-0x00043CAE       LI R6 -29                        ; load local array frame offset
-0x00043CB6       ADD R6 FP R6                     ; calculate local array address
-0x00043CBA       ADD R6 R6 R7                     ; calculate array element address
-0x00043CBE       MOV R5 R6                        ; move array element address
-0x00043CC2       LI R1 0                          ; load integer literal 0
-0x00043CCA       STB R1 [R5]                      ; store value in array element
-0x00043CCE       LI R1 -29                        ; load local array frame offset
-0x00043CD6       ADD R1 FP R1                     ; calculate local array address
-0x00043CDA       PUSH R1                          ; save printf argument on stack
-0x00043CDE       LDW R2 [SP + 0]                  ; pass printf argument in R2
-0x00043CE2       LI R1 printf_string_12           ; pass printf format string
-0x00043CEA       BL printf                        ; call runtime printf
-0x00043CF2       ADD SP SP 4                      ; release temporary printf arguments
-0x00043CF6       LI R1 0                          ; load integer literal 0
-0x00043CFE       MOV SP FP                        ; discard local stack frame
-0x00043D02       POP R8                           ; restore caller's R8
-0x00043D06       POP R7                           ; restore caller's R7
-0x00043D0A       POP R6                           ; restore caller's R6
-0x00043D0E       POP R5                           ; restore caller's R5
-0x00043D12       POP FP                           ; restore caller's frame pointer
-0x00043D16       POP LR                           ; restore return address
-0x00043D1A       RET                              ; return to caller
+0x00043B0A       LI R7 4                          ; load integer literal 4
+0x00043B12       LI R6 -29                        ; load local array frame offset
+0x00043B1A       ADD R6 FP R6                     ; calculate local array address
+0x00043B1E       ADD R6 R6 R7                     ; calculate array element address
+0x00043B22       MOV R5 R6                        ; move array element address
+0x00043B26       LI R1 0                          ; load integer literal 0
+0x00043B2E       STB R1 [R5]                      ; store value in array element
+0x00043B32       LI R1 -29                        ; load local array frame offset
+0x00043B3A       ADD R1 FP R1                     ; calculate local array address
+0x00043B3E       PUSH R1                          ; save printf argument on stack
+0x00043B42       LDW R2 [SP + 0]                  ; pass printf argument in R2
+0x00043B46       LI R1 printf_string_12           ; pass printf format string
+0x00043B4E       BL printf                        ; call runtime printf
+0x00043B56       ADD SP SP 4                      ; release temporary printf arguments
+0x00043B5A       LI R1 0                          ; load integer literal 0
+0x00043B62       MOV SP FP                        ; discard local stack frame
+0x00043B66       POP R8                           ; restore caller's R8
+0x00043B6A       POP R7                           ; restore caller's R7
+0x00043B6E       POP R6                           ; restore caller's R6
+0x00043B72       POP R5                           ; restore caller's R5
+0x00043B76       POP FP                           ; restore caller's frame pointer
+0x00043B7A       POP LR                           ; restore return address
+0x00043B7E       RET                              ; return to caller
 if_end_5:
-0x00043D1E       LI R7 0                          ; load integer literal 0
-0x00043D26       LI R6 -8                         ; load local array frame offset
-0x00043D2E       ADD R6 FP R6                     ; calculate local array address
-0x00043D32       LI R8 4                          ; load array element size
-0x00043D3A       MUL R7 R7 R8                     ; scale array index
-0x00043D3E       ADD R6 R6 R7                     ; calculate array element address
-0x00043D42       MOV R5 R6                        ; move array element address
-0x00043D46       LDW R1 [R5]                      ; load array element
-0x00043D4A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00043D4E       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00043D52       BL close                         ; call function 'close'
-0x00043D5A       ADD SP SP 4                      ; release temporary function arguments
-0x00043D5E       LDW R1 [FP -24]                  ; load local variable 'message'
-0x00043D62       PUSH R1                          ; save printf argument on stack
-0x00043D66       LDW R2 [SP + 0]                  ; pass printf argument in R2
-0x00043D6A       LI R1 printf_string_15           ; pass printf format string
-0x00043D72       BL printf                        ; call runtime printf
-0x00043D7A       ADD SP SP 4                      ; release temporary printf arguments
-0x00043D7E       LI R7 1                          ; load integer literal 1
-0x00043D86       LI R6 -8                         ; load local array frame offset
-0x00043D8E       ADD R6 FP R6                     ; calculate local array address
-0x00043D92       LI R8 4                          ; load array element size
-0x00043D9A       MUL R7 R7 R8                     ; scale array index
-0x00043D9E       ADD R6 R6 R7                     ; calculate array element address
-0x00043DA2       MOV R5 R6                        ; move array element address
-0x00043DA6       LDW R1 [R5]                      ; load array element
-0x00043DAA       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00043DAE       LDW R1 [FP -24]                  ; load local variable 'message'
-0x00043DB2       PUSH R1                          ; save function argument Variable(name='message') on stack
-0x00043DB6       LI R1 4                          ; load integer literal 4
-0x00043DBE       PUSH R1                          ; save function argument IntLiteral(value=4) on stack
-0x00043DC2       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x00043DC6       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x00043DCA       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x00043DCE       BL write                         ; call function 'write'
-0x00043DD6       ADD SP SP 12                     ; release temporary function arguments
-0x00043DDA       STW R1 [FP -16]                  ; store value in local variable 'count'
-0x00043DDE       LI R7 1                          ; load integer literal 1
-0x00043DE6       LI R6 -8                         ; load local array frame offset
-0x00043DEE       ADD R6 FP R6                     ; calculate local array address
-0x00043DF2       LI R8 4                          ; load array element size
-0x00043DFA       MUL R7 R7 R8                     ; scale array index
-0x00043DFE       ADD R6 R6 R7                     ; calculate array element address
-0x00043E02       MOV R5 R6                        ; move array element address
-0x00043E06       LDW R1 [R5]                      ; load array element
-0x00043E0A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00043E0E       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00043E12       BL close                         ; call function 'close'
-0x00043E1A       ADD SP SP 4                      ; release temporary function arguments
-0x00043E1E       LDW R1 [FP -12]                  ; load local variable 'process_id'
-0x00043E22       PUSH R1                          ; save function argument Variable(name='process_id') on stack
-0x00043E26       LI R1 0                          ; load integer literal 0
-0x00043E2E       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x00043E32       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00043E36       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00043E3A       BL waitpid                       ; call function 'waitpid'
-0x00043E42       ADD SP SP 8                      ; release temporary function arguments
-0x00043E46       STW R1 [FP -20]                  ; store value in local variable 'wait_result'
-0x00043E4A       LDW R1 [FP -16]                  ; load local variable 'count'
-0x00043E4E       LI R2 4                          ; load integer literal 4
-0x00043E56       CMP R1 R2                        ; compare operands for condition '!='
-0x00043E5A       BNE if_then_8                    ; take true branch when condition is true
-0x00043E62       B if_end_9                       ; take false branch when condition is false
+0x00043B82       LI R7 0                          ; load integer literal 0
+0x00043B8A       LI R6 -8                         ; load local array frame offset
+0x00043B92       ADD R6 FP R6                     ; calculate local array address
+0x00043B96       LI R8 4                          ; load array element size
+0x00043B9E       MUL R7 R7 R8                     ; scale array index
+0x00043BA2       ADD R6 R6 R7                     ; calculate array element address
+0x00043BA6       MOV R5 R6                        ; move array element address
+0x00043BAA       LDW R1 [R5]                      ; load array element
+0x00043BAE       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
+0x00043BB2       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x00043BB6       BL close                         ; call function 'close'
+0x00043BBE       ADD SP SP 4                      ; release temporary function arguments
+0x00043BC2       LDW R1 [FP -24]                  ; load local variable 'message'
+0x00043BC6       PUSH R1                          ; save printf argument on stack
+0x00043BCA       LDW R2 [SP + 0]                  ; pass printf argument in R2
+0x00043BCE       LI R1 printf_string_15           ; pass printf format string
+0x00043BD6       BL printf                        ; call runtime printf
+0x00043BDE       ADD SP SP 4                      ; release temporary printf arguments
+0x00043BE2       LI R7 1                          ; load integer literal 1
+0x00043BEA       LI R6 -8                         ; load local array frame offset
+0x00043BF2       ADD R6 FP R6                     ; calculate local array address
+0x00043BF6       LI R8 4                          ; load array element size
+0x00043BFE       MUL R7 R7 R8                     ; scale array index
+0x00043C02       ADD R6 R6 R7                     ; calculate array element address
+0x00043C06       MOV R5 R6                        ; move array element address
+0x00043C0A       LDW R1 [R5]                      ; load array element
+0x00043C0E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
+0x00043C12       LDW R1 [FP -24]                  ; load local variable 'message'
+0x00043C16       PUSH R1                          ; save function argument Variable(name='message') on stack
+0x00043C1A       LI R1 4                          ; load integer literal 4
+0x00043C22       PUSH R1                          ; save function argument IntLiteral(value=4) on stack
+0x00043C26       LDW R1 [SP + 8]                  ; pass argument 1 in R1
+0x00043C2A       LDW R2 [SP + 4]                  ; pass argument 2 in R2
+0x00043C2E       LDW R3 [SP + 0]                  ; pass argument 3 in R3
+0x00043C32       BL write                         ; call function 'write'
+0x00043C3A       ADD SP SP 12                     ; release temporary function arguments
+0x00043C3E       STW R1 [FP -16]                  ; store value in local variable 'count'
+0x00043C42       LI R7 1                          ; load integer literal 1
+0x00043C4A       LI R6 -8                         ; load local array frame offset
+0x00043C52       ADD R6 FP R6                     ; calculate local array address
+0x00043C56       LI R8 4                          ; load array element size
+0x00043C5E       MUL R7 R7 R8                     ; scale array index
+0x00043C62       ADD R6 R6 R7                     ; calculate array element address
+0x00043C66       MOV R5 R6                        ; move array element address
+0x00043C6A       LDW R1 [R5]                      ; load array element
+0x00043C6E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
+0x00043C72       LDW R1 [SP + 0]                  ; pass argument 1 in R1
+0x00043C76       BL close                         ; call function 'close'
+0x00043C7E       ADD SP SP 4                      ; release temporary function arguments
+0x00043C82       LDW R1 [FP -12]                  ; load local variable 'process_id'
+0x00043C86       PUSH R1                          ; save function argument Variable(name='process_id') on stack
+0x00043C8A       LI R1 0                          ; load integer literal 0
+0x00043C92       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
+0x00043C96       LDW R1 [SP + 4]                  ; pass argument 1 in R1
+0x00043C9A       LDW R2 [SP + 0]                  ; pass argument 2 in R2
+0x00043C9E       BL waitpid                       ; call function 'waitpid'
+0x00043CA6       ADD SP SP 8                      ; release temporary function arguments
+0x00043CAA       STW R1 [FP -20]                  ; store value in local variable 'wait_result'
+0x00043CAE       LDW R1 [FP -16]                  ; load local variable 'count'
+0x00043CB2       LI R2 4                          ; load integer literal 4
+0x00043CBA       CMP R1 R2                        ; compare operands for condition '!='
+0x00043CBE       BNE if_then_8                    ; take true branch when condition is true
+0x00043CC6       B if_end_9                       ; take false branch when condition is false
 if_then_8:
-0x00043E6A       LI R1 printf_string_18           ; pass printf format string
-0x00043E72       BL printf                        ; call runtime printf
-0x00043E7A       LI R1 1                          ; load integer literal 1
-0x00043E82       MOV SP FP                        ; discard local stack frame
-0x00043E86       POP R8                           ; restore caller's R8
-0x00043E8A       POP R7                           ; restore caller's R7
-0x00043E8E       POP R6                           ; restore caller's R6
-0x00043E92       POP R5                           ; restore caller's R5
-0x00043E96       POP FP                           ; restore caller's frame pointer
-0x00043E9A       POP LR                           ; restore return address
-0x00043E9E       RET                              ; return to caller
+0x00043CCE       LI R1 printf_string_18           ; pass printf format string
+0x00043CD6       BL printf                        ; call runtime printf
+0x00043CDE       LI R1 1                          ; load integer literal 1
+0x00043CE6       MOV SP FP                        ; discard local stack frame
+0x00043CEA       POP R8                           ; restore caller's R8
+0x00043CEE       POP R7                           ; restore caller's R7
+0x00043CF2       POP R6                           ; restore caller's R6
+0x00043CF6       POP R5                           ; restore caller's R5
+0x00043CFA       POP FP                           ; restore caller's frame pointer
+0x00043CFE       POP LR                           ; restore return address
+0x00043D02       RET                              ; return to caller
 if_end_9:
-0x00043EA2       LDW R1 [FP -20]                  ; load local variable 'wait_result'
-0x00043EA6       LI R2 0                          ; load integer literal 0
-0x00043EAE       CMP R1 R2                        ; compare operands for condition '<'
-0x00043EB2       BLT if_then_10                   ; take true branch when condition is true
-0x00043EBA       B if_end_11                      ; take false branch when condition is false
+0x00043D06       LDW R1 [FP -20]                  ; load local variable 'wait_result'
+0x00043D0A       LI R2 0                          ; load integer literal 0
+0x00043D12       CMP R1 R2                        ; compare operands for condition '<'
+0x00043D16       BLT if_then_10                   ; take true branch when condition is true
+0x00043D1E       B if_end_11                      ; take false branch when condition is false
 if_then_10:
-0x00043EC2       LI R1 printf_string_21           ; pass printf format string
-0x00043ECA       BL printf                        ; call runtime printf
-0x00043ED2       LI R1 1                          ; load integer literal 1
-0x00043EDA       MOV SP FP                        ; discard local stack frame
-0x00043EDE       POP R8                           ; restore caller's R8
-0x00043EE2       POP R7                           ; restore caller's R7
-0x00043EE6       POP R6                           ; restore caller's R6
-0x00043EEA       POP R5                           ; restore caller's R5
-0x00043EEE       POP FP                           ; restore caller's frame pointer
-0x00043EF2       POP LR                           ; restore return address
-0x00043EF6       RET                              ; return to caller
+0x00043D26       LI R1 printf_string_21           ; pass printf format string
+0x00043D2E       BL printf                        ; call runtime printf
+0x00043D36       LI R1 1                          ; load integer literal 1
+0x00043D3E       MOV SP FP                        ; discard local stack frame
+0x00043D42       POP R8                           ; restore caller's R8
+0x00043D46       POP R7                           ; restore caller's R7
+0x00043D4A       POP R6                           ; restore caller's R6
+0x00043D4E       POP R5                           ; restore caller's R5
+0x00043D52       POP FP                           ; restore caller's frame pointer
+0x00043D56       POP LR                           ; restore return address
+0x00043D5A       RET                              ; return to caller
 if_end_11:
-0x00043EFA       LI R1 0                          ; load integer literal 0
-0x00043F02       MOV SP FP                        ; discard local stack frame
-0x00043F06       POP R8                           ; restore caller's R8
-0x00043F0A       POP R7                           ; restore caller's R7
-0x00043F0E       POP R6                           ; restore caller's R6
-0x00043F12       POP R5                           ; restore caller's R5
-0x00043F16       POP FP                           ; restore caller's frame pointer
-0x00043F1A       POP LR                           ; restore return address
-0x00043F1E       RET                              ; return to caller
-0x00043F22       LI R1 0                          ; default return value
-0x00043F2A       MOV SP FP                        ; discard local stack frame
-0x00043F2E       POP R8                           ; restore caller's R8
-0x00043F32       POP R7                           ; restore caller's R7
-0x00043F36       POP R6                           ; restore caller's R6
-0x00043F3A       POP R5                           ; restore caller's R5
-0x00043F3E       POP FP                           ; restore caller's frame pointer
-0x00043F42       POP LR                           ; restore return address
-0x00043F46       RET                              ; return to caller
+0x00043D5E       LI R1 0                          ; load integer literal 0
+0x00043D66       MOV SP FP                        ; discard local stack frame
+0x00043D6A       POP R8                           ; restore caller's R8
+0x00043D6E       POP R7                           ; restore caller's R7
+0x00043D72       POP R6                           ; restore caller's R6
+0x00043D76       POP R5                           ; restore caller's R5
+0x00043D7A       POP FP                           ; restore caller's frame pointer
+0x00043D7E       POP LR                           ; restore return address
+0x00043D82       RET                              ; return to caller
+0x00043D86       LI R1 0                          ; default return value
+0x00043D8E       MOV SP FP                        ; discard local stack frame
+0x00043D92       POP R8                           ; restore caller's R8
+0x00043D96       POP R7                           ; restore caller's R7
+0x00043D9A       POP R6                           ; restore caller's R6
+0x00043D9E       POP R5                           ; restore caller's R5
+0x00043DA2       POP FP                           ; restore caller's frame pointer
+0x00043DA6       POP LR                           ; restore return address
+0x00043DAA       RET                              ; return to caller
 
 ; string literal
 string_literal_0:

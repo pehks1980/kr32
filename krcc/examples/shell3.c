@@ -1,4 +1,7 @@
-#include "kr32.h"
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
 #include "stdbool.h"
 
 // Check if the given command is "quit", indicating that the shell should exit.

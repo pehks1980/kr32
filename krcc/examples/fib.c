@@ -1,4 +1,5 @@
 // second program to make with c compiler
+#include <stdio.h>
 int main(void) {
 	int x,y,z,c;
 

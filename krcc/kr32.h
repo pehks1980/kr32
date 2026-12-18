@@ -1,23 +1,8 @@
-// Function declarations for the KR32 userland routines.
-int puts(const char *string);
-int putchar(int character);
-int strlen(const char *string);
-int strcmp(const char *left, const char *right);
-int write(int descriptor, const char *buffer, int length);
-int read(int descriptor, char *buffer, int length);
-int sys_pipe(int *descriptors);
-int open(char *path, int flags);
-int close(int descriptor);
-int dup2(int old_descriptor, int new_descriptor);
-int mkdir(char *path);
-int rmdir(char *path);
-int unlink(char *path);
-int fork(void);
-int execve(char *path, char **arguments, char **environment);
-int waitpid(int process_id, int *status);
-int kill(int process_id, int signal_number);
-int getprocs(int *process_ids, int capacity);
-int sleep(int milliseconds);
-void exit(int status);
-char *malloc(int size);
-void free(char *pointer);
+/* Compatibility umbrella; new code should include the specific headers. */
+#include "stdio.h"
+#include "string.h"
+#include "unistd.h"
+#include "fcntl.h"
+#include "stdlib.h"
+#include "sys/stat.h"
+#include "kr32_printf.h"

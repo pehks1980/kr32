@@ -40,6 +40,7 @@
 .EQU O_EXCL,    0x02
 .EQU O_TRUNC,   0x04
 .EQU O_APPEND,  0x08
+.EQU O_DIRECTORY, 0x100
 .EQU MAX_BLOCKS, 48       ; Maximum number of blocks we can track
 .EQU BLOCK_ADDR,  0       ; Offset: starting address of the block (4 bytes)
 .EQU BLOCK_SIZE,  4       ; Offset: size of the block in bytes (4 bytes)
@@ -970,493 +971,554 @@ atoi_positive:
 0x00043A4A       RET
 
 is_quit:
-0x00043A4E       PUSH LR                          ; save return address
-0x00043A52       PUSH FP                          ; save caller's frame pointer
-0x00043A56       MOV FP SP                        ; set this function's frame pointer
-0x00043A5A       SUB SP SP 8                      ; reserve 8 bytes for function frame
-0x00043A5E       STW R1 [FP -4]                   ; store parameter 'command'
-0x00043A62       LI R1 string_literal_0           ; load string literal address
-0x00043A6A       STW R1 [FP -8]                   ; initialize local variable 'str'
-0x00043A6E       LDW R1 [FP -8]                   ; load local variable 'str'
-0x00043A72       PUSH R1                          ; save function argument Variable(name='str') on stack
-0x00043A76       LDW R1 [FP -4]                   ; load local variable 'command'
-0x00043A7A       PUSH R1                          ; save function argument Variable(name='command') on stack
-0x00043A7E       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00043A82       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00043A86       BL strcmp                        ; call function 'strcmp'
-0x00043A8E       ADD SP SP 8                      ; release temporary function arguments
-0x00043A92       LI R2 0                          ; load integer literal 0
-0x00043A9A       CMP R1 R2                        ; compare operands for condition '=='
-0x00043A9E       BEQ if_then_0                    ; take true branch when condition is true
-0x00043AA6       B if_end_1                       ; take false branch when condition is false
+;------------------------------
+; args:
+; char *command
+;
+; vars used:
+; const char *str
+;------------------------------
+; returns: bool
+;------------------------------
+0x00043A4E       PUSH LR
+0x00043A52       PUSH FP
+0x00043A56       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00043A5A       SUB SP SP 8                      ; reserve 8 bytes for local variables
+0x00043A5E       STW R1 [FP -4]                   ; R1 -> '*command'
+0x00043A62       LI R1 string_literal_0           ; string
+0x00043A6A       STW R1 [FP -8]                   ; R1 -> 'str'
+0x00043A6E       LDW R1 [FP -8]                   ; R1 <- 'str'
+0x00043A72       PUSH R1
+0x00043A76       LDW R1 [FP -4]                   ; R1 <- 'command'
+0x00043A7A       PUSH R1
+0x00043A7E       LDW R1 [SP + 4]                  ; R1 <- '*str'
+0x00043A82       LDW R2 [SP + 0]                  ; R2 <- '*command'
+0x00043A86       BL strcmp
+0x00043A8E       ADD SP SP 8
+0x00043A92       LI R2 0
+0x00043A9A       CMP R1 R2                        ; compare ==
+0x00043A9E       BEQ if_then_0                    ; true
+0x00043AA6       B if_end_1                       ; false
 if_then_0:
-0x00043AAE       LI R1 1                          ; load boolean literal 1
-0x00043AB6       CMP R1 R0                        ; normalize boolean value
-0x00043ABA       BNE bool_true_2                  ; nonzero boolean becomes true
-0x00043AC2       LI R1 0                          ; store false
+0x00043AAE       LI R1 1                          ; true
+0x00043AB6       CMP R1 R0                        ; test bool
+0x00043ABA       BNE bool_true_2                  ; true
+0x00043AC2       LI R1 0
 0x00043ACA       B bool_end_3
 bool_true_2:
-0x00043AD2       LI R1 1                          ; store true
+0x00043AD2       LI R1 1
 bool_end_3:
-0x00043ADA       MOV SP FP                        ; discard local stack frame
-0x00043ADE       POP FP                           ; restore caller's frame pointer
-0x00043AE2       POP LR                           ; restore return address
-0x00043AE6       RET                              ; return to caller
+0x00043ADA       MOV SP FP                        ; release the function's stack frame
+0x00043ADE       POP FP
+0x00043AE2       POP LR
+0x00043AE6       RET
 if_end_1:
-0x00043AEA       LI R1 0                          ; load boolean literal 0
-0x00043AF2       CMP R1 R0                        ; normalize boolean value
-0x00043AF6       BNE bool_true_4                  ; nonzero boolean becomes true
-0x00043AFE       LI R1 0                          ; store false
+0x00043AEA       LI R1 0                          ; false
+0x00043AF2       CMP R1 R0                        ; test bool
+0x00043AF6       BNE bool_true_4                  ; true
+0x00043AFE       LI R1 0
 0x00043B06       B bool_end_5
 bool_true_4:
-0x00043B0E       LI R1 1                          ; store true
+0x00043B0E       LI R1 1
 bool_end_5:
-0x00043B16       MOV SP FP                        ; discard local stack frame
-0x00043B1A       POP FP                           ; restore caller's frame pointer
-0x00043B1E       POP LR                           ; restore return address
-0x00043B22       RET                              ; return to caller
-0x00043B26       LI R1 0                          ; default return value
-0x00043B2E       MOV SP FP                        ; discard local stack frame
-0x00043B32       POP FP                           ; restore caller's frame pointer
-0x00043B36       POP LR                           ; restore return address
-0x00043B3A       RET                              ; return to caller
+0x00043B16       MOV SP FP                        ; release the function's stack frame
+0x00043B1A       POP FP
+0x00043B1E       POP LR
+0x00043B22       RET
+0x00043B26       LI R1 0                          ; default return
+0x00043B2E       MOV SP FP                        ; release the function's stack frame
+0x00043B32       POP FP
+0x00043B36       POP LR
+0x00043B3A       RET
 
 normalize_input:
-0x00043B3E       PUSH LR                          ; save return address
-0x00043B42       PUSH FP                          ; save caller's frame pointer
-0x00043B46       PUSH R5                          ; preserve caller's R5
-0x00043B4A       PUSH R6                          ; preserve caller's R6
-0x00043B4E       PUSH R7                          ; preserve caller's R7
-0x00043B52       MOV FP SP                        ; set this function's frame pointer
-0x00043B56       SUB SP SP 20                     ; reserve 20 bytes for function frame
-0x00043B5A       STW R1 [FP -4]                   ; store parameter 'buffer'
-0x00043B5E       STW R2 [FP -8]                   ; store parameter 'count'
-0x00043B62       LI R1 0                          ; load integer literal 0
-0x00043B6A       STW R1 [FP -12]                  ; store value in local variable 'read_position'
-0x00043B6E       LI R1 0                          ; load integer literal 0
-0x00043B76       STW R1 [FP -16]                  ; store value in local variable 'write_position'
+;------------------------------
+; args:
+; char *buffer
+; int count
+;
+; vars used:
+; int read_position
+; int write_position
+; char value
+;------------------------------
+; returns: void
+;------------------------------
+0x00043B3E       PUSH LR
+0x00043B42       PUSH FP
+0x00043B46       PUSH R5
+0x00043B4A       PUSH R6
+0x00043B4E       PUSH R7
+0x00043B52       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00043B56       SUB SP SP 20                     ; reserve 20 bytes for local variables
+0x00043B5A       STW R1 [FP -4]                   ; R1 -> '*buffer'
+0x00043B5E       STW R2 [FP -8]                   ; R2 -> 'count'
+0x00043B62       LI R1 0
+0x00043B6A       STW R1 [FP -12]                  ; R1 -> 'read_position'
+0x00043B6E       LI R1 0
+0x00043B76       STW R1 [FP -16]                  ; R1 -> 'write_position'
+; while (read_position < count)
+; counter: read_position
 while_start_6:
-0x00043B7A       LDW R1 [FP -12]                  ; load local variable 'read_position'
-0x00043B7E       LDW R2 [FP -8]                   ; load local variable 'count'
-0x00043B82       CMP R1 R2                        ; compare operands for condition '<'
-0x00043B86       BLT while_body_7                 ; take true branch when condition is true
-0x00043B8E       B while_end_8                    ; take false branch when condition is false
+0x00043B7A       LDW R1 [FP -12]                  ; R1 <- 'read_position'
+0x00043B7E       LDW R2 [FP -8]                   ; R2 <- 'count'
+0x00043B82       CMP R1 R2                        ; (read_position < count)
+0x00043B86       BLT while_body_7                 ; true
+0x00043B8E       B while_end_8                    ; false
 while_body_7:
-0x00043B96       LDW R7 [FP -12]                  ; load local variable 'read_position'
-0x00043B9A       LDW R6 [FP -4]                   ; load local variable 'buffer'
-0x00043B9E       ADD R6 R6 R7                     ; calculate array element address
-0x00043BA2       MOV R5 R6                        ; move array element address
-0x00043BA6       LDBS R1 [R5]                     ; load array element
-0x00043BAA       STB R1 [FP -17]                  ; store value in local variable 'value'
-0x00043BAE       LDBS R1 [FP -17]                 ; load local variable 'value'
-0x00043BB2       LI R2 8                          ; load integer literal 8
-0x00043BBA       CMP R1 R2                        ; compare operands for condition '=='
-0x00043BBE       BEQ if_then_9                    ; take true branch when condition is true
-0x00043BC6       B if_else_11                     ; take false branch when condition is false
+0x00043B96       LDW R7 [FP -12]                  ; R7 <- 'read_position'
+0x00043B9A       LDW R6 [FP -4]                   ; R6 <- 'buffer'
+0x00043B9E       ADD R6 R6 R7
+0x00043BA2       MOV R5 R6
+0x00043BA6       LDBS R1 [R5]                     ; R1 <- *buffer[read_position]
+0x00043BAA       STB R1 [FP -17]                  ; R1 -> 'value'
+0x00043BAE       LDBS R1 [FP -17]                 ; R1 <- 'value'
+0x00043BB2       LI R2 8
+0x00043BBA       CMP R1 R2                        ; compare ==
+0x00043BBE       BEQ if_then_9                    ; true
+0x00043BC6       B if_else_11                     ; false
 if_then_9:
-0x00043BCE       LDW R1 [FP -16]                  ; load local variable 'write_position'
-0x00043BD2       LI R2 0                          ; load integer literal 0
-0x00043BDA       CMP R1 R2                        ; compare operands for condition '>'
-0x00043BDE       BGT if_then_12                   ; take true branch when condition is true
-0x00043BE6       B if_end_13                      ; take false branch when condition is false
+0x00043BCE       LDW R1 [FP -16]                  ; R1 <- 'write_position'
+0x00043BD2       LI R2 0
+0x00043BDA       CMP R1 R2                        ; compare >
+0x00043BDE       BGT if_then_12                   ; true
+0x00043BE6       B if_end_13                      ; false
 if_then_12:
-0x00043BEE       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x00043BF2       LI R1 1                          ; load integer literal 1
+0x00043BEE       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x00043BF2       LI R1 1
 0x00043BFA       SUB R5 R5 R1                     ; calculate - expression
-0x00043BFE       MOV R1 R5                        ; move result to target register
-0x00043C02       STW R1 [FP -16]                  ; store value in local variable 'write_position'
+0x00043BFE       MOV R1 R5                        ; result
+0x00043C02       STW R1 [FP -16]                  ; R1 -> 'write_position'
 if_end_13:
 0x00043C06       B if_end_10                      ; skip the else branch
 if_else_11:
-0x00043C0E       LDBS R1 [FP -17]                 ; load local variable 'value'
-0x00043C12       LI R2 127                        ; load integer literal 127
-0x00043C1A       CMP R1 R2                        ; compare operands for condition '=='
-0x00043C1E       BEQ if_then_14                   ; take true branch when condition is true
-0x00043C26       B if_else_16                     ; take false branch when condition is false
+0x00043C0E       LDBS R1 [FP -17]                 ; R1 <- 'value'
+0x00043C12       LI R2 127
+0x00043C1A       CMP R1 R2                        ; compare ==
+0x00043C1E       BEQ if_then_14                   ; true
+0x00043C26       B if_else_16                     ; false
 if_then_14:
-0x00043C2E       LDW R1 [FP -16]                  ; load local variable 'write_position'
-0x00043C32       LI R2 0                          ; load integer literal 0
-0x00043C3A       CMP R1 R2                        ; compare operands for condition '>'
-0x00043C3E       BGT if_then_17                   ; take true branch when condition is true
-0x00043C46       B if_end_18                      ; take false branch when condition is false
+0x00043C2E       LDW R1 [FP -16]                  ; R1 <- 'write_position'
+0x00043C32       LI R2 0
+0x00043C3A       CMP R1 R2                        ; compare >
+0x00043C3E       BGT if_then_17                   ; true
+0x00043C46       B if_end_18                      ; false
 if_then_17:
-0x00043C4E       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x00043C52       LI R1 1                          ; load integer literal 1
+0x00043C4E       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x00043C52       LI R1 1
 0x00043C5A       SUB R5 R5 R1                     ; calculate - expression
-0x00043C5E       MOV R1 R5                        ; move result to target register
-0x00043C62       STW R1 [FP -16]                  ; store value in local variable 'write_position'
+0x00043C5E       MOV R1 R5                        ; result
+0x00043C62       STW R1 [FP -16]                  ; R1 -> 'write_position'
 if_end_18:
 0x00043C66       B if_end_15                      ; skip the else branch
 if_else_16:
-0x00043C6E       LDBS R1 [FP -17]                 ; load local variable 'value'
-0x00043C72       LI R2 10                         ; load character literal 10
-0x00043C7A       CMP R1 R2                        ; compare operands for condition '!='
-0x00043C7E       BNE if_then_19                   ; take true branch when condition is true
-0x00043C86       B if_end_20                      ; take false branch when condition is false
+0x00043C6E       LDBS R1 [FP -17]                 ; R1 <- 'value'
+0x00043C72       LI R2 10                         ; '\n'
+0x00043C7A       CMP R1 R2                        ; compare !=
+0x00043C7E       BNE if_then_19                   ; true
+0x00043C86       B if_end_20                      ; false
 if_then_19:
-0x00043C8E       LDBS R1 [FP -17]                 ; load local variable 'value'
-0x00043C92       LI R2 13                         ; load character literal 13
-0x00043C9A       CMP R1 R2                        ; compare operands for condition '!='
-0x00043C9E       BNE if_then_21                   ; take true branch when condition is true
-0x00043CA6       B if_end_22                      ; take false branch when condition is false
+0x00043C8E       LDBS R1 [FP -17]                 ; R1 <- 'value'
+0x00043C92       LI R2 13                         ; '\r'
+0x00043C9A       CMP R1 R2                        ; compare !=
+0x00043C9E       BNE if_then_21                   ; true
+0x00043CA6       B if_end_22                      ; false
 if_then_21:
-0x00043CAE       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x00043CB2       LDW R6 [FP -4]                   ; load local variable 'buffer'
-0x00043CB6       ADD R6 R6 R7                     ; calculate array element address
-0x00043CBA       MOV R5 R6                        ; move array element address
-0x00043CBE       LDBS R1 [FP -17]                 ; load local variable 'value'
-0x00043CC2       STB R1 [R5]                      ; store value in array element
-0x00043CC6       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x00043CCA       LI R1 1                          ; load integer literal 1
+0x00043CAE       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x00043CB2       LDW R6 [FP -4]                   ; R6 <- 'buffer'
+0x00043CB6       ADD R6 R6 R7
+0x00043CBA       MOV R5 R6
+0x00043CBE       LDBS R1 [FP -17]                 ; R1 <- 'value'
+0x00043CC2       STB R1 [R5]                      ; R1 -> *buffer[write_position]
+0x00043CC6       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x00043CCA       LI R1 1
 0x00043CD2       ADD R5 R5 R1                     ; calculate + expression
-0x00043CD6       MOV R1 R5                        ; move result to target register
-0x00043CDA       STW R1 [FP -16]                  ; store value in local variable 'write_position'
+0x00043CD6       MOV R1 R5                        ; result
+0x00043CDA       STW R1 [FP -16]                  ; R1 -> 'write_position'
 if_end_22:
 if_end_20:
 if_end_15:
 if_end_10:
-0x00043CDE       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x00043CE2       LI R1 1                          ; load integer literal 1
+0x00043CDE       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x00043CE2       LI R1 1
 0x00043CEA       ADD R5 R5 R1                     ; calculate + expression
-0x00043CEE       MOV R1 R5                        ; move result to target register
-0x00043CF2       STW R1 [FP -12]                  ; store value in local variable 'read_position'
-0x00043CF6       B while_start_6                  ; repeat the while condition
+0x00043CEE       MOV R1 R5                        ; result
+0x00043CF2       STW R1 [FP -12]                  ; counter 'read_position' <- R1
+0x00043CF6       B while_start_6                  ; loop
 while_end_8:
-0x00043CFE       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x00043D02       LDW R6 [FP -4]                   ; load local variable 'buffer'
-0x00043D06       ADD R6 R6 R7                     ; calculate array element address
-0x00043D0A       MOV R5 R6                        ; move array element address
-0x00043D0E       LI R1 0                          ; load integer literal 0
-0x00043D16       STB R1 [R5]                      ; store value in array element
-0x00043D1A       MOV SP FP                        ; discard local stack frame
-0x00043D1E       POP R7                           ; restore caller's R7
-0x00043D22       POP R6                           ; restore caller's R6
-0x00043D26       POP R5                           ; restore caller's R5
-0x00043D2A       POP FP                           ; restore caller's frame pointer
-0x00043D2E       POP LR                           ; restore return address
-0x00043D32       RET                              ; return to caller
+0x00043CFE       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x00043D02       LDW R6 [FP -4]                   ; R6 <- 'buffer'
+0x00043D06       ADD R6 R6 R7
+0x00043D0A       MOV R5 R6
+0x00043D0E       LI R1 0
+0x00043D16       STB R1 [R5]                      ; R1 -> *buffer[write_position]
+0x00043D1A       MOV SP FP                        ; release the function's stack frame
+0x00043D1E       POP R7
+0x00043D22       POP R6
+0x00043D26       POP R5
+0x00043D2A       POP FP
+0x00043D2E       POP LR
+0x00043D32       RET
 
 decode_escape:
-0x00043D36       PUSH LR                          ; save return address
-0x00043D3A       PUSH FP                          ; save caller's frame pointer
-0x00043D3E       MOV FP SP                        ; set this function's frame pointer
-0x00043D42       SUB SP SP 4                      ; reserve 4 bytes for function frame
-0x00043D46       STW R1 [FP -4]                   ; store parameter 'value'
-0x00043D4A       LDW R1 [FP -4]                   ; load local variable 'value'
-0x00043D4E       LI R2 110                        ; load character literal 110
-0x00043D56       CMP R1 R2                        ; compare operands for condition '=='
-0x00043D5A       BEQ if_then_23                   ; take true branch when condition is true
-0x00043D62       B if_end_24                      ; take false branch when condition is false
+;------------------------------
+; args:
+; int value
+;
+; vars used:
+; none
+;------------------------------
+; returns: int
+;------------------------------
+0x00043D36       PUSH LR
+0x00043D3A       PUSH FP
+0x00043D3E       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00043D42       SUB SP SP 4                      ; reserve 4 bytes for local variables
+0x00043D46       STW R1 [FP -4]                   ; R1 -> 'value'
+0x00043D4A       LDW R1 [FP -4]                   ; R1 <- 'value'
+0x00043D4E       LI R2 110                        ; 'n'
+0x00043D56       CMP R1 R2                        ; compare ==
+0x00043D5A       BEQ if_then_23                   ; true
+0x00043D62       B if_end_24                      ; false
 if_then_23:
-0x00043D6A       LI R1 10                         ; load character literal 10
-0x00043D72       MOV SP FP                        ; discard local stack frame
-0x00043D76       POP FP                           ; restore caller's frame pointer
-0x00043D7A       POP LR                           ; restore return address
-0x00043D7E       RET                              ; return to caller
+0x00043D6A       LI R1 10                         ; '\n'
+0x00043D72       MOV SP FP                        ; release the function's stack frame
+0x00043D76       POP FP
+0x00043D7A       POP LR
+0x00043D7E       RET
 if_end_24:
-0x00043D82       LDW R1 [FP -4]                   ; load local variable 'value'
-0x00043D86       LI R2 114                        ; load character literal 114
-0x00043D8E       CMP R1 R2                        ; compare operands for condition '=='
-0x00043D92       BEQ if_then_25                   ; take true branch when condition is true
-0x00043D9A       B if_end_26                      ; take false branch when condition is false
+0x00043D82       LDW R1 [FP -4]                   ; R1 <- 'value'
+0x00043D86       LI R2 114                        ; 'r'
+0x00043D8E       CMP R1 R2                        ; compare ==
+0x00043D92       BEQ if_then_25                   ; true
+0x00043D9A       B if_end_26                      ; false
 if_then_25:
-0x00043DA2       LI R1 13                         ; load character literal 13
-0x00043DAA       MOV SP FP                        ; discard local stack frame
-0x00043DAE       POP FP                           ; restore caller's frame pointer
-0x00043DB2       POP LR                           ; restore return address
-0x00043DB6       RET                              ; return to caller
+0x00043DA2       LI R1 13                         ; '\r'
+0x00043DAA       MOV SP FP                        ; release the function's stack frame
+0x00043DAE       POP FP
+0x00043DB2       POP LR
+0x00043DB6       RET
 if_end_26:
-0x00043DBA       LDW R1 [FP -4]                   ; load local variable 'value'
-0x00043DBE       LI R2 116                        ; load character literal 116
-0x00043DC6       CMP R1 R2                        ; compare operands for condition '=='
-0x00043DCA       BEQ if_then_27                   ; take true branch when condition is true
-0x00043DD2       B if_end_28                      ; take false branch when condition is false
+0x00043DBA       LDW R1 [FP -4]                   ; R1 <- 'value'
+0x00043DBE       LI R2 116                        ; 't'
+0x00043DC6       CMP R1 R2                        ; compare ==
+0x00043DCA       BEQ if_then_27                   ; true
+0x00043DD2       B if_end_28                      ; false
 if_then_27:
-0x00043DDA       LI R1 9                          ; load character literal 9
-0x00043DE2       MOV SP FP                        ; discard local stack frame
-0x00043DE6       POP FP                           ; restore caller's frame pointer
-0x00043DEA       POP LR                           ; restore return address
-0x00043DEE       RET                              ; return to caller
+0x00043DDA       LI R1 9                          ; '\t'
+0x00043DE2       MOV SP FP                        ; release the function's stack frame
+0x00043DE6       POP FP
+0x00043DEA       POP LR
+0x00043DEE       RET
 if_end_28:
-0x00043DF2       LDW R1 [FP -4]                   ; load local variable 'value'
-0x00043DF6       MOV SP FP                        ; discard local stack frame
-0x00043DFA       POP FP                           ; restore caller's frame pointer
-0x00043DFE       POP LR                           ; restore return address
-0x00043E02       RET                              ; return to caller
-0x00043E06       LI R1 0                          ; default return value
-0x00043E0E       MOV SP FP                        ; discard local stack frame
-0x00043E12       POP FP                           ; restore caller's frame pointer
-0x00043E16       POP LR                           ; restore return address
-0x00043E1A       RET                              ; return to caller
+0x00043DF2       LDW R1 [FP -4]                   ; R1 <- 'value'
+0x00043DF6       MOV SP FP                        ; release the function's stack frame
+0x00043DFA       POP FP
+0x00043DFE       POP LR
+0x00043E02       RET
+0x00043E06       LI R1 0                          ; default return
+0x00043E0E       MOV SP FP                        ; release the function's stack frame
+0x00043E12       POP FP
+0x00043E16       POP LR
+0x00043E1A       RET
 
 start_argument:
-0x00043E1E       PUSH LR                          ; save return address
-0x00043E22       PUSH FP                          ; save caller's frame pointer
-0x00043E26       PUSH R5                          ; preserve caller's R5
-0x00043E2A       PUSH R6                          ; preserve caller's R6
-0x00043E2E       PUSH R7                          ; preserve caller's R7
-0x00043E32       PUSH R8                          ; preserve caller's R8
-0x00043E36       MOV FP SP                        ; set this function's frame pointer
-0x00043E3A       SUB SP SP 16                     ; reserve 16 bytes for function frame
-0x00043E3E       STW R1 [FP -4]                   ; store parameter 'line'
-0x00043E42       STW R2 [FP -8]                   ; store parameter 'arguments'
-0x00043E46       STW R3 [FP -12]                  ; store parameter 'write_position'
-0x00043E4A       STW R4 [FP -16]                  ; store parameter 'argument_count'
-0x00043E4E       LDW R8 [FP -16]                  ; load local variable 'argument_count'
-0x00043E52       LDW R7 [R8]                      ; load value through pointer
-0x00043E56       LDW R6 [FP -8]                   ; load local variable 'arguments'
-0x00043E5A       LI R8 4                          ; load array element size
-0x00043E62       MUL R7 R7 R8                     ; scale array index
-0x00043E66       ADD R6 R6 R7                     ; calculate array element address
-0x00043E6A       MOV R5 R6                        ; move array element address
-0x00043E6E       LDW R7 [FP -12]                  ; load local variable 'write_position'
-0x00043E72       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00043E76       ADD R6 R6 R7                     ; calculate array element address
-0x00043E7A       MOV R1 R6                        ; move array element address
-0x00043E7E       STW R1 [R5]                      ; store value in array element
-0x00043E82       LDW R5 [FP -16]                  ; load local variable 'argument_count'
-0x00043E86       LDW R7 [FP -16]                  ; load local variable 'argument_count'
-0x00043E8A       LDW R6 [R7]                      ; load value through pointer
-0x00043E8E       LI R1 1                          ; load integer literal 1
+;------------------------------
+; args:
+; char *line
+; char **arguments
+; int write_position
+; int *argument_count
+;
+; vars used:
+; none
+;------------------------------
+; returns: void
+;------------------------------
+0x00043E1E       PUSH LR
+0x00043E22       PUSH FP
+0x00043E26       PUSH R5
+0x00043E2A       PUSH R6
+0x00043E2E       PUSH R7
+0x00043E32       PUSH R8
+0x00043E36       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00043E3A       SUB SP SP 16                     ; reserve 16 bytes for local variables
+0x00043E3E       STW R1 [FP -4]                   ; R1 -> '*line'
+0x00043E42       STW R2 [FP -8]                   ; R2 -> '**arguments'
+0x00043E46       STW R3 [FP -12]                  ; R3 -> 'write_position'
+0x00043E4A       STW R4 [FP -16]                  ; R4 -> '*argument_count'
+0x00043E4E       LDW R8 [FP -16]                  ; R8 <- 'argument_count'
+0x00043E52       LDW R7 [R8]                      ; R7 <- *'*argument_count'
+0x00043E56       LDW R6 [FP -8]                   ; R6 <- 'arguments'
+0x00043E5A       LI R8 4
+0x00043E62       MUL R7 R7 R8
+0x00043E66       ADD R6 R6 R7
+0x00043E6A       MOV R5 R6
+0x00043E6E       LDW R7 [FP -12]                  ; R7 <- 'write_position'
+0x00043E72       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00043E76       ADD R6 R6 R7
+0x00043E7A       MOV R1 R6
+0x00043E7E       STW R1 [R5]                      ; R1 -> **arguments[*argument_count]
+0x00043E82       LDW R5 [FP -16]                  ; R5 <- 'argument_count'
+0x00043E86       LDW R7 [FP -16]                  ; R7 <- 'argument_count'
+0x00043E8A       LDW R6 [R7]                      ; R6 <- *'*argument_count'
+0x00043E8E       LI R1 1
 0x00043E96       ADD R6 R6 R1                     ; calculate + expression
-0x00043E9A       MOV R1 R6                        ; move result to target register
-0x00043E9E       STW R1 [R5]                      ; store value through pointer
-0x00043EA2       MOV SP FP                        ; discard local stack frame
-0x00043EA6       POP R8                           ; restore caller's R8
-0x00043EAA       POP R7                           ; restore caller's R7
-0x00043EAE       POP R6                           ; restore caller's R6
-0x00043EB2       POP R5                           ; restore caller's R5
-0x00043EB6       POP FP                           ; restore caller's frame pointer
-0x00043EBA       POP LR                           ; restore return address
-0x00043EBE       RET                              ; return to caller
+0x00043E9A       MOV R1 R6                        ; result
+0x00043E9E       STW R1 [R5]                      ; R1 -> *'*argument_count'
+0x00043EA2       MOV SP FP                        ; release the function's stack frame
+0x00043EA6       POP R8
+0x00043EAA       POP R7
+0x00043EAE       POP R6
+0x00043EB2       POP R5
+0x00043EB6       POP FP
+0x00043EBA       POP LR
+0x00043EBE       RET
 
 parse_command:
-0x00043EC2       PUSH LR                          ; save return address
-0x00043EC6       PUSH FP                          ; save caller's frame pointer
-0x00043ECA       PUSH R5                          ; preserve caller's R5
-0x00043ECE       PUSH R6                          ; preserve caller's R6
-0x00043ED2       PUSH R7                          ; preserve caller's R7
-0x00043ED6       PUSH R8                          ; preserve caller's R8
-0x00043EDA       MOV FP SP                        ; set this function's frame pointer
-0x00043EDE       SUB SP SP 36                     ; reserve 36 bytes for function frame
-0x00043EE2       STW R1 [FP -4]                   ; store parameter 'line'
-0x00043EE6       STW R2 [FP -8]                   ; store parameter 'arguments'
-0x00043EEA       LI R1 0                          ; load integer literal 0
-0x00043EF2       STW R1 [FP -12]                  ; store value in local variable 'read_position'
-0x00043EF6       LI R1 0                          ; load integer literal 0
-0x00043EFE       STW R1 [FP -16]                  ; store value in local variable 'write_position'
-0x00043F02       LI R1 0                          ; load integer literal 0
-0x00043F0A       STW R1 [FP -20]                  ; store value in local variable 'argument_count'
-0x00043F0E       LI R1 0                          ; load integer literal 0
-0x00043F16       STW R1 [FP -24]                  ; store value in local variable 'quote'
-0x00043F1A       LI R1 1                          ; load boolean literal 1
-0x00043F22       CMP R1 R0                        ; normalize boolean value
-0x00043F26       BNE bool_true_29                 ; nonzero boolean becomes true
-0x00043F2E       LI R1 0                          ; store false
+;------------------------------
+; args:
+; char *line
+; char **arguments
+;
+; vars used:
+; int read_position
+; int write_position
+; int argument_count
+; int quote
+; bool active
+; int value
+; bool in_argument
+;------------------------------
+; returns: void
+;------------------------------
+0x00043EC2       PUSH LR
+0x00043EC6       PUSH FP
+0x00043ECA       PUSH R5
+0x00043ECE       PUSH R6
+0x00043ED2       PUSH R7
+0x00043ED6       PUSH R8
+0x00043EDA       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00043EDE       SUB SP SP 36                     ; reserve 36 bytes for local variables
+0x00043EE2       STW R1 [FP -4]                   ; R1 -> '*line'
+0x00043EE6       STW R2 [FP -8]                   ; R2 -> '**arguments'
+0x00043EEA       LI R1 0
+0x00043EF2       STW R1 [FP -12]                  ; R1 -> 'read_position'
+0x00043EF6       LI R1 0
+0x00043EFE       STW R1 [FP -16]                  ; R1 -> 'write_position'
+0x00043F02       LI R1 0
+0x00043F0A       STW R1 [FP -20]                  ; R1 -> 'argument_count'
+0x00043F0E       LI R1 0
+0x00043F16       STW R1 [FP -24]                  ; R1 -> 'quote'
+0x00043F1A       LI R1 1                          ; true
+0x00043F22       CMP R1 R0                        ; test bool
+0x00043F26       BNE bool_true_29                 ; true
+0x00043F2E       LI R1 0
 0x00043F36       B bool_end_30
 bool_true_29:
-0x00043F3E       LI R1 1                          ; store true
+0x00043F3E       LI R1 1
 bool_end_30:
-0x00043F46       STW R1 [FP -28]                  ; store value in local variable 'active'
-0x00043F4A       LI R1 0                          ; load boolean literal 0
-0x00043F52       CMP R1 R0                        ; normalize boolean value
-0x00043F56       BNE bool_true_31                 ; nonzero boolean becomes true
-0x00043F5E       LI R1 0                          ; store false
+0x00043F46       STW R1 [FP -28]                  ; R1 -> 'active'
+0x00043F4A       LI R1 0                          ; false
+0x00043F52       CMP R1 R0                        ; test bool
+0x00043F56       BNE bool_true_31                 ; true
+0x00043F5E       LI R1 0
 0x00043F66       B bool_end_32
 bool_true_31:
-0x00043F6E       LI R1 1                          ; store true
+0x00043F6E       LI R1 1
 bool_end_32:
-0x00043F76       STW R1 [FP -36]                  ; store value in local variable 'in_argument'
+0x00043F76       STW R1 [FP -36]                  ; R1 -> 'in_argument'
+; while active
 while_start_33:
-0x00043F7A       LDW R1 [FP -28]                  ; load local variable 'active'
-0x00043F7E       CMP R1 R0                        ; check whether condition is nonzero
-0x00043F82       BNE while_body_34                ; take true branch when condition is true
-0x00043F8A       B while_end_35                   ; take false branch when condition is false
+0x00043F7A       LDW R1 [FP -28]                  ; R1 <- 'active'
+0x00043F7E       CMP R1 R0                        ; active
+0x00043F82       BNE while_body_34                ; true
+0x00043F8A       B while_end_35                   ; false
 while_body_34:
-0x00043F92       LDW R7 [FP -12]                  ; load local variable 'read_position'
-0x00043F96       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00043F9A       ADD R6 R6 R7                     ; calculate array element address
-0x00043F9E       MOV R5 R6                        ; move array element address
-0x00043FA2       LDBS R1 [R5]                     ; load array element
-0x00043FA6       STW R1 [FP -32]                  ; store value in local variable 'value'
-0x00043FAA       LDW R1 [FP -32]                  ; load local variable 'value'
-0x00043FAE       LI R2 0                          ; load integer literal 0
-0x00043FB6       CMP R1 R2                        ; compare operands for condition '=='
-0x00043FBA       BEQ if_then_36                   ; take true branch when condition is true
-0x00043FC2       B if_else_38                     ; take false branch when condition is false
+0x00043F92       LDW R7 [FP -12]                  ; R7 <- 'read_position'
+0x00043F96       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00043F9A       ADD R6 R6 R7
+0x00043F9E       MOV R5 R6
+0x00043FA2       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x00043FA6       STW R1 [FP -32]                  ; R1 -> 'value'
+0x00043FAA       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x00043FAE       LI R2 0
+0x00043FB6       CMP R1 R2                        ; compare ==
+0x00043FBA       BEQ if_then_36                   ; true
+0x00043FC2       B if_else_38                     ; false
 if_then_36:
-0x00043FCA       LI R1 0                          ; load boolean literal 0
-0x00043FD2       CMP R1 R0                        ; normalize boolean value
-0x00043FD6       BNE bool_true_39                 ; nonzero boolean becomes true
-0x00043FDE       LI R1 0                          ; store false
+0x00043FCA       LI R1 0                          ; false
+0x00043FD2       CMP R1 R0                        ; test bool
+0x00043FD6       BNE bool_true_39                 ; true
+0x00043FDE       LI R1 0
 0x00043FE6       B bool_end_40
 bool_true_39:
-0x00043FEE       LI R1 1                          ; store true
+0x00043FEE       LI R1 1
 bool_end_40:
-0x00043FF6       STW R1 [FP -28]                  ; store value in local variable 'active'
+0x00043FF6       STW R1 [FP -28]                  ; R1 -> 'active'
 0x00043FFA       B if_end_37                      ; skip the else branch
 if_else_38:
-0x00044002       LDW R1 [FP -20]                  ; load local variable 'argument_count'
-0x00044006       LI R2 8                          ; load integer literal 8
-0x0004400E       CMP R1 R2                        ; compare operands for condition '>='
-0x00044012       BGE if_then_41                   ; take true branch when condition is true
-0x0004401A       B if_else_43                     ; take false branch when condition is false
+0x00044002       LDW R1 [FP -20]                  ; R1 <- 'argument_count'
+0x00044006       LI R2 8
+0x0004400E       CMP R1 R2                        ; compare >=
+0x00044012       BGE if_then_41                   ; true
+0x0004401A       B if_else_43                     ; false
 if_then_41:
-0x00044022       LI R1 0                          ; load boolean literal 0
-0x0004402A       CMP R1 R0                        ; normalize boolean value
-0x0004402E       BNE bool_true_44                 ; nonzero boolean becomes true
-0x00044036       LI R1 0                          ; store false
+0x00044022       LI R1 0                          ; false
+0x0004402A       CMP R1 R0                        ; test bool
+0x0004402E       BNE bool_true_44                 ; true
+0x00044036       LI R1 0
 0x0004403E       B bool_end_45
 bool_true_44:
-0x00044046       LI R1 1                          ; store true
+0x00044046       LI R1 1
 bool_end_45:
-0x0004404E       STW R1 [FP -28]                  ; store value in local variable 'active'
+0x0004404E       STW R1 [FP -28]                  ; R1 -> 'active'
 0x00044052       B if_end_42                      ; skip the else branch
 if_else_43:
-0x0004405A       LDW R1 [FP -24]                  ; load local variable 'quote'
-0x0004405E       LI R2 0                          ; load integer literal 0
-0x00044066       CMP R1 R2                        ; compare operands for condition '!='
-0x0004406A       BNE if_then_46                   ; take true branch when condition is true
-0x00044072       B if_else_48                     ; take false branch when condition is false
+0x0004405A       LDW R1 [FP -24]                  ; R1 <- 'quote'
+0x0004405E       LI R2 0
+0x00044066       CMP R1 R2                        ; compare !=
+0x0004406A       BNE if_then_46                   ; true
+0x00044072       B if_else_48                     ; false
 if_then_46:
-0x0004407A       LDW R1 [FP -32]                  ; load local variable 'value'
-0x0004407E       LDW R2 [FP -24]                  ; load local variable 'quote'
-0x00044082       CMP R1 R2                        ; compare operands for condition '=='
-0x00044086       BEQ if_then_49                   ; take true branch when condition is true
-0x0004408E       B if_else_51                     ; take false branch when condition is false
+0x0004407A       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x0004407E       LDW R2 [FP -24]                  ; R2 <- 'quote'
+0x00044082       CMP R1 R2                        ; compare ==
+0x00044086       BEQ if_then_49                   ; true
+0x0004408E       B if_else_51                     ; false
 if_then_49:
-0x00044096       LI R1 0                          ; load integer literal 0
-0x0004409E       STW R1 [FP -24]                  ; store value in local variable 'quote'
-0x000440A2       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000440A6       LI R1 1                          ; load integer literal 1
+0x00044096       LI R1 0
+0x0004409E       STW R1 [FP -24]                  ; R1 -> 'quote'
+0x000440A2       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000440A6       LI R1 1
 0x000440AE       ADD R5 R5 R1                     ; calculate + expression
-0x000440B2       MOV R1 R5                        ; move result to target register
-0x000440B6       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x000440B2       MOV R1 R5                        ; result
+0x000440B6       STW R1 [FP -12]                  ; R1 -> 'read_position'
 0x000440BA       B if_end_50                      ; skip the else branch
 if_else_51:
-0x000440C2       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000440C6       LI R2 92                         ; load character literal 92
-0x000440CE       CMP R1 R2                        ; compare operands for condition '=='
-0x000440D2       BEQ if_then_52                   ; take true branch when condition is true
-0x000440DA       B if_else_54                     ; take false branch when condition is false
+0x000440C2       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000440C6       LI R2 92                         ; '\\'
+0x000440CE       CMP R1 R2                        ; compare ==
+0x000440D2       BEQ if_then_52                   ; true
+0x000440DA       B if_else_54                     ; false
 if_then_52:
-0x000440E2       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000440E6       LI R1 1                          ; load integer literal 1
+0x000440E2       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000440E6       LI R1 1
 0x000440EE       ADD R5 R5 R1                     ; calculate + expression
-0x000440F2       MOV R1 R5                        ; move result to target register
-0x000440F6       STW R1 [FP -12]                  ; store value in local variable 'read_position'
-0x000440FA       LDW R7 [FP -12]                  ; load local variable 'read_position'
-0x000440FE       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00044102       ADD R6 R6 R7                     ; calculate array element address
-0x00044106       MOV R5 R6                        ; move array element address
-0x0004410A       LDBS R1 [R5]                     ; load array element
-0x0004410E       STW R1 [FP -32]                  ; store value in local variable 'value'
-0x00044112       LDW R1 [FP -32]                  ; load local variable 'value'
-0x00044116       LI R2 0                          ; load integer literal 0
-0x0004411E       CMP R1 R2                        ; compare operands for condition '=='
-0x00044122       BEQ if_then_55                   ; take true branch when condition is true
-0x0004412A       B if_else_57                     ; take false branch when condition is false
+0x000440F2       MOV R1 R5                        ; result
+0x000440F6       STW R1 [FP -12]                  ; R1 -> 'read_position'
+0x000440FA       LDW R7 [FP -12]                  ; R7 <- 'read_position'
+0x000440FE       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00044102       ADD R6 R6 R7
+0x00044106       MOV R5 R6
+0x0004410A       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x0004410E       STW R1 [FP -32]                  ; R1 -> 'value'
+0x00044112       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x00044116       LI R2 0
+0x0004411E       CMP R1 R2                        ; compare ==
+0x00044122       BEQ if_then_55                   ; true
+0x0004412A       B if_else_57                     ; false
 if_then_55:
-0x00044132       LI R1 0                          ; load boolean literal 0
-0x0004413A       CMP R1 R0                        ; normalize boolean value
-0x0004413E       BNE bool_true_58                 ; nonzero boolean becomes true
-0x00044146       LI R1 0                          ; store false
+0x00044132       LI R1 0                          ; false
+0x0004413A       CMP R1 R0                        ; test bool
+0x0004413E       BNE bool_true_58                 ; true
+0x00044146       LI R1 0
 0x0004414E       B bool_end_59
 bool_true_58:
-0x00044156       LI R1 1                          ; store true
+0x00044156       LI R1 1
 bool_end_59:
-0x0004415E       STW R1 [FP -28]                  ; store value in local variable 'active'
+0x0004415E       STW R1 [FP -28]                  ; R1 -> 'active'
 0x00044162       B if_end_56                      ; skip the else branch
 if_else_57:
-0x0004416A       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x0004416E       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00044172       ADD R6 R6 R7                     ; calculate array element address
-0x00044176       MOV R5 R6                        ; move array element address
-0x0004417A       LDW R1 [FP -32]                  ; load local variable 'value'
-0x0004417E       PUSH R1                          ; save function argument Variable(name='value') on stack
-0x00044182       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00044186       BL decode_escape                 ; call function 'decode_escape'
-0x0004418E       ADD SP SP 4                      ; release temporary function arguments
-0x00044192       STB R1 [R5]                      ; store value in array element
-0x00044196       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x0004419A       LI R1 1                          ; load integer literal 1
+0x0004416A       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x0004416E       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00044172       ADD R6 R6 R7
+0x00044176       MOV R5 R6
+0x0004417A       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x0004417E       PUSH R1
+0x00044182       LDW R1 [SP + 0]                  ; R1 <- 'value'
+0x00044186       BL decode_escape
+0x0004418E       ADD SP SP 4
+0x00044192       STB R1 [R5]                      ; R1 -> *line[write_position]
+0x00044196       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x0004419A       LI R1 1
 0x000441A2       ADD R5 R5 R1                     ; calculate + expression
-0x000441A6       MOV R1 R5                        ; move result to target register
-0x000441AA       STW R1 [FP -16]                  ; store value in local variable 'write_position'
-0x000441AE       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000441B2       LI R1 1                          ; load integer literal 1
+0x000441A6       MOV R1 R5                        ; result
+0x000441AA       STW R1 [FP -16]                  ; R1 -> 'write_position'
+0x000441AE       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000441B2       LI R1 1
 0x000441BA       ADD R5 R5 R1                     ; calculate + expression
-0x000441BE       MOV R1 R5                        ; move result to target register
-0x000441C2       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x000441BE       MOV R1 R5                        ; result
+0x000441C2       STW R1 [FP -12]                  ; R1 -> 'read_position'
 if_end_56:
 0x000441C6       B if_end_53                      ; skip the else branch
 if_else_54:
-0x000441CE       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x000441D2       LDW R6 [FP -4]                   ; load local variable 'line'
-0x000441D6       ADD R6 R6 R7                     ; calculate array element address
-0x000441DA       MOV R5 R6                        ; move array element address
-0x000441DE       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000441E2       STB R1 [R5]                      ; store value in array element
-0x000441E6       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x000441EA       LI R1 1                          ; load integer literal 1
+0x000441CE       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x000441D2       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x000441D6       ADD R6 R6 R7
+0x000441DA       MOV R5 R6
+0x000441DE       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000441E2       STB R1 [R5]                      ; R1 -> *line[write_position]
+0x000441E6       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x000441EA       LI R1 1
 0x000441F2       ADD R5 R5 R1                     ; calculate + expression
-0x000441F6       MOV R1 R5                        ; move result to target register
-0x000441FA       STW R1 [FP -16]                  ; store value in local variable 'write_position'
-0x000441FE       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x00044202       LI R1 1                          ; load integer literal 1
+0x000441F6       MOV R1 R5                        ; result
+0x000441FA       STW R1 [FP -16]                  ; R1 -> 'write_position'
+0x000441FE       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x00044202       LI R1 1
 0x0004420A       ADD R5 R5 R1                     ; calculate + expression
-0x0004420E       MOV R1 R5                        ; move result to target register
-0x00044212       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x0004420E       MOV R1 R5                        ; result
+0x00044212       STW R1 [FP -12]                  ; R1 -> 'read_position'
 if_end_53:
 if_end_50:
 0x00044216       B if_end_47                      ; skip the else branch
 if_else_48:
-0x0004421E       LDW R1 [FP -32]                  ; load local variable 'value'
-0x00044222       LI R2 32                         ; load character literal 32
-0x0004422A       CMP R1 R2                        ; compare operands for condition '=='
-0x0004422E       BEQ if_then_60                   ; take true branch when condition is true
-0x00044236       B if_else_62                     ; take false branch when condition is false
+0x0004421E       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x00044222       LI R2 32                         ; ' '
+0x0004422A       CMP R1 R2                        ; compare ==
+0x0004422E       BEQ if_then_60                   ; true
+0x00044236       B if_else_62                     ; false
 if_then_60:
-0x0004423E       LDW R1 [FP -36]                  ; load local variable 'in_argument'
-0x00044242       CMP R1 R0                        ; check whether condition is nonzero
-0x00044246       BNE if_then_63                   ; take true branch when condition is true
-0x0004424E       B if_end_64                      ; take false branch when condition is false
+0x0004423E       LDW R1 [FP -36]                  ; R1 <- 'in_argument'
+0x00044242       CMP R1 R0                        ; test condition
+0x00044246       BNE if_then_63                   ; true
+0x0004424E       B if_end_64                      ; false
 if_then_63:
-0x00044256       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x0004425A       LDW R6 [FP -4]                   ; load local variable 'line'
-0x0004425E       ADD R6 R6 R7                     ; calculate array element address
-0x00044262       MOV R5 R6                        ; move array element address
-0x00044266       LI R1 0                          ; load integer literal 0
-0x0004426E       STB R1 [R5]                      ; store value in array element
-0x00044272       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x00044276       LI R1 1                          ; load integer literal 1
+0x00044256       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x0004425A       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x0004425E       ADD R6 R6 R7
+0x00044262       MOV R5 R6
+0x00044266       LI R1 0
+0x0004426E       STB R1 [R5]                      ; R1 -> *line[write_position]
+0x00044272       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x00044276       LI R1 1
 0x0004427E       ADD R5 R5 R1                     ; calculate + expression
-0x00044282       MOV R1 R5                        ; move result to target register
-0x00044286       STW R1 [FP -16]                  ; store value in local variable 'write_position'
-0x0004428A       LI R1 0                          ; load boolean literal 0
-0x00044292       CMP R1 R0                        ; normalize boolean value
-0x00044296       BNE bool_true_65                 ; nonzero boolean becomes true
-0x0004429E       LI R1 0                          ; store false
+0x00044282       MOV R1 R5                        ; result
+0x00044286       STW R1 [FP -16]                  ; R1 -> 'write_position'
+0x0004428A       LI R1 0                          ; false
+0x00044292       CMP R1 R0                        ; test bool
+0x00044296       BNE bool_true_65                 ; true
+0x0004429E       LI R1 0
 0x000442A6       B bool_end_66
 bool_true_65:
-0x000442AE       LI R1 1                          ; store true
+0x000442AE       LI R1 1
 bool_end_66:
-0x000442B6       STW R1 [FP -36]                  ; store value in local variable 'in_argument'
+0x000442B6       STW R1 [FP -36]                  ; R1 -> 'in_argument'
 if_end_64:
-0x000442BA       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000442BE       LI R1 1                          ; load integer literal 1
+0x000442BA       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000442BE       LI R1 1
 0x000442C6       ADD R5 R5 R1                     ; calculate + expression
-0x000442CA       MOV R1 R5                        ; move result to target register
-0x000442CE       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x000442CA       MOV R1 R5                        ; result
+0x000442CE       STW R1 [FP -12]                  ; R1 -> 'read_position'
 0x000442D2       B if_end_61                      ; skip the else branch
 if_else_62:
-0x000442DA       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000442DE       LI R2 34                         ; load character literal 34
-0x000442E6       CMP R1 R2                        ; compare operands for condition '=='
-0x000442EA       BEQ if_then_67                   ; take true branch when condition is true
-0x000442F2       B if_else_69                     ; take false branch when condition is false
+0x000442DA       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000442DE       LI R2 34                         ; '"'
+0x000442E6       CMP R1 R2                        ; compare ==
+0x000442EA       BEQ if_then_67                   ; true
+0x000442F2       B if_else_69                     ; false
 if_then_67:
-0x000442FA       LDW R1 [FP -36]                  ; load local variable 'in_argument'
+0x000442FA       LDW R1 [FP -36]                  ; R1 <- 'in_argument'
 0x000442FE       CMP R1 R0                        ; test boolean operand
 0x00044302       BEQ not_false_72                 ; zero becomes true
 0x0004430A       LI R1 0                          ; nonzero becomes false
@@ -1464,51 +1526,51 @@ if_then_67:
 not_false_72:
 0x0004431A       LI R1 1                          ; zero becomes true
 not_end_73:
-0x00044322       CMP R1 R0                        ; check whether condition is nonzero
-0x00044326       BNE if_then_70                   ; take true branch when condition is true
-0x0004432E       B if_end_71                      ; take false branch when condition is false
+0x00044322       CMP R1 R0                        ; test condition
+0x00044326       BNE if_then_70                   ; true
+0x0004432E       B if_end_71                      ; false
 if_then_70:
-0x00044336       LDW R1 [FP -4]                   ; load local variable 'line'
-0x0004433A       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x0004433E       LDW R1 [FP -8]                   ; load local variable 'arguments'
-0x00044342       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x00044346       LDW R1 [FP -16]                  ; load local variable 'write_position'
-0x0004434A       PUSH R1                          ; save function argument Variable(name='write_position') on stack
-0x0004434E       LI R1 -20                        ; load local variable frame offset
-0x00044356       ADD R1 FP R1                     ; calculate local variable address
-0x0004435A       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='argument_count')) on stack
-0x0004435E       LDW R1 [SP + 12]                 ; pass argument 1 in R1
-0x00044362       LDW R2 [SP + 8]                  ; pass argument 2 in R2
-0x00044366       LDW R3 [SP + 4]                  ; pass argument 3 in R3
-0x0004436A       LDW R4 [SP + 0]                  ; pass argument 4 in R4
-0x0004436E       BL start_argument                ; call function 'start_argument'
-0x00044376       ADD SP SP 16                     ; release temporary function arguments
-0x0004437A       LI R1 1                          ; load boolean literal 1
-0x00044382       CMP R1 R0                        ; normalize boolean value
-0x00044386       BNE bool_true_74                 ; nonzero boolean becomes true
-0x0004438E       LI R1 0                          ; store false
+0x00044336       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x0004433A       PUSH R1
+0x0004433E       LDW R1 [FP -8]                   ; R1 <- 'arguments'
+0x00044342       PUSH R1
+0x00044346       LDW R1 [FP -16]                  ; R1 <- 'write_position'
+0x0004434A       PUSH R1
+0x0004434E       LI R1 -20                        ; &'argument_count'
+0x00044356       ADD R1 FP R1
+0x0004435A       PUSH R1
+0x0004435E       LDW R1 [SP + 12]                 ; R1 <- '*line'
+0x00044362       LDW R2 [SP + 8]                  ; R2 <- '**arguments'
+0x00044366       LDW R3 [SP + 4]                  ; R3 <- 'write_position'
+0x0004436A       LDW R4 [SP + 0]                  ; R4 <- &'argument_count'
+0x0004436E       BL start_argument
+0x00044376       ADD SP SP 16
+0x0004437A       LI R1 1                          ; true
+0x00044382       CMP R1 R0                        ; test bool
+0x00044386       BNE bool_true_74                 ; true
+0x0004438E       LI R1 0
 0x00044396       B bool_end_75
 bool_true_74:
-0x0004439E       LI R1 1                          ; store true
+0x0004439E       LI R1 1
 bool_end_75:
-0x000443A6       STW R1 [FP -36]                  ; store value in local variable 'in_argument'
+0x000443A6       STW R1 [FP -36]                  ; R1 -> 'in_argument'
 if_end_71:
-0x000443AA       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000443AE       STW R1 [FP -24]                  ; store value in local variable 'quote'
-0x000443B2       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000443B6       LI R1 1                          ; load integer literal 1
+0x000443AA       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000443AE       STW R1 [FP -24]                  ; R1 -> 'quote'
+0x000443B2       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000443B6       LI R1 1
 0x000443BE       ADD R5 R5 R1                     ; calculate + expression
-0x000443C2       MOV R1 R5                        ; move result to target register
-0x000443C6       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x000443C2       MOV R1 R5                        ; result
+0x000443C6       STW R1 [FP -12]                  ; R1 -> 'read_position'
 0x000443CA       B if_end_68                      ; skip the else branch
 if_else_69:
-0x000443D2       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000443D6       LI R2 39                         ; load character literal 39
-0x000443DE       CMP R1 R2                        ; compare operands for condition '=='
-0x000443E2       BEQ if_then_76                   ; take true branch when condition is true
-0x000443EA       B if_else_78                     ; take false branch when condition is false
+0x000443D2       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000443D6       LI R2 39                         ; "'"
+0x000443DE       CMP R1 R2                        ; compare ==
+0x000443E2       BEQ if_then_76                   ; true
+0x000443EA       B if_else_78                     ; false
 if_then_76:
-0x000443F2       LDW R1 [FP -36]                  ; load local variable 'in_argument'
+0x000443F2       LDW R1 [FP -36]                  ; R1 <- 'in_argument'
 0x000443F6       CMP R1 R0                        ; test boolean operand
 0x000443FA       BEQ not_false_81                 ; zero becomes true
 0x00044402       LI R1 0                          ; nonzero becomes false
@@ -1516,51 +1578,51 @@ if_then_76:
 not_false_81:
 0x00044412       LI R1 1                          ; zero becomes true
 not_end_82:
-0x0004441A       CMP R1 R0                        ; check whether condition is nonzero
-0x0004441E       BNE if_then_79                   ; take true branch when condition is true
-0x00044426       B if_end_80                      ; take false branch when condition is false
+0x0004441A       CMP R1 R0                        ; test condition
+0x0004441E       BNE if_then_79                   ; true
+0x00044426       B if_end_80                      ; false
 if_then_79:
-0x0004442E       LDW R1 [FP -4]                   ; load local variable 'line'
-0x00044432       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x00044436       LDW R1 [FP -8]                   ; load local variable 'arguments'
-0x0004443A       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x0004443E       LDW R1 [FP -16]                  ; load local variable 'write_position'
-0x00044442       PUSH R1                          ; save function argument Variable(name='write_position') on stack
-0x00044446       LI R1 -20                        ; load local variable frame offset
-0x0004444E       ADD R1 FP R1                     ; calculate local variable address
-0x00044452       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='argument_count')) on stack
-0x00044456       LDW R1 [SP + 12]                 ; pass argument 1 in R1
-0x0004445A       LDW R2 [SP + 8]                  ; pass argument 2 in R2
-0x0004445E       LDW R3 [SP + 4]                  ; pass argument 3 in R3
-0x00044462       LDW R4 [SP + 0]                  ; pass argument 4 in R4
-0x00044466       BL start_argument                ; call function 'start_argument'
-0x0004446E       ADD SP SP 16                     ; release temporary function arguments
-0x00044472       LI R1 1                          ; load boolean literal 1
-0x0004447A       CMP R1 R0                        ; normalize boolean value
-0x0004447E       BNE bool_true_83                 ; nonzero boolean becomes true
-0x00044486       LI R1 0                          ; store false
+0x0004442E       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x00044432       PUSH R1
+0x00044436       LDW R1 [FP -8]                   ; R1 <- 'arguments'
+0x0004443A       PUSH R1
+0x0004443E       LDW R1 [FP -16]                  ; R1 <- 'write_position'
+0x00044442       PUSH R1
+0x00044446       LI R1 -20                        ; &'argument_count'
+0x0004444E       ADD R1 FP R1
+0x00044452       PUSH R1
+0x00044456       LDW R1 [SP + 12]                 ; R1 <- '*line'
+0x0004445A       LDW R2 [SP + 8]                  ; R2 <- '**arguments'
+0x0004445E       LDW R3 [SP + 4]                  ; R3 <- 'write_position'
+0x00044462       LDW R4 [SP + 0]                  ; R4 <- &'argument_count'
+0x00044466       BL start_argument
+0x0004446E       ADD SP SP 16
+0x00044472       LI R1 1                          ; true
+0x0004447A       CMP R1 R0                        ; test bool
+0x0004447E       BNE bool_true_83                 ; true
+0x00044486       LI R1 0
 0x0004448E       B bool_end_84
 bool_true_83:
-0x00044496       LI R1 1                          ; store true
+0x00044496       LI R1 1
 bool_end_84:
-0x0004449E       STW R1 [FP -36]                  ; store value in local variable 'in_argument'
+0x0004449E       STW R1 [FP -36]                  ; R1 -> 'in_argument'
 if_end_80:
-0x000444A2       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000444A6       STW R1 [FP -24]                  ; store value in local variable 'quote'
-0x000444AA       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000444AE       LI R1 1                          ; load integer literal 1
+0x000444A2       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000444A6       STW R1 [FP -24]                  ; R1 -> 'quote'
+0x000444AA       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000444AE       LI R1 1
 0x000444B6       ADD R5 R5 R1                     ; calculate + expression
-0x000444BA       MOV R1 R5                        ; move result to target register
-0x000444BE       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x000444BA       MOV R1 R5                        ; result
+0x000444BE       STW R1 [FP -12]                  ; R1 -> 'read_position'
 0x000444C2       B if_end_77                      ; skip the else branch
 if_else_78:
-0x000444CA       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000444CE       LI R2 92                         ; load character literal 92
-0x000444D6       CMP R1 R2                        ; compare operands for condition '=='
-0x000444DA       BEQ if_then_85                   ; take true branch when condition is true
-0x000444E2       B if_else_87                     ; take false branch when condition is false
+0x000444CA       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000444CE       LI R2 92                         ; '\\'
+0x000444D6       CMP R1 R2                        ; compare ==
+0x000444DA       BEQ if_then_85                   ; true
+0x000444E2       B if_else_87                     ; false
 if_then_85:
-0x000444EA       LDW R1 [FP -36]                  ; load local variable 'in_argument'
+0x000444EA       LDW R1 [FP -36]                  ; R1 <- 'in_argument'
 0x000444EE       CMP R1 R0                        ; test boolean operand
 0x000444F2       BEQ not_false_90                 ; zero becomes true
 0x000444FA       LI R1 0                          ; nonzero becomes false
@@ -1568,87 +1630,87 @@ if_then_85:
 not_false_90:
 0x0004450A       LI R1 1                          ; zero becomes true
 not_end_91:
-0x00044512       CMP R1 R0                        ; check whether condition is nonzero
-0x00044516       BNE if_then_88                   ; take true branch when condition is true
-0x0004451E       B if_end_89                      ; take false branch when condition is false
+0x00044512       CMP R1 R0                        ; test condition
+0x00044516       BNE if_then_88                   ; true
+0x0004451E       B if_end_89                      ; false
 if_then_88:
-0x00044526       LDW R1 [FP -4]                   ; load local variable 'line'
-0x0004452A       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x0004452E       LDW R1 [FP -8]                   ; load local variable 'arguments'
-0x00044532       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x00044536       LDW R1 [FP -16]                  ; load local variable 'write_position'
-0x0004453A       PUSH R1                          ; save function argument Variable(name='write_position') on stack
-0x0004453E       LI R1 -20                        ; load local variable frame offset
-0x00044546       ADD R1 FP R1                     ; calculate local variable address
-0x0004454A       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='argument_count')) on stack
-0x0004454E       LDW R1 [SP + 12]                 ; pass argument 1 in R1
-0x00044552       LDW R2 [SP + 8]                  ; pass argument 2 in R2
-0x00044556       LDW R3 [SP + 4]                  ; pass argument 3 in R3
-0x0004455A       LDW R4 [SP + 0]                  ; pass argument 4 in R4
-0x0004455E       BL start_argument                ; call function 'start_argument'
-0x00044566       ADD SP SP 16                     ; release temporary function arguments
-0x0004456A       LI R1 1                          ; load boolean literal 1
-0x00044572       CMP R1 R0                        ; normalize boolean value
-0x00044576       BNE bool_true_92                 ; nonzero boolean becomes true
-0x0004457E       LI R1 0                          ; store false
+0x00044526       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x0004452A       PUSH R1
+0x0004452E       LDW R1 [FP -8]                   ; R1 <- 'arguments'
+0x00044532       PUSH R1
+0x00044536       LDW R1 [FP -16]                  ; R1 <- 'write_position'
+0x0004453A       PUSH R1
+0x0004453E       LI R1 -20                        ; &'argument_count'
+0x00044546       ADD R1 FP R1
+0x0004454A       PUSH R1
+0x0004454E       LDW R1 [SP + 12]                 ; R1 <- '*line'
+0x00044552       LDW R2 [SP + 8]                  ; R2 <- '**arguments'
+0x00044556       LDW R3 [SP + 4]                  ; R3 <- 'write_position'
+0x0004455A       LDW R4 [SP + 0]                  ; R4 <- &'argument_count'
+0x0004455E       BL start_argument
+0x00044566       ADD SP SP 16
+0x0004456A       LI R1 1                          ; true
+0x00044572       CMP R1 R0                        ; test bool
+0x00044576       BNE bool_true_92                 ; true
+0x0004457E       LI R1 0
 0x00044586       B bool_end_93
 bool_true_92:
-0x0004458E       LI R1 1                          ; store true
+0x0004458E       LI R1 1
 bool_end_93:
-0x00044596       STW R1 [FP -36]                  ; store value in local variable 'in_argument'
+0x00044596       STW R1 [FP -36]                  ; R1 -> 'in_argument'
 if_end_89:
-0x0004459A       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x0004459E       LI R1 1                          ; load integer literal 1
+0x0004459A       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x0004459E       LI R1 1
 0x000445A6       ADD R5 R5 R1                     ; calculate + expression
-0x000445AA       MOV R1 R5                        ; move result to target register
-0x000445AE       STW R1 [FP -12]                  ; store value in local variable 'read_position'
-0x000445B2       LDW R7 [FP -12]                  ; load local variable 'read_position'
-0x000445B6       LDW R6 [FP -4]                   ; load local variable 'line'
-0x000445BA       ADD R6 R6 R7                     ; calculate array element address
-0x000445BE       MOV R5 R6                        ; move array element address
-0x000445C2       LDBS R1 [R5]                     ; load array element
-0x000445C6       STW R1 [FP -32]                  ; store value in local variable 'value'
-0x000445CA       LDW R1 [FP -32]                  ; load local variable 'value'
-0x000445CE       LI R2 0                          ; load integer literal 0
-0x000445D6       CMP R1 R2                        ; compare operands for condition '=='
-0x000445DA       BEQ if_then_94                   ; take true branch when condition is true
-0x000445E2       B if_else_96                     ; take false branch when condition is false
+0x000445AA       MOV R1 R5                        ; result
+0x000445AE       STW R1 [FP -12]                  ; R1 -> 'read_position'
+0x000445B2       LDW R7 [FP -12]                  ; R7 <- 'read_position'
+0x000445B6       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x000445BA       ADD R6 R6 R7
+0x000445BE       MOV R5 R6
+0x000445C2       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x000445C6       STW R1 [FP -32]                  ; R1 -> 'value'
+0x000445CA       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x000445CE       LI R2 0
+0x000445D6       CMP R1 R2                        ; compare ==
+0x000445DA       BEQ if_then_94                   ; true
+0x000445E2       B if_else_96                     ; false
 if_then_94:
-0x000445EA       LI R1 0                          ; load boolean literal 0
-0x000445F2       CMP R1 R0                        ; normalize boolean value
-0x000445F6       BNE bool_true_97                 ; nonzero boolean becomes true
-0x000445FE       LI R1 0                          ; store false
+0x000445EA       LI R1 0                          ; false
+0x000445F2       CMP R1 R0                        ; test bool
+0x000445F6       BNE bool_true_97                 ; true
+0x000445FE       LI R1 0
 0x00044606       B bool_end_98
 bool_true_97:
-0x0004460E       LI R1 1                          ; store true
+0x0004460E       LI R1 1
 bool_end_98:
-0x00044616       STW R1 [FP -28]                  ; store value in local variable 'active'
+0x00044616       STW R1 [FP -28]                  ; R1 -> 'active'
 0x0004461A       B if_end_95                      ; skip the else branch
 if_else_96:
-0x00044622       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x00044626       LDW R6 [FP -4]                   ; load local variable 'line'
-0x0004462A       ADD R6 R6 R7                     ; calculate array element address
-0x0004462E       MOV R5 R6                        ; move array element address
-0x00044632       LDW R1 [FP -32]                  ; load local variable 'value'
-0x00044636       PUSH R1                          ; save function argument Variable(name='value') on stack
-0x0004463A       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x0004463E       BL decode_escape                 ; call function 'decode_escape'
-0x00044646       ADD SP SP 4                      ; release temporary function arguments
-0x0004464A       STB R1 [R5]                      ; store value in array element
-0x0004464E       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x00044652       LI R1 1                          ; load integer literal 1
+0x00044622       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x00044626       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x0004462A       ADD R6 R6 R7
+0x0004462E       MOV R5 R6
+0x00044632       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x00044636       PUSH R1
+0x0004463A       LDW R1 [SP + 0]                  ; R1 <- 'value'
+0x0004463E       BL decode_escape
+0x00044646       ADD SP SP 4
+0x0004464A       STB R1 [R5]                      ; R1 -> *line[write_position]
+0x0004464E       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x00044652       LI R1 1
 0x0004465A       ADD R5 R5 R1                     ; calculate + expression
-0x0004465E       MOV R1 R5                        ; move result to target register
-0x00044662       STW R1 [FP -16]                  ; store value in local variable 'write_position'
-0x00044666       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x0004466A       LI R1 1                          ; load integer literal 1
+0x0004465E       MOV R1 R5                        ; result
+0x00044662       STW R1 [FP -16]                  ; R1 -> 'write_position'
+0x00044666       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x0004466A       LI R1 1
 0x00044672       ADD R5 R5 R1                     ; calculate + expression
-0x00044676       MOV R1 R5                        ; move result to target register
-0x0004467A       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x00044676       MOV R1 R5                        ; result
+0x0004467A       STW R1 [FP -12]                  ; R1 -> 'read_position'
 if_end_95:
 0x0004467E       B if_end_86                      ; skip the else branch
 if_else_87:
-0x00044686       LDW R1 [FP -36]                  ; load local variable 'in_argument'
+0x00044686       LDW R1 [FP -36]                  ; R1 <- 'in_argument'
 0x0004468A       CMP R1 R0                        ; test boolean operand
 0x0004468E       BEQ not_false_101                ; zero becomes true
 0x00044696       LI R1 0                          ; nonzero becomes false
@@ -1656,51 +1718,51 @@ if_else_87:
 not_false_101:
 0x000446A6       LI R1 1                          ; zero becomes true
 not_end_102:
-0x000446AE       CMP R1 R0                        ; check whether condition is nonzero
-0x000446B2       BNE if_then_99                   ; take true branch when condition is true
-0x000446BA       B if_end_100                     ; take false branch when condition is false
+0x000446AE       CMP R1 R0                        ; test condition
+0x000446B2       BNE if_then_99                   ; true
+0x000446BA       B if_end_100                     ; false
 if_then_99:
-0x000446C2       LDW R1 [FP -4]                   ; load local variable 'line'
-0x000446C6       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x000446CA       LDW R1 [FP -8]                   ; load local variable 'arguments'
-0x000446CE       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x000446D2       LDW R1 [FP -16]                  ; load local variable 'write_position'
-0x000446D6       PUSH R1                          ; save function argument Variable(name='write_position') on stack
-0x000446DA       LI R1 -20                        ; load local variable frame offset
-0x000446E2       ADD R1 FP R1                     ; calculate local variable address
-0x000446E6       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='argument_count')) on stack
-0x000446EA       LDW R1 [SP + 12]                 ; pass argument 1 in R1
-0x000446EE       LDW R2 [SP + 8]                  ; pass argument 2 in R2
-0x000446F2       LDW R3 [SP + 4]                  ; pass argument 3 in R3
-0x000446F6       LDW R4 [SP + 0]                  ; pass argument 4 in R4
-0x000446FA       BL start_argument                ; call function 'start_argument'
-0x00044702       ADD SP SP 16                     ; release temporary function arguments
-0x00044706       LI R1 1                          ; load boolean literal 1
-0x0004470E       CMP R1 R0                        ; normalize boolean value
-0x00044712       BNE bool_true_103                ; nonzero boolean becomes true
-0x0004471A       LI R1 0                          ; store false
+0x000446C2       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x000446C6       PUSH R1
+0x000446CA       LDW R1 [FP -8]                   ; R1 <- 'arguments'
+0x000446CE       PUSH R1
+0x000446D2       LDW R1 [FP -16]                  ; R1 <- 'write_position'
+0x000446D6       PUSH R1
+0x000446DA       LI R1 -20                        ; &'argument_count'
+0x000446E2       ADD R1 FP R1
+0x000446E6       PUSH R1
+0x000446EA       LDW R1 [SP + 12]                 ; R1 <- '*line'
+0x000446EE       LDW R2 [SP + 8]                  ; R2 <- '**arguments'
+0x000446F2       LDW R3 [SP + 4]                  ; R3 <- 'write_position'
+0x000446F6       LDW R4 [SP + 0]                  ; R4 <- &'argument_count'
+0x000446FA       BL start_argument
+0x00044702       ADD SP SP 16
+0x00044706       LI R1 1                          ; true
+0x0004470E       CMP R1 R0                        ; test bool
+0x00044712       BNE bool_true_103                ; true
+0x0004471A       LI R1 0
 0x00044722       B bool_end_104
 bool_true_103:
-0x0004472A       LI R1 1                          ; store true
+0x0004472A       LI R1 1
 bool_end_104:
-0x00044732       STW R1 [FP -36]                  ; store value in local variable 'in_argument'
+0x00044732       STW R1 [FP -36]                  ; R1 -> 'in_argument'
 if_end_100:
-0x00044736       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x0004473A       LDW R6 [FP -4]                   ; load local variable 'line'
-0x0004473E       ADD R6 R6 R7                     ; calculate array element address
-0x00044742       MOV R5 R6                        ; move array element address
-0x00044746       LDW R1 [FP -32]                  ; load local variable 'value'
-0x0004474A       STB R1 [R5]                      ; store value in array element
-0x0004474E       LDW R5 [FP -16]                  ; load local variable 'write_position'
-0x00044752       LI R1 1                          ; load integer literal 1
+0x00044736       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x0004473A       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x0004473E       ADD R6 R6 R7
+0x00044742       MOV R5 R6
+0x00044746       LDW R1 [FP -32]                  ; R1 <- 'value'
+0x0004474A       STB R1 [R5]                      ; R1 -> *line[write_position]
+0x0004474E       LDW R5 [FP -16]                  ; R5 <- 'write_position'
+0x00044752       LI R1 1
 0x0004475A       ADD R5 R5 R1                     ; calculate + expression
-0x0004475E       MOV R1 R5                        ; move result to target register
-0x00044762       STW R1 [FP -16]                  ; store value in local variable 'write_position'
-0x00044766       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x0004476A       LI R1 1                          ; load integer literal 1
+0x0004475E       MOV R1 R5                        ; result
+0x00044762       STW R1 [FP -16]                  ; R1 -> 'write_position'
+0x00044766       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x0004476A       LI R1 1
 0x00044772       ADD R5 R5 R1                     ; calculate + expression
-0x00044776       MOV R1 R5                        ; move result to target register
-0x0004477A       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x00044776       MOV R1 R5                        ; result
+0x0004477A       STW R1 [FP -12]                  ; R1 -> 'read_position'
 if_end_86:
 if_end_77:
 if_end_68:
@@ -1708,245 +1770,260 @@ if_end_61:
 if_end_47:
 if_end_42:
 if_end_37:
-0x0004477E       B while_start_33                 ; repeat the while condition
+0x0004477E       B while_start_33                 ; loop
 while_end_35:
-0x00044786       LDW R1 [FP -36]                  ; load local variable 'in_argument'
-0x0004478A       CMP R1 R0                        ; check whether condition is nonzero
-0x0004478E       BNE if_then_105                  ; take true branch when condition is true
-0x00044796       B if_end_106                     ; take false branch when condition is false
+0x00044786       LDW R1 [FP -36]                  ; R1 <- 'in_argument'
+0x0004478A       CMP R1 R0                        ; test condition
+0x0004478E       BNE if_then_105                  ; true
+0x00044796       B if_end_106                     ; false
 if_then_105:
-0x0004479E       LDW R7 [FP -16]                  ; load local variable 'write_position'
-0x000447A2       LDW R6 [FP -4]                   ; load local variable 'line'
-0x000447A6       ADD R6 R6 R7                     ; calculate array element address
-0x000447AA       MOV R5 R6                        ; move array element address
-0x000447AE       LI R1 0                          ; load integer literal 0
-0x000447B6       STB R1 [R5]                      ; store value in array element
+0x0004479E       LDW R7 [FP -16]                  ; R7 <- 'write_position'
+0x000447A2       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x000447A6       ADD R6 R6 R7
+0x000447AA       MOV R5 R6
+0x000447AE       LI R1 0
+0x000447B6       STB R1 [R5]                      ; R1 -> *line[write_position]
 if_end_106:
-0x000447BA       LDW R7 [FP -20]                  ; load local variable 'argument_count'
-0x000447BE       LDW R6 [FP -8]                   ; load local variable 'arguments'
-0x000447C2       LI R8 4                          ; load array element size
-0x000447CA       MUL R7 R7 R8                     ; scale array index
-0x000447CE       ADD R6 R6 R7                     ; calculate array element address
-0x000447D2       MOV R5 R6                        ; move array element address
-0x000447D6       LI R1 0                          ; load integer literal 0
-0x000447DE       STW R1 [R5]                      ; store value in array element
-0x000447E2       MOV SP FP                        ; discard local stack frame
-0x000447E6       POP R8                           ; restore caller's R8
-0x000447EA       POP R7                           ; restore caller's R7
-0x000447EE       POP R6                           ; restore caller's R6
-0x000447F2       POP R5                           ; restore caller's R5
-0x000447F6       POP FP                           ; restore caller's frame pointer
-0x000447FA       POP LR                           ; restore return address
-0x000447FE       RET                              ; return to caller
+0x000447BA       LDW R7 [FP -20]                  ; R7 <- 'argument_count'
+0x000447BE       LDW R6 [FP -8]                   ; R6 <- 'arguments'
+0x000447C2       LI R8 4
+0x000447CA       MUL R7 R7 R8
+0x000447CE       ADD R6 R6 R7
+0x000447D2       MOV R5 R6
+0x000447D6       LI R1 0
+0x000447DE       STW R1 [R5]                      ; R1 -> **arguments[argument_count]
+0x000447E2       MOV SP FP                        ; release the function's stack frame
+0x000447E6       POP R8
+0x000447EA       POP R7
+0x000447EE       POP R6
+0x000447F2       POP R5
+0x000447F6       POP FP
+0x000447FA       POP LR
+0x000447FE       RET
 
 scan_pipeline:
-0x00044802       PUSH LR                          ; save return address
-0x00044806       PUSH FP                          ; save caller's frame pointer
-0x0004480A       PUSH R5                          ; preserve caller's R5
-0x0004480E       PUSH R6                          ; preserve caller's R6
-0x00044812       PUSH R7                          ; preserve caller's R7
-0x00044816       PUSH R8                          ; preserve caller's R8
-0x0004481A       MOV FP SP                        ; set this function's frame pointer
-0x0004481E       SUB SP SP 24                     ; reserve 24 bytes for function frame
-0x00044822       STW R1 [FP -4]                   ; store parameter 'line'
-0x00044826       STW R2 [FP -8]                   ; store parameter 'pipe_position'
-0x0004482A       LI R1 0                          ; load integer literal 0
-0x00044832       STW R1 [FP -12]                  ; store value in local variable 'read_position'
-0x00044836       LI R1 0                          ; load integer literal 0
-0x0004483E       STW R1 [FP -16]                  ; store value in local variable 'quote'
-0x00044842       LI R1 0                          ; load integer literal 0
-0x0004484A       STW R1 [FP -20]                  ; store value in local variable 'pipe_count'
-0x0004484E       LDW R5 [FP -8]                   ; load local variable 'pipe_position'
-0x00044852       LI R6 0                          ; load integer literal 0
-0x0004485A       LI R1 1                          ; load integer literal 1
+;------------------------------
+; args:
+; char *line
+; int *pipe_position
+;
+; vars used:
+; int read_position
+; int quote
+; int pipe_count
+; int value
+;------------------------------
+; returns: int
+;------------------------------
+0x00044802       PUSH LR
+0x00044806       PUSH FP
+0x0004480A       PUSH R5
+0x0004480E       PUSH R6
+0x00044812       PUSH R7
+0x00044816       PUSH R8
+0x0004481A       MOV FP SP                        ; set frame pointer to the stack frame base
+0x0004481E       SUB SP SP 24                     ; reserve 24 bytes for local variables
+0x00044822       STW R1 [FP -4]                   ; R1 -> '*line'
+0x00044826       STW R2 [FP -8]                   ; R2 -> '*pipe_position'
+0x0004482A       LI R1 0
+0x00044832       STW R1 [FP -12]                  ; R1 -> 'read_position'
+0x00044836       LI R1 0
+0x0004483E       STW R1 [FP -16]                  ; R1 -> 'quote'
+0x00044842       LI R1 0
+0x0004484A       STW R1 [FP -20]                  ; R1 -> 'pipe_count'
+0x0004484E       LDW R5 [FP -8]                   ; R5 <- 'pipe_position'
+0x00044852       LI R6 0
+0x0004485A       LI R1 1
 0x00044862       SUB R6 R6 R1                     ; calculate - expression
-0x00044866       MOV R1 R6                        ; move result to target register
-0x0004486A       STW R1 [R5]                      ; store value through pointer
+0x00044866       MOV R1 R6                        ; result
+0x0004486A       STW R1 [R5]                      ; R1 -> *'*pipe_position'
+; while (*line[read_position] != 0)
+; counter: read_position
 while_start_107:
-0x0004486E       LDW R7 [FP -12]                  ; load local variable 'read_position'
-0x00044872       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00044876       ADD R6 R6 R7                     ; calculate array element address
-0x0004487A       MOV R5 R6                        ; move array element address
-0x0004487E       LDBS R1 [R5]                     ; load array element
-0x00044882       LI R2 0                          ; load integer literal 0
-0x0004488A       CMP R1 R2                        ; compare operands for condition '!='
-0x0004488E       BNE while_body_108               ; take true branch when condition is true
-0x00044896       B while_end_109                  ; take false branch when condition is false
+0x0004486E       LDW R7 [FP -12]                  ; R7 <- 'read_position'
+0x00044872       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00044876       ADD R6 R6 R7
+0x0004487A       MOV R5 R6
+0x0004487E       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x00044882       LI R2 0
+0x0004488A       CMP R1 R2                        ; (*line[read_position] != 0)
+0x0004488E       BNE while_body_108               ; true
+0x00044896       B while_end_109                  ; false
 while_body_108:
-0x0004489E       LDW R7 [FP -12]                  ; load local variable 'read_position'
-0x000448A2       LDW R6 [FP -4]                   ; load local variable 'line'
-0x000448A6       ADD R6 R6 R7                     ; calculate array element address
-0x000448AA       MOV R5 R6                        ; move array element address
-0x000448AE       LDBS R1 [R5]                     ; load array element
-0x000448B2       STW R1 [FP -24]                  ; store value in local variable 'value'
-0x000448B6       LDW R1 [FP -24]                  ; load local variable 'value'
-0x000448BA       LI R2 92                         ; load character literal 92
-0x000448C2       CMP R1 R2                        ; compare operands for condition '=='
-0x000448C6       BEQ if_then_110                  ; take true branch when condition is true
-0x000448CE       B if_else_112                    ; take false branch when condition is false
+0x0004489E       LDW R7 [FP -12]                  ; R7 <- 'read_position'
+0x000448A2       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x000448A6       ADD R6 R6 R7
+0x000448AA       MOV R5 R6
+0x000448AE       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x000448B2       STW R1 [FP -24]                  ; R1 -> 'value'
+0x000448B6       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x000448BA       LI R2 92                         ; '\\'
+0x000448C2       CMP R1 R2                        ; compare ==
+0x000448C6       BEQ if_then_110                  ; true
+0x000448CE       B if_else_112                    ; false
 if_then_110:
-0x000448D6       LDW R8 [FP -12]                  ; load local variable 'read_position'
-0x000448DA       LI R1 1                          ; load integer literal 1
+0x000448D6       LDW R8 [FP -12]                  ; R8 <- 'read_position'
+0x000448DA       LI R1 1
 0x000448E2       ADD R8 R8 R1                     ; calculate + expression
-0x000448E6       MOV R7 R8                        ; move result to target register
-0x000448EA       LDW R6 [FP -4]                   ; load local variable 'line'
-0x000448EE       ADD R6 R6 R7                     ; calculate array element address
-0x000448F2       MOV R5 R6                        ; move array element address
-0x000448F6       LDBS R1 [R5]                     ; load array element
-0x000448FA       LI R2 0                          ; load integer literal 0
-0x00044902       CMP R1 R2                        ; compare operands for condition '!='
-0x00044906       BNE if_then_113                  ; take true branch when condition is true
-0x0004490E       B if_else_115                    ; take false branch when condition is false
+0x000448E6       MOV R7 R8                        ; result
+0x000448EA       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x000448EE       ADD R6 R6 R7
+0x000448F2       MOV R5 R6
+0x000448F6       LDBS R1 [R5]                     ; R1 <- *line[(read_position + 1)]
+0x000448FA       LI R2 0
+0x00044902       CMP R1 R2                        ; compare !=
+0x00044906       BNE if_then_113                  ; true
+0x0004490E       B if_else_115                    ; false
 if_then_113:
-0x00044916       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x0004491A       LI R1 2                          ; load integer literal 2
+0x00044916       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x0004491A       LI R1 2
 0x00044922       ADD R5 R5 R1                     ; calculate + expression
-0x00044926       MOV R1 R5                        ; move result to target register
-0x0004492A       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x00044926       MOV R1 R5                        ; result
+0x0004492A       STW R1 [FP -12]                  ; counter 'read_position' <- R1
 0x0004492E       B if_end_114                     ; skip the else branch
 if_else_115:
-0x00044936       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x0004493A       LI R1 1                          ; load integer literal 1
+0x00044936       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x0004493A       LI R1 1
 0x00044942       ADD R5 R5 R1                     ; calculate + expression
-0x00044946       MOV R1 R5                        ; move result to target register
-0x0004494A       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x00044946       MOV R1 R5                        ; result
+0x0004494A       STW R1 [FP -12]                  ; counter 'read_position' <- R1
 if_end_114:
 0x0004494E       B if_end_111                     ; skip the else branch
 if_else_112:
-0x00044956       LDW R1 [FP -16]                  ; load local variable 'quote'
-0x0004495A       LI R2 0                          ; load integer literal 0
-0x00044962       CMP R1 R2                        ; compare operands for condition '!='
-0x00044966       BNE if_then_116                  ; take true branch when condition is true
-0x0004496E       B if_else_118                    ; take false branch when condition is false
+0x00044956       LDW R1 [FP -16]                  ; R1 <- 'quote'
+0x0004495A       LI R2 0
+0x00044962       CMP R1 R2                        ; compare !=
+0x00044966       BNE if_then_116                  ; true
+0x0004496E       B if_else_118                    ; false
 if_then_116:
-0x00044976       LDW R1 [FP -24]                  ; load local variable 'value'
-0x0004497A       LDW R2 [FP -16]                  ; load local variable 'quote'
-0x0004497E       CMP R1 R2                        ; compare operands for condition '=='
-0x00044982       BEQ if_then_119                  ; take true branch when condition is true
-0x0004498A       B if_end_120                     ; take false branch when condition is false
+0x00044976       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x0004497A       LDW R2 [FP -16]                  ; R2 <- 'quote'
+0x0004497E       CMP R1 R2                        ; compare ==
+0x00044982       BEQ if_then_119                  ; true
+0x0004498A       B if_end_120                     ; false
 if_then_119:
-0x00044992       LI R1 0                          ; load integer literal 0
-0x0004499A       STW R1 [FP -16]                  ; store value in local variable 'quote'
+0x00044992       LI R1 0
+0x0004499A       STW R1 [FP -16]                  ; R1 -> 'quote'
 if_end_120:
-0x0004499E       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000449A2       LI R1 1                          ; load integer literal 1
+0x0004499E       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000449A2       LI R1 1
 0x000449AA       ADD R5 R5 R1                     ; calculate + expression
-0x000449AE       MOV R1 R5                        ; move result to target register
-0x000449B2       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x000449AE       MOV R1 R5                        ; result
+0x000449B2       STW R1 [FP -12]                  ; counter 'read_position' <- R1
 0x000449B6       B if_end_117                     ; skip the else branch
 if_else_118:
-0x000449BE       LDW R1 [FP -24]                  ; load local variable 'value'
-0x000449C2       LI R2 34                         ; load character literal 34
-0x000449CA       CMP R1 R2                        ; compare operands for condition '=='
-0x000449CE       BEQ if_then_121                  ; take true branch when condition is true
-0x000449D6       B if_else_123                    ; take false branch when condition is false
+0x000449BE       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x000449C2       LI R2 34                         ; '"'
+0x000449CA       CMP R1 R2                        ; compare ==
+0x000449CE       BEQ if_then_121                  ; true
+0x000449D6       B if_else_123                    ; false
 if_then_121:
-0x000449DE       LDW R1 [FP -24]                  ; load local variable 'value'
-0x000449E2       STW R1 [FP -16]                  ; store value in local variable 'quote'
-0x000449E6       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x000449EA       LI R1 1                          ; load integer literal 1
+0x000449DE       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x000449E2       STW R1 [FP -16]                  ; R1 -> 'quote'
+0x000449E6       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x000449EA       LI R1 1
 0x000449F2       ADD R5 R5 R1                     ; calculate + expression
-0x000449F6       MOV R1 R5                        ; move result to target register
-0x000449FA       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x000449F6       MOV R1 R5                        ; result
+0x000449FA       STW R1 [FP -12]                  ; counter 'read_position' <- R1
 0x000449FE       B if_end_122                     ; skip the else branch
 if_else_123:
-0x00044A06       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044A0A       LI R2 39                         ; load character literal 39
-0x00044A12       CMP R1 R2                        ; compare operands for condition '=='
-0x00044A16       BEQ if_then_124                  ; take true branch when condition is true
-0x00044A1E       B if_else_126                    ; take false branch when condition is false
+0x00044A06       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044A0A       LI R2 39                         ; "'"
+0x00044A12       CMP R1 R2                        ; compare ==
+0x00044A16       BEQ if_then_124                  ; true
+0x00044A1E       B if_else_126                    ; false
 if_then_124:
-0x00044A26       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044A2A       STW R1 [FP -16]                  ; store value in local variable 'quote'
-0x00044A2E       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x00044A32       LI R1 1                          ; load integer literal 1
+0x00044A26       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044A2A       STW R1 [FP -16]                  ; R1 -> 'quote'
+0x00044A2E       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x00044A32       LI R1 1
 0x00044A3A       ADD R5 R5 R1                     ; calculate + expression
-0x00044A3E       MOV R1 R5                        ; move result to target register
-0x00044A42       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x00044A3E       MOV R1 R5                        ; result
+0x00044A42       STW R1 [FP -12]                  ; counter 'read_position' <- R1
 0x00044A46       B if_end_125                     ; skip the else branch
 if_else_126:
-0x00044A4E       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044A52       LI R2 60                         ; load character literal 60
-0x00044A5A       CMP R1 R2                        ; compare operands for condition '=='
-0x00044A5E       BEQ if_then_127                  ; take true branch when condition is true
-0x00044A66       B if_else_129                    ; take false branch when condition is false
+0x00044A4E       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044A52       LI R2 60                         ; '<'
+0x00044A5A       CMP R1 R2                        ; compare ==
+0x00044A5E       BEQ if_then_127                  ; true
+0x00044A66       B if_else_129                    ; false
 if_then_127:
-0x00044A6E       LI R5 0                          ; load integer literal 0
-0x00044A76       LI R1 1                          ; load integer literal 1
+0x00044A6E       LI R5 0
+0x00044A76       LI R1 1
 0x00044A7E       SUB R5 R5 R1                     ; calculate - expression
-0x00044A82       MOV R1 R5                        ; move result to target register
-0x00044A86       MOV SP FP                        ; discard local stack frame
-0x00044A8A       POP R8                           ; restore caller's R8
-0x00044A8E       POP R7                           ; restore caller's R7
-0x00044A92       POP R6                           ; restore caller's R6
-0x00044A96       POP R5                           ; restore caller's R5
-0x00044A9A       POP FP                           ; restore caller's frame pointer
-0x00044A9E       POP LR                           ; restore return address
-0x00044AA2       RET                              ; return to caller
+0x00044A82       MOV R1 R5                        ; result
+0x00044A86       MOV SP FP                        ; release the function's stack frame
+0x00044A8A       POP R8
+0x00044A8E       POP R7
+0x00044A92       POP R6
+0x00044A96       POP R5
+0x00044A9A       POP FP
+0x00044A9E       POP LR
+0x00044AA2       RET
 0x00044AA6       B if_end_128                     ; skip the else branch
 if_else_129:
-0x00044AAE       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044AB2       LI R2 62                         ; load character literal 62
-0x00044ABA       CMP R1 R2                        ; compare operands for condition '=='
-0x00044ABE       BEQ if_then_130                  ; take true branch when condition is true
-0x00044AC6       B if_else_132                    ; take false branch when condition is false
+0x00044AAE       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044AB2       LI R2 62                         ; '>'
+0x00044ABA       CMP R1 R2                        ; compare ==
+0x00044ABE       BEQ if_then_130                  ; true
+0x00044AC6       B if_else_132                    ; false
 if_then_130:
-0x00044ACE       LI R5 0                          ; load integer literal 0
-0x00044AD6       LI R1 1                          ; load integer literal 1
+0x00044ACE       LI R5 0
+0x00044AD6       LI R1 1
 0x00044ADE       SUB R5 R5 R1                     ; calculate - expression
-0x00044AE2       MOV R1 R5                        ; move result to target register
-0x00044AE6       MOV SP FP                        ; discard local stack frame
-0x00044AEA       POP R8                           ; restore caller's R8
-0x00044AEE       POP R7                           ; restore caller's R7
-0x00044AF2       POP R6                           ; restore caller's R6
-0x00044AF6       POP R5                           ; restore caller's R5
-0x00044AFA       POP FP                           ; restore caller's frame pointer
-0x00044AFE       POP LR                           ; restore return address
-0x00044B02       RET                              ; return to caller
+0x00044AE2       MOV R1 R5                        ; result
+0x00044AE6       MOV SP FP                        ; release the function's stack frame
+0x00044AEA       POP R8
+0x00044AEE       POP R7
+0x00044AF2       POP R6
+0x00044AF6       POP R5
+0x00044AFA       POP FP
+0x00044AFE       POP LR
+0x00044B02       RET
 0x00044B06       B if_end_131                     ; skip the else branch
 if_else_132:
-0x00044B0E       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044B12       LI R2 124                        ; load character literal 124
-0x00044B1A       CMP R1 R2                        ; compare operands for condition '=='
-0x00044B1E       BEQ if_then_133                  ; take true branch when condition is true
-0x00044B26       B if_else_135                    ; take false branch when condition is false
+0x00044B0E       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044B12       LI R2 124                        ; '|'
+0x00044B1A       CMP R1 R2                        ; compare ==
+0x00044B1E       BEQ if_then_133                  ; true
+0x00044B26       B if_else_135                    ; false
 if_then_133:
-0x00044B2E       LDW R1 [FP -20]                  ; load local variable 'pipe_count'
-0x00044B32       LI R2 0                          ; load integer literal 0
-0x00044B3A       CMP R1 R2                        ; compare operands for condition '!='
-0x00044B3E       BNE if_then_136                  ; take true branch when condition is true
-0x00044B46       B if_end_137                     ; take false branch when condition is false
+0x00044B2E       LDW R1 [FP -20]                  ; R1 <- 'pipe_count'
+0x00044B32       LI R2 0
+0x00044B3A       CMP R1 R2                        ; compare !=
+0x00044B3E       BNE if_then_136                  ; true
+0x00044B46       B if_end_137                     ; false
 if_then_136:
-0x00044B4E       LI R5 0                          ; load integer literal 0
-0x00044B56       LI R1 1                          ; load integer literal 1
+0x00044B4E       LI R5 0
+0x00044B56       LI R1 1
 0x00044B5E       SUB R5 R5 R1                     ; calculate - expression
-0x00044B62       MOV R1 R5                        ; move result to target register
-0x00044B66       MOV SP FP                        ; discard local stack frame
-0x00044B6A       POP R8                           ; restore caller's R8
-0x00044B6E       POP R7                           ; restore caller's R7
-0x00044B72       POP R6                           ; restore caller's R6
-0x00044B76       POP R5                           ; restore caller's R5
-0x00044B7A       POP FP                           ; restore caller's frame pointer
-0x00044B7E       POP LR                           ; restore return address
-0x00044B82       RET                              ; return to caller
+0x00044B62       MOV R1 R5                        ; result
+0x00044B66       MOV SP FP                        ; release the function's stack frame
+0x00044B6A       POP R8
+0x00044B6E       POP R7
+0x00044B72       POP R6
+0x00044B76       POP R5
+0x00044B7A       POP FP
+0x00044B7E       POP LR
+0x00044B82       RET
 if_end_137:
-0x00044B86       LDW R5 [FP -8]                   ; load local variable 'pipe_position'
-0x00044B8A       LDW R1 [FP -12]                  ; load local variable 'read_position'
-0x00044B8E       STW R1 [R5]                      ; store value through pointer
-0x00044B92       LI R1 1                          ; load integer literal 1
-0x00044B9A       STW R1 [FP -20]                  ; store value in local variable 'pipe_count'
-0x00044B9E       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x00044BA2       LI R1 1                          ; load integer literal 1
+0x00044B86       LDW R5 [FP -8]                   ; R5 <- 'pipe_position'
+0x00044B8A       LDW R1 [FP -12]                  ; R1 <- 'read_position'
+0x00044B8E       STW R1 [R5]                      ; R1 -> *'*pipe_position'
+0x00044B92       LI R1 1
+0x00044B9A       STW R1 [FP -20]                  ; R1 -> 'pipe_count'
+0x00044B9E       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x00044BA2       LI R1 1
 0x00044BAA       ADD R5 R5 R1                     ; calculate + expression
-0x00044BAE       MOV R1 R5                        ; move result to target register
-0x00044BB2       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x00044BAE       MOV R1 R5                        ; result
+0x00044BB2       STW R1 [FP -12]                  ; counter 'read_position' <- R1
 0x00044BB6       B if_end_134                     ; skip the else branch
 if_else_135:
-0x00044BBE       LDW R5 [FP -12]                  ; load local variable 'read_position'
-0x00044BC2       LI R1 1                          ; load integer literal 1
+0x00044BBE       LDW R5 [FP -12]                  ; R5 <- 'read_position'
+0x00044BC2       LI R1 1
 0x00044BCA       ADD R5 R5 R1                     ; calculate + expression
-0x00044BCE       MOV R1 R5                        ; move result to target register
-0x00044BD2       STW R1 [FP -12]                  ; store value in local variable 'read_position'
+0x00044BCE       MOV R1 R5                        ; result
+0x00044BD2       STW R1 [FP -12]                  ; counter 'read_position' <- R1
 if_end_134:
 if_end_131:
 if_end_128:
@@ -1954,3124 +2031,3328 @@ if_end_125:
 if_end_122:
 if_end_117:
 if_end_111:
-0x00044BD6       B while_start_107                ; repeat the while condition
+0x00044BD6       B while_start_107                ; loop
 while_end_109:
-0x00044BDE       LDW R1 [FP -20]                  ; load local variable 'pipe_count'
-0x00044BE2       MOV SP FP                        ; discard local stack frame
-0x00044BE6       POP R8                           ; restore caller's R8
-0x00044BEA       POP R7                           ; restore caller's R7
-0x00044BEE       POP R6                           ; restore caller's R6
-0x00044BF2       POP R5                           ; restore caller's R5
-0x00044BF6       POP FP                           ; restore caller's frame pointer
-0x00044BFA       POP LR                           ; restore return address
-0x00044BFE       RET                              ; return to caller
-0x00044C02       LI R1 0                          ; default return value
-0x00044C0A       MOV SP FP                        ; discard local stack frame
-0x00044C0E       POP R8                           ; restore caller's R8
-0x00044C12       POP R7                           ; restore caller's R7
-0x00044C16       POP R6                           ; restore caller's R6
-0x00044C1A       POP R5                           ; restore caller's R5
-0x00044C1E       POP FP                           ; restore caller's frame pointer
-0x00044C22       POP LR                           ; restore return address
-0x00044C26       RET                              ; return to caller
+0x00044BDE       LDW R1 [FP -20]                  ; R1 <- 'pipe_count'
+0x00044BE2       MOV SP FP                        ; release the function's stack frame
+0x00044BE6       POP R8
+0x00044BEA       POP R7
+0x00044BEE       POP R6
+0x00044BF2       POP R5
+0x00044BF6       POP FP
+0x00044BFA       POP LR
+0x00044BFE       RET
+0x00044C02       LI R1 0                          ; default return
+0x00044C0A       MOV SP FP                        ; release the function's stack frame
+0x00044C0E       POP R8
+0x00044C12       POP R7
+0x00044C16       POP R6
+0x00044C1A       POP R5
+0x00044C1E       POP FP
+0x00044C22       POP LR
+0x00044C26       RET
 
 scan_command_separator:
-0x00044C2A       PUSH LR                          ; save return address
-0x00044C2E       PUSH FP                          ; save caller's frame pointer
-0x00044C32       PUSH R5                          ; preserve caller's R5
-0x00044C36       PUSH R6                          ; preserve caller's R6
-0x00044C3A       PUSH R7                          ; preserve caller's R7
-0x00044C3E       PUSH R8                          ; preserve caller's R8
-0x00044C42       MOV FP SP                        ; set this function's frame pointer
-0x00044C46       SUB SP SP 24                     ; reserve 24 bytes for function frame
-0x00044C4A       STW R1 [FP -4]                   ; store parameter 'line'
-0x00044C4E       STW R2 [FP -8]                   ; store parameter 'separator_position'
-0x00044C52       STW R3 [FP -12]                  ; store parameter 'background'
-0x00044C56       LI R1 0                          ; load integer literal 0
-0x00044C5E       STW R1 [FP -16]                  ; store value in local variable 'read_position'
-0x00044C62       LI R1 0                          ; load integer literal 0
-0x00044C6A       STW R1 [FP -20]                  ; store value in local variable 'quote'
-0x00044C6E       LDW R5 [FP -8]                   ; load local variable 'separator_position'
-0x00044C72       LI R6 0                          ; load integer literal 0
-0x00044C7A       LI R1 1                          ; load integer literal 1
+;------------------------------
+; args:
+; char *line
+; int *separator_position
+; bool *background
+;
+; vars used:
+; int read_position
+; int quote
+; int value
+;------------------------------
+; returns: int
+;------------------------------
+0x00044C2A       PUSH LR
+0x00044C2E       PUSH FP
+0x00044C32       PUSH R5
+0x00044C36       PUSH R6
+0x00044C3A       PUSH R7
+0x00044C3E       PUSH R8
+0x00044C42       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00044C46       SUB SP SP 24                     ; reserve 24 bytes for local variables
+0x00044C4A       STW R1 [FP -4]                   ; R1 -> '*line'
+0x00044C4E       STW R2 [FP -8]                   ; R2 -> '*separator_position'
+0x00044C52       STW R3 [FP -12]                  ; R3 -> '*background'
+0x00044C56       LI R1 0
+0x00044C5E       STW R1 [FP -16]                  ; R1 -> 'read_position'
+0x00044C62       LI R1 0
+0x00044C6A       STW R1 [FP -20]                  ; R1 -> 'quote'
+0x00044C6E       LDW R5 [FP -8]                   ; R5 <- 'separator_position'
+0x00044C72       LI R6 0
+0x00044C7A       LI R1 1
 0x00044C82       SUB R6 R6 R1                     ; calculate - expression
-0x00044C86       MOV R1 R6                        ; move result to target register
-0x00044C8A       STW R1 [R5]                      ; store value through pointer
-0x00044C8E       LDW R5 [FP -12]                  ; load local variable 'background'
-0x00044C92       LI R1 0                          ; load boolean literal 0
-0x00044C9A       CMP R1 R0                        ; normalize boolean value
-0x00044C9E       BNE bool_true_138                ; nonzero boolean becomes true
-0x00044CA6       LI R1 0                          ; store false
+0x00044C86       MOV R1 R6                        ; result
+0x00044C8A       STW R1 [R5]                      ; R1 -> *'*separator_position'
+0x00044C8E       LDW R5 [FP -12]                  ; R5 <- 'background'
+0x00044C92       LI R1 0                          ; false
+0x00044C9A       CMP R1 R0                        ; test bool
+0x00044C9E       BNE bool_true_138                ; true
+0x00044CA6       LI R1 0
 0x00044CAE       B bool_end_139
 bool_true_138:
-0x00044CB6       LI R1 1                          ; store true
+0x00044CB6       LI R1 1
 bool_end_139:
-0x00044CBE       STW R1 [R5]                      ; store value through pointer
+0x00044CBE       STW R1 [R5]                      ; R1 -> *'*background'
+; while (*line[read_position] != 0)
+; counter: read_position
 while_start_140:
-0x00044CC2       LDW R7 [FP -16]                  ; load local variable 'read_position'
-0x00044CC6       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00044CCA       ADD R6 R6 R7                     ; calculate array element address
-0x00044CCE       MOV R5 R6                        ; move array element address
-0x00044CD2       LDBS R1 [R5]                     ; load array element
-0x00044CD6       LI R2 0                          ; load integer literal 0
-0x00044CDE       CMP R1 R2                        ; compare operands for condition '!='
-0x00044CE2       BNE while_body_141               ; take true branch when condition is true
-0x00044CEA       B while_end_142                  ; take false branch when condition is false
+0x00044CC2       LDW R7 [FP -16]                  ; R7 <- 'read_position'
+0x00044CC6       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00044CCA       ADD R6 R6 R7
+0x00044CCE       MOV R5 R6
+0x00044CD2       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x00044CD6       LI R2 0
+0x00044CDE       CMP R1 R2                        ; (*line[read_position] != 0)
+0x00044CE2       BNE while_body_141               ; true
+0x00044CEA       B while_end_142                  ; false
 while_body_141:
-0x00044CF2       LDW R7 [FP -16]                  ; load local variable 'read_position'
-0x00044CF6       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00044CFA       ADD R6 R6 R7                     ; calculate array element address
-0x00044CFE       MOV R5 R6                        ; move array element address
-0x00044D02       LDBS R1 [R5]                     ; load array element
-0x00044D06       STW R1 [FP -24]                  ; store value in local variable 'value'
-0x00044D0A       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044D0E       LI R2 92                         ; load character literal 92
-0x00044D16       CMP R1 R2                        ; compare operands for condition '=='
-0x00044D1A       BEQ if_then_143                  ; take true branch when condition is true
-0x00044D22       B if_else_145                    ; take false branch when condition is false
+0x00044CF2       LDW R7 [FP -16]                  ; R7 <- 'read_position'
+0x00044CF6       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00044CFA       ADD R6 R6 R7
+0x00044CFE       MOV R5 R6
+0x00044D02       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x00044D06       STW R1 [FP -24]                  ; R1 -> 'value'
+0x00044D0A       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044D0E       LI R2 92                         ; '\\'
+0x00044D16       CMP R1 R2                        ; compare ==
+0x00044D1A       BEQ if_then_143                  ; true
+0x00044D22       B if_else_145                    ; false
 if_then_143:
-0x00044D2A       LDW R8 [FP -16]                  ; load local variable 'read_position'
-0x00044D2E       LI R1 1                          ; load integer literal 1
+0x00044D2A       LDW R8 [FP -16]                  ; R8 <- 'read_position'
+0x00044D2E       LI R1 1
 0x00044D36       ADD R8 R8 R1                     ; calculate + expression
-0x00044D3A       MOV R7 R8                        ; move result to target register
-0x00044D3E       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00044D42       ADD R6 R6 R7                     ; calculate array element address
-0x00044D46       MOV R5 R6                        ; move array element address
-0x00044D4A       LDBS R1 [R5]                     ; load array element
-0x00044D4E       LI R2 0                          ; load integer literal 0
-0x00044D56       CMP R1 R2                        ; compare operands for condition '!='
-0x00044D5A       BNE if_then_146                  ; take true branch when condition is true
-0x00044D62       B if_else_148                    ; take false branch when condition is false
+0x00044D3A       MOV R7 R8                        ; result
+0x00044D3E       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00044D42       ADD R6 R6 R7
+0x00044D46       MOV R5 R6
+0x00044D4A       LDBS R1 [R5]                     ; R1 <- *line[(read_position + 1)]
+0x00044D4E       LI R2 0
+0x00044D56       CMP R1 R2                        ; compare !=
+0x00044D5A       BNE if_then_146                  ; true
+0x00044D62       B if_else_148                    ; false
 if_then_146:
-0x00044D6A       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00044D6E       LI R1 2                          ; load integer literal 2
+0x00044D6A       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00044D6E       LI R1 2
 0x00044D76       ADD R5 R5 R1                     ; calculate + expression
-0x00044D7A       MOV R1 R5                        ; move result to target register
-0x00044D7E       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00044D7A       MOV R1 R5                        ; result
+0x00044D7E       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x00044D82       B if_end_147                     ; skip the else branch
 if_else_148:
-0x00044D8A       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00044D8E       LI R1 1                          ; load integer literal 1
+0x00044D8A       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00044D8E       LI R1 1
 0x00044D96       ADD R5 R5 R1                     ; calculate + expression
-0x00044D9A       MOV R1 R5                        ; move result to target register
-0x00044D9E       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00044D9A       MOV R1 R5                        ; result
+0x00044D9E       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 if_end_147:
 0x00044DA2       B if_end_144                     ; skip the else branch
 if_else_145:
-0x00044DAA       LDW R1 [FP -20]                  ; load local variable 'quote'
-0x00044DAE       LI R2 0                          ; load integer literal 0
-0x00044DB6       CMP R1 R2                        ; compare operands for condition '!='
-0x00044DBA       BNE if_then_149                  ; take true branch when condition is true
-0x00044DC2       B if_else_151                    ; take false branch when condition is false
+0x00044DAA       LDW R1 [FP -20]                  ; R1 <- 'quote'
+0x00044DAE       LI R2 0
+0x00044DB6       CMP R1 R2                        ; compare !=
+0x00044DBA       BNE if_then_149                  ; true
+0x00044DC2       B if_else_151                    ; false
 if_then_149:
-0x00044DCA       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044DCE       LDW R2 [FP -20]                  ; load local variable 'quote'
-0x00044DD2       CMP R1 R2                        ; compare operands for condition '=='
-0x00044DD6       BEQ if_then_152                  ; take true branch when condition is true
-0x00044DDE       B if_end_153                     ; take false branch when condition is false
+0x00044DCA       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044DCE       LDW R2 [FP -20]                  ; R2 <- 'quote'
+0x00044DD2       CMP R1 R2                        ; compare ==
+0x00044DD6       BEQ if_then_152                  ; true
+0x00044DDE       B if_end_153                     ; false
 if_then_152:
-0x00044DE6       LI R1 0                          ; load integer literal 0
-0x00044DEE       STW R1 [FP -20]                  ; store value in local variable 'quote'
+0x00044DE6       LI R1 0
+0x00044DEE       STW R1 [FP -20]                  ; R1 -> 'quote'
 if_end_153:
-0x00044DF2       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00044DF6       LI R1 1                          ; load integer literal 1
+0x00044DF2       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00044DF6       LI R1 1
 0x00044DFE       ADD R5 R5 R1                     ; calculate + expression
-0x00044E02       MOV R1 R5                        ; move result to target register
-0x00044E06       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00044E02       MOV R1 R5                        ; result
+0x00044E06       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x00044E0A       B if_end_150                     ; skip the else branch
 if_else_151:
-0x00044E12       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044E16       LI R2 34                         ; load character literal 34
-0x00044E1E       CMP R1 R2                        ; compare operands for condition '=='
-0x00044E22       BEQ if_then_154                  ; take true branch when condition is true
-0x00044E2A       B if_else_156                    ; take false branch when condition is false
+0x00044E12       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044E16       LI R2 34                         ; '"'
+0x00044E1E       CMP R1 R2                        ; compare ==
+0x00044E22       BEQ if_then_154                  ; true
+0x00044E2A       B if_else_156                    ; false
 if_then_154:
-0x00044E32       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044E36       STW R1 [FP -20]                  ; store value in local variable 'quote'
-0x00044E3A       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00044E3E       LI R1 1                          ; load integer literal 1
+0x00044E32       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044E36       STW R1 [FP -20]                  ; R1 -> 'quote'
+0x00044E3A       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00044E3E       LI R1 1
 0x00044E46       ADD R5 R5 R1                     ; calculate + expression
-0x00044E4A       MOV R1 R5                        ; move result to target register
-0x00044E4E       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00044E4A       MOV R1 R5                        ; result
+0x00044E4E       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x00044E52       B if_end_155                     ; skip the else branch
 if_else_156:
-0x00044E5A       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044E5E       LI R2 39                         ; load character literal 39
-0x00044E66       CMP R1 R2                        ; compare operands for condition '=='
-0x00044E6A       BEQ if_then_157                  ; take true branch when condition is true
-0x00044E72       B if_else_159                    ; take false branch when condition is false
+0x00044E5A       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044E5E       LI R2 39                         ; "'"
+0x00044E66       CMP R1 R2                        ; compare ==
+0x00044E6A       BEQ if_then_157                  ; true
+0x00044E72       B if_else_159                    ; false
 if_then_157:
-0x00044E7A       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044E7E       STW R1 [FP -20]                  ; store value in local variable 'quote'
-0x00044E82       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00044E86       LI R1 1                          ; load integer literal 1
+0x00044E7A       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044E7E       STW R1 [FP -20]                  ; R1 -> 'quote'
+0x00044E82       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00044E86       LI R1 1
 0x00044E8E       ADD R5 R5 R1                     ; calculate + expression
-0x00044E92       MOV R1 R5                        ; move result to target register
-0x00044E96       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00044E92       MOV R1 R5                        ; result
+0x00044E96       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x00044E9A       B if_end_158                     ; skip the else branch
 if_else_159:
-0x00044EA2       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044EA6       LI R2 59                         ; load character literal 59
-0x00044EAE       CMP R1 R2                        ; compare operands for condition '=='
-0x00044EB2       BEQ if_then_160                  ; take true branch when condition is true
-0x00044EBA       B if_else_162                    ; take false branch when condition is false
+0x00044EA2       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044EA6       LI R2 59                         ; ';'
+0x00044EAE       CMP R1 R2                        ; compare ==
+0x00044EB2       BEQ if_then_160                  ; true
+0x00044EBA       B if_else_162                    ; false
 if_then_160:
-0x00044EC2       LDW R5 [FP -8]                   ; load local variable 'separator_position'
-0x00044EC6       LDW R1 [FP -16]                  ; load local variable 'read_position'
-0x00044ECA       STW R1 [R5]                      ; store value through pointer
-0x00044ECE       LI R1 1                          ; load integer literal 1
-0x00044ED6       MOV SP FP                        ; discard local stack frame
-0x00044EDA       POP R8                           ; restore caller's R8
-0x00044EDE       POP R7                           ; restore caller's R7
-0x00044EE2       POP R6                           ; restore caller's R6
-0x00044EE6       POP R5                           ; restore caller's R5
-0x00044EEA       POP FP                           ; restore caller's frame pointer
-0x00044EEE       POP LR                           ; restore return address
-0x00044EF2       RET                              ; return to caller
+0x00044EC2       LDW R5 [FP -8]                   ; R5 <- 'separator_position'
+0x00044EC6       LDW R1 [FP -16]                  ; R1 <- 'read_position'
+0x00044ECA       STW R1 [R5]                      ; R1 -> *'*separator_position'
+0x00044ECE       LI R1 1
+0x00044ED6       MOV SP FP                        ; release the function's stack frame
+0x00044EDA       POP R8
+0x00044EDE       POP R7
+0x00044EE2       POP R6
+0x00044EE6       POP R5
+0x00044EEA       POP FP
+0x00044EEE       POP LR
+0x00044EF2       RET
 0x00044EF6       B if_end_161                     ; skip the else branch
 if_else_162:
-0x00044EFE       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00044F02       LI R2 38                         ; load character literal 38
-0x00044F0A       CMP R1 R2                        ; compare operands for condition '=='
-0x00044F0E       BEQ if_then_163                  ; take true branch when condition is true
-0x00044F16       B if_else_165                    ; take false branch when condition is false
+0x00044EFE       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00044F02       LI R2 38                         ; '&'
+0x00044F0A       CMP R1 R2                        ; compare ==
+0x00044F0E       BEQ if_then_163                  ; true
+0x00044F16       B if_else_165                    ; false
 if_then_163:
-0x00044F1E       LDW R8 [FP -16]                  ; load local variable 'read_position'
-0x00044F22       LI R1 1                          ; load integer literal 1
+0x00044F1E       LDW R8 [FP -16]                  ; R8 <- 'read_position'
+0x00044F22       LI R1 1
 0x00044F2A       ADD R8 R8 R1                     ; calculate + expression
-0x00044F2E       MOV R7 R8                        ; move result to target register
-0x00044F32       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00044F36       ADD R6 R6 R7                     ; calculate array element address
-0x00044F3A       MOV R5 R6                        ; move array element address
-0x00044F3E       LDBS R1 [R5]                     ; load array element
-0x00044F42       LI R2 38                         ; load character literal 38
-0x00044F4A       CMP R1 R2                        ; compare operands for condition '=='
-0x00044F4E       BEQ if_then_166                  ; take true branch when condition is true
-0x00044F56       B if_end_167                     ; take false branch when condition is false
+0x00044F2E       MOV R7 R8                        ; result
+0x00044F32       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00044F36       ADD R6 R6 R7
+0x00044F3A       MOV R5 R6
+0x00044F3E       LDBS R1 [R5]                     ; R1 <- *line[(read_position + 1)]
+0x00044F42       LI R2 38                         ; '&'
+0x00044F4A       CMP R1 R2                        ; compare ==
+0x00044F4E       BEQ if_then_166                  ; true
+0x00044F56       B if_end_167                     ; false
 if_then_166:
-0x00044F5E       LI R5 0                          ; load integer literal 0
-0x00044F66       LI R1 1                          ; load integer literal 1
+0x00044F5E       LI R5 0
+0x00044F66       LI R1 1
 0x00044F6E       SUB R5 R5 R1                     ; calculate - expression
-0x00044F72       MOV R1 R5                        ; move result to target register
-0x00044F76       MOV SP FP                        ; discard local stack frame
-0x00044F7A       POP R8                           ; restore caller's R8
-0x00044F7E       POP R7                           ; restore caller's R7
-0x00044F82       POP R6                           ; restore caller's R6
-0x00044F86       POP R5                           ; restore caller's R5
-0x00044F8A       POP FP                           ; restore caller's frame pointer
-0x00044F8E       POP LR                           ; restore return address
-0x00044F92       RET                              ; return to caller
+0x00044F72       MOV R1 R5                        ; result
+0x00044F76       MOV SP FP                        ; release the function's stack frame
+0x00044F7A       POP R8
+0x00044F7E       POP R7
+0x00044F82       POP R6
+0x00044F86       POP R5
+0x00044F8A       POP FP
+0x00044F8E       POP LR
+0x00044F92       RET
 if_end_167:
-0x00044F96       LDW R5 [FP -8]                   ; load local variable 'separator_position'
-0x00044F9A       LDW R1 [FP -16]                  ; load local variable 'read_position'
-0x00044F9E       STW R1 [R5]                      ; store value through pointer
-0x00044FA2       LDW R5 [FP -12]                  ; load local variable 'background'
-0x00044FA6       LI R1 1                          ; load boolean literal 1
-0x00044FAE       CMP R1 R0                        ; normalize boolean value
-0x00044FB2       BNE bool_true_168                ; nonzero boolean becomes true
-0x00044FBA       LI R1 0                          ; store false
+0x00044F96       LDW R5 [FP -8]                   ; R5 <- 'separator_position'
+0x00044F9A       LDW R1 [FP -16]                  ; R1 <- 'read_position'
+0x00044F9E       STW R1 [R5]                      ; R1 -> *'*separator_position'
+0x00044FA2       LDW R5 [FP -12]                  ; R5 <- 'background'
+0x00044FA6       LI R1 1                          ; true
+0x00044FAE       CMP R1 R0                        ; test bool
+0x00044FB2       BNE bool_true_168                ; true
+0x00044FBA       LI R1 0
 0x00044FC2       B bool_end_169
 bool_true_168:
-0x00044FCA       LI R1 1                          ; store true
+0x00044FCA       LI R1 1
 bool_end_169:
-0x00044FD2       STW R1 [R5]                      ; store value through pointer
-0x00044FD6       LI R1 2                          ; load integer literal 2
-0x00044FDE       MOV SP FP                        ; discard local stack frame
-0x00044FE2       POP R8                           ; restore caller's R8
-0x00044FE6       POP R7                           ; restore caller's R7
-0x00044FEA       POP R6                           ; restore caller's R6
-0x00044FEE       POP R5                           ; restore caller's R5
-0x00044FF2       POP FP                           ; restore caller's frame pointer
-0x00044FF6       POP LR                           ; restore return address
-0x00044FFA       RET                              ; return to caller
+0x00044FD2       STW R1 [R5]                      ; R1 -> *'*background'
+0x00044FD6       LI R1 2
+0x00044FDE       MOV SP FP                        ; release the function's stack frame
+0x00044FE2       POP R8
+0x00044FE6       POP R7
+0x00044FEA       POP R6
+0x00044FEE       POP R5
+0x00044FF2       POP FP
+0x00044FF6       POP LR
+0x00044FFA       RET
 0x00044FFE       B if_end_164                     ; skip the else branch
 if_else_165:
-0x00045006       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x0004500A       LI R1 1                          ; load integer literal 1
+0x00045006       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x0004500A       LI R1 1
 0x00045012       ADD R5 R5 R1                     ; calculate + expression
-0x00045016       MOV R1 R5                        ; move result to target register
-0x0004501A       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00045016       MOV R1 R5                        ; result
+0x0004501A       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 if_end_164:
 if_end_161:
 if_end_158:
 if_end_155:
 if_end_150:
 if_end_144:
-0x0004501E       B while_start_140                ; repeat the while condition
+0x0004501E       B while_start_140                ; loop
 while_end_142:
-0x00045026       LDW R1 [FP -20]                  ; load local variable 'quote'
-0x0004502A       LI R2 0                          ; load integer literal 0
-0x00045032       CMP R1 R2                        ; compare operands for condition '!='
-0x00045036       BNE if_then_170                  ; take true branch when condition is true
-0x0004503E       B if_end_171                     ; take false branch when condition is false
+0x00045026       LDW R1 [FP -20]                  ; R1 <- 'quote'
+0x0004502A       LI R2 0
+0x00045032       CMP R1 R2                        ; compare !=
+0x00045036       BNE if_then_170                  ; true
+0x0004503E       B if_end_171                     ; false
 if_then_170:
-0x00045046       LI R5 0                          ; load integer literal 0
-0x0004504E       LI R1 1                          ; load integer literal 1
+0x00045046       LI R5 0
+0x0004504E       LI R1 1
 0x00045056       SUB R5 R5 R1                     ; calculate - expression
-0x0004505A       MOV R1 R5                        ; move result to target register
-0x0004505E       MOV SP FP                        ; discard local stack frame
-0x00045062       POP R8                           ; restore caller's R8
-0x00045066       POP R7                           ; restore caller's R7
-0x0004506A       POP R6                           ; restore caller's R6
-0x0004506E       POP R5                           ; restore caller's R5
-0x00045072       POP FP                           ; restore caller's frame pointer
-0x00045076       POP LR                           ; restore return address
-0x0004507A       RET                              ; return to caller
+0x0004505A       MOV R1 R5                        ; result
+0x0004505E       MOV SP FP                        ; release the function's stack frame
+0x00045062       POP R8
+0x00045066       POP R7
+0x0004506A       POP R6
+0x0004506E       POP R5
+0x00045072       POP FP
+0x00045076       POP LR
+0x0004507A       RET
 if_end_171:
-0x0004507E       LI R1 0                          ; load integer literal 0
-0x00045086       MOV SP FP                        ; discard local stack frame
-0x0004508A       POP R8                           ; restore caller's R8
-0x0004508E       POP R7                           ; restore caller's R7
-0x00045092       POP R6                           ; restore caller's R6
-0x00045096       POP R5                           ; restore caller's R5
-0x0004509A       POP FP                           ; restore caller's frame pointer
-0x0004509E       POP LR                           ; restore return address
-0x000450A2       RET                              ; return to caller
-0x000450A6       LI R1 0                          ; default return value
-0x000450AE       MOV SP FP                        ; discard local stack frame
-0x000450B2       POP R8                           ; restore caller's R8
-0x000450B6       POP R7                           ; restore caller's R7
-0x000450BA       POP R6                           ; restore caller's R6
-0x000450BE       POP R5                           ; restore caller's R5
-0x000450C2       POP FP                           ; restore caller's frame pointer
-0x000450C6       POP LR                           ; restore return address
-0x000450CA       RET                              ; return to caller
+0x0004507E       LI R1 0
+0x00045086       MOV SP FP                        ; release the function's stack frame
+0x0004508A       POP R8
+0x0004508E       POP R7
+0x00045092       POP R6
+0x00045096       POP R5
+0x0004509A       POP FP
+0x0004509E       POP LR
+0x000450A2       RET
+0x000450A6       LI R1 0                          ; default return
+0x000450AE       MOV SP FP                        ; release the function's stack frame
+0x000450B2       POP R8
+0x000450B6       POP R7
+0x000450BA       POP R6
+0x000450BE       POP R5
+0x000450C2       POP FP
+0x000450C6       POP LR
+0x000450CA       RET
 
 scan_redirection:
-0x000450CE       PUSH LR                          ; save return address
-0x000450D2       PUSH FP                          ; save caller's frame pointer
-0x000450D6       PUSH R5                          ; preserve caller's R5
-0x000450DA       PUSH R6                          ; preserve caller's R6
-0x000450DE       PUSH R7                          ; preserve caller's R7
-0x000450E2       PUSH R8                          ; preserve caller's R8
-0x000450E6       MOV FP SP                        ; set this function's frame pointer
-0x000450EA       SUB SP SP 28                     ; reserve 28 bytes for function frame
-0x000450EE       STW R1 [FP -4]                   ; store parameter 'line'
-0x000450F2       STW R2 [FP -8]                   ; store parameter 'operator_position'
-0x000450F6       STW R3 [FP -12]                  ; store parameter 'append'
-0x000450FA       LI R1 0                          ; load integer literal 0
-0x00045102       STW R1 [FP -16]                  ; store value in local variable 'read_position'
-0x00045106       LI R1 0                          ; load integer literal 0
-0x0004510E       STW R1 [FP -20]                  ; store value in local variable 'quote'
-0x00045112       LI R1 0                          ; load boolean literal 0
-0x0004511A       CMP R1 R0                        ; normalize boolean value
-0x0004511E       BNE bool_true_172                ; nonzero boolean becomes true
-0x00045126       LI R1 0                          ; store false
+;------------------------------
+; args:
+; char *line
+; int *operator_position
+; bool *append
+;
+; vars used:
+; int read_position
+; int quote
+; int value
+; bool found
+;------------------------------
+; returns: int
+;------------------------------
+0x000450CE       PUSH LR
+0x000450D2       PUSH FP
+0x000450D6       PUSH R5
+0x000450DA       PUSH R6
+0x000450DE       PUSH R7
+0x000450E2       PUSH R8
+0x000450E6       MOV FP SP                        ; set frame pointer to the stack frame base
+0x000450EA       SUB SP SP 28                     ; reserve 28 bytes for local variables
+0x000450EE       STW R1 [FP -4]                   ; R1 -> '*line'
+0x000450F2       STW R2 [FP -8]                   ; R2 -> '*operator_position'
+0x000450F6       STW R3 [FP -12]                  ; R3 -> '*append'
+0x000450FA       LI R1 0
+0x00045102       STW R1 [FP -16]                  ; R1 -> 'read_position'
+0x00045106       LI R1 0
+0x0004510E       STW R1 [FP -20]                  ; R1 -> 'quote'
+0x00045112       LI R1 0                          ; false
+0x0004511A       CMP R1 R0                        ; test bool
+0x0004511E       BNE bool_true_172                ; true
+0x00045126       LI R1 0
 0x0004512E       B bool_end_173
 bool_true_172:
-0x00045136       LI R1 1                          ; store true
+0x00045136       LI R1 1
 bool_end_173:
-0x0004513E       STW R1 [FP -28]                  ; store value in local variable 'found'
-0x00045142       LDW R5 [FP -8]                   ; load local variable 'operator_position'
-0x00045146       LI R6 0                          ; load integer literal 0
-0x0004514E       LI R1 1                          ; load integer literal 1
+0x0004513E       STW R1 [FP -28]                  ; R1 -> 'found'
+0x00045142       LDW R5 [FP -8]                   ; R5 <- 'operator_position'
+0x00045146       LI R6 0
+0x0004514E       LI R1 1
 0x00045156       SUB R6 R6 R1                     ; calculate - expression
-0x0004515A       MOV R1 R6                        ; move result to target register
-0x0004515E       STW R1 [R5]                      ; store value through pointer
-0x00045162       LDW R5 [FP -12]                  ; load local variable 'append'
-0x00045166       LI R1 0                          ; load boolean literal 0
-0x0004516E       CMP R1 R0                        ; normalize boolean value
-0x00045172       BNE bool_true_174                ; nonzero boolean becomes true
-0x0004517A       LI R1 0                          ; store false
+0x0004515A       MOV R1 R6                        ; result
+0x0004515E       STW R1 [R5]                      ; R1 -> *'*operator_position'
+0x00045162       LDW R5 [FP -12]                  ; R5 <- 'append'
+0x00045166       LI R1 0                          ; false
+0x0004516E       CMP R1 R0                        ; test bool
+0x00045172       BNE bool_true_174                ; true
+0x0004517A       LI R1 0
 0x00045182       B bool_end_175
 bool_true_174:
-0x0004518A       LI R1 1                          ; store true
+0x0004518A       LI R1 1
 bool_end_175:
-0x00045192       STW R1 [R5]                      ; store value through pointer
+0x00045192       STW R1 [R5]                      ; R1 -> *'*append'
+; while (*line[read_position] != 0)
+; counter: read_position
 while_start_176:
-0x00045196       LDW R7 [FP -16]                  ; load local variable 'read_position'
-0x0004519A       LDW R6 [FP -4]                   ; load local variable 'line'
-0x0004519E       ADD R6 R6 R7                     ; calculate array element address
-0x000451A2       MOV R5 R6                        ; move array element address
-0x000451A6       LDBS R1 [R5]                     ; load array element
-0x000451AA       LI R2 0                          ; load integer literal 0
-0x000451B2       CMP R1 R2                        ; compare operands for condition '!='
-0x000451B6       BNE while_body_177               ; take true branch when condition is true
-0x000451BE       B while_end_178                  ; take false branch when condition is false
+0x00045196       LDW R7 [FP -16]                  ; R7 <- 'read_position'
+0x0004519A       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x0004519E       ADD R6 R6 R7
+0x000451A2       MOV R5 R6
+0x000451A6       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x000451AA       LI R2 0
+0x000451B2       CMP R1 R2                        ; (*line[read_position] != 0)
+0x000451B6       BNE while_body_177               ; true
+0x000451BE       B while_end_178                  ; false
 while_body_177:
-0x000451C6       LDW R7 [FP -16]                  ; load local variable 'read_position'
-0x000451CA       LDW R6 [FP -4]                   ; load local variable 'line'
-0x000451CE       ADD R6 R6 R7                     ; calculate array element address
-0x000451D2       MOV R5 R6                        ; move array element address
-0x000451D6       LDBS R1 [R5]                     ; load array element
-0x000451DA       STW R1 [FP -24]                  ; store value in local variable 'value'
-0x000451DE       LDW R1 [FP -24]                  ; load local variable 'value'
-0x000451E2       LI R2 92                         ; load character literal 92
-0x000451EA       CMP R1 R2                        ; compare operands for condition '=='
-0x000451EE       BEQ if_then_179                  ; take true branch when condition is true
-0x000451F6       B if_else_181                    ; take false branch when condition is false
+0x000451C6       LDW R7 [FP -16]                  ; R7 <- 'read_position'
+0x000451CA       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x000451CE       ADD R6 R6 R7
+0x000451D2       MOV R5 R6
+0x000451D6       LDBS R1 [R5]                     ; R1 <- *line[read_position]
+0x000451DA       STW R1 [FP -24]                  ; R1 -> 'value'
+0x000451DE       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x000451E2       LI R2 92                         ; '\\'
+0x000451EA       CMP R1 R2                        ; compare ==
+0x000451EE       BEQ if_then_179                  ; true
+0x000451F6       B if_else_181                    ; false
 if_then_179:
-0x000451FE       LDW R8 [FP -16]                  ; load local variable 'read_position'
-0x00045202       LI R1 1                          ; load integer literal 1
+0x000451FE       LDW R8 [FP -16]                  ; R8 <- 'read_position'
+0x00045202       LI R1 1
 0x0004520A       ADD R8 R8 R1                     ; calculate + expression
-0x0004520E       MOV R7 R8                        ; move result to target register
-0x00045212       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00045216       ADD R6 R6 R7                     ; calculate array element address
-0x0004521A       MOV R5 R6                        ; move array element address
-0x0004521E       LDBS R1 [R5]                     ; load array element
-0x00045222       LI R2 0                          ; load integer literal 0
-0x0004522A       CMP R1 R2                        ; compare operands for condition '!='
-0x0004522E       BNE if_then_182                  ; take true branch when condition is true
-0x00045236       B if_else_184                    ; take false branch when condition is false
+0x0004520E       MOV R7 R8                        ; result
+0x00045212       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00045216       ADD R6 R6 R7
+0x0004521A       MOV R5 R6
+0x0004521E       LDBS R1 [R5]                     ; R1 <- *line[(read_position + 1)]
+0x00045222       LI R2 0
+0x0004522A       CMP R1 R2                        ; compare !=
+0x0004522E       BNE if_then_182                  ; true
+0x00045236       B if_else_184                    ; false
 if_then_182:
-0x0004523E       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00045242       LI R1 2                          ; load integer literal 2
+0x0004523E       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00045242       LI R1 2
 0x0004524A       ADD R5 R5 R1                     ; calculate + expression
-0x0004524E       MOV R1 R5                        ; move result to target register
-0x00045252       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x0004524E       MOV R1 R5                        ; result
+0x00045252       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x00045256       B if_end_183                     ; skip the else branch
 if_else_184:
-0x0004525E       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00045262       LI R1 1                          ; load integer literal 1
+0x0004525E       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00045262       LI R1 1
 0x0004526A       ADD R5 R5 R1                     ; calculate + expression
-0x0004526E       MOV R1 R5                        ; move result to target register
-0x00045272       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x0004526E       MOV R1 R5                        ; result
+0x00045272       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 if_end_183:
 0x00045276       B if_end_180                     ; skip the else branch
 if_else_181:
-0x0004527E       LDW R1 [FP -20]                  ; load local variable 'quote'
-0x00045282       LI R2 0                          ; load integer literal 0
-0x0004528A       CMP R1 R2                        ; compare operands for condition '!='
-0x0004528E       BNE if_then_185                  ; take true branch when condition is true
-0x00045296       B if_else_187                    ; take false branch when condition is false
+0x0004527E       LDW R1 [FP -20]                  ; R1 <- 'quote'
+0x00045282       LI R2 0
+0x0004528A       CMP R1 R2                        ; compare !=
+0x0004528E       BNE if_then_185                  ; true
+0x00045296       B if_else_187                    ; false
 if_then_185:
-0x0004529E       LDW R1 [FP -24]                  ; load local variable 'value'
-0x000452A2       LDW R2 [FP -20]                  ; load local variable 'quote'
-0x000452A6       CMP R1 R2                        ; compare operands for condition '=='
-0x000452AA       BEQ if_then_188                  ; take true branch when condition is true
-0x000452B2       B if_end_189                     ; take false branch when condition is false
+0x0004529E       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x000452A2       LDW R2 [FP -20]                  ; R2 <- 'quote'
+0x000452A6       CMP R1 R2                        ; compare ==
+0x000452AA       BEQ if_then_188                  ; true
+0x000452B2       B if_end_189                     ; false
 if_then_188:
-0x000452BA       LI R1 0                          ; load integer literal 0
-0x000452C2       STW R1 [FP -20]                  ; store value in local variable 'quote'
+0x000452BA       LI R1 0
+0x000452C2       STW R1 [FP -20]                  ; R1 -> 'quote'
 if_end_189:
-0x000452C6       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x000452CA       LI R1 1                          ; load integer literal 1
+0x000452C6       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x000452CA       LI R1 1
 0x000452D2       ADD R5 R5 R1                     ; calculate + expression
-0x000452D6       MOV R1 R5                        ; move result to target register
-0x000452DA       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x000452D6       MOV R1 R5                        ; result
+0x000452DA       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x000452DE       B if_end_186                     ; skip the else branch
 if_else_187:
-0x000452E6       LDW R1 [FP -24]                  ; load local variable 'value'
-0x000452EA       LI R2 34                         ; load character literal 34
-0x000452F2       CMP R1 R2                        ; compare operands for condition '=='
-0x000452F6       BEQ if_then_190                  ; take true branch when condition is true
-0x000452FE       B if_else_192                    ; take false branch when condition is false
+0x000452E6       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x000452EA       LI R2 34                         ; '"'
+0x000452F2       CMP R1 R2                        ; compare ==
+0x000452F6       BEQ if_then_190                  ; true
+0x000452FE       B if_else_192                    ; false
 if_then_190:
-0x00045306       LDW R1 [FP -24]                  ; load local variable 'value'
-0x0004530A       STW R1 [FP -20]                  ; store value in local variable 'quote'
-0x0004530E       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x00045312       LI R1 1                          ; load integer literal 1
+0x00045306       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x0004530A       STW R1 [FP -20]                  ; R1 -> 'quote'
+0x0004530E       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x00045312       LI R1 1
 0x0004531A       ADD R5 R5 R1                     ; calculate + expression
-0x0004531E       MOV R1 R5                        ; move result to target register
-0x00045322       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x0004531E       MOV R1 R5                        ; result
+0x00045322       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x00045326       B if_end_191                     ; skip the else branch
 if_else_192:
-0x0004532E       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00045332       LI R2 39                         ; load character literal 39
-0x0004533A       CMP R1 R2                        ; compare operands for condition '=='
-0x0004533E       BEQ if_then_193                  ; take true branch when condition is true
-0x00045346       B if_else_195                    ; take false branch when condition is false
+0x0004532E       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00045332       LI R2 39                         ; "'"
+0x0004533A       CMP R1 R2                        ; compare ==
+0x0004533E       BEQ if_then_193                  ; true
+0x00045346       B if_else_195                    ; false
 if_then_193:
-0x0004534E       LDW R1 [FP -24]                  ; load local variable 'value'
-0x00045352       STW R1 [FP -20]                  ; store value in local variable 'quote'
-0x00045356       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x0004535A       LI R1 1                          ; load integer literal 1
+0x0004534E       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x00045352       STW R1 [FP -20]                  ; R1 -> 'quote'
+0x00045356       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x0004535A       LI R1 1
 0x00045362       ADD R5 R5 R1                     ; calculate + expression
-0x00045366       MOV R1 R5                        ; move result to target register
-0x0004536A       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00045366       MOV R1 R5                        ; result
+0x0004536A       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x0004536E       B if_end_194                     ; skip the else branch
 if_else_195:
-0x00045376       LDW R1 [FP -24]                  ; load local variable 'value'
-0x0004537A       LI R2 60                         ; load character literal 60
-0x00045382       CMP R1 R2                        ; compare operands for condition '=='
-0x00045386       BEQ if_then_196                  ; take true branch when condition is true
-0x0004538E       B if_else_198                    ; take false branch when condition is false
+0x00045376       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x0004537A       LI R2 60                         ; '<'
+0x00045382       CMP R1 R2                        ; compare ==
+0x00045386       BEQ if_then_196                  ; true
+0x0004538E       B if_else_198                    ; false
 if_then_196:
-0x00045396       LI R5 0                          ; load integer literal 0
-0x0004539E       LI R1 1                          ; load integer literal 1
+0x00045396       LI R5 0
+0x0004539E       LI R1 1
 0x000453A6       SUB R5 R5 R1                     ; calculate - expression
-0x000453AA       MOV R1 R5                        ; move result to target register
-0x000453AE       MOV SP FP                        ; discard local stack frame
-0x000453B2       POP R8                           ; restore caller's R8
-0x000453B6       POP R7                           ; restore caller's R7
-0x000453BA       POP R6                           ; restore caller's R6
-0x000453BE       POP R5                           ; restore caller's R5
-0x000453C2       POP FP                           ; restore caller's frame pointer
-0x000453C6       POP LR                           ; restore return address
-0x000453CA       RET                              ; return to caller
+0x000453AA       MOV R1 R5                        ; result
+0x000453AE       MOV SP FP                        ; release the function's stack frame
+0x000453B2       POP R8
+0x000453B6       POP R7
+0x000453BA       POP R6
+0x000453BE       POP R5
+0x000453C2       POP FP
+0x000453C6       POP LR
+0x000453CA       RET
 0x000453CE       B if_end_197                     ; skip the else branch
 if_else_198:
-0x000453D6       LDW R1 [FP -24]                  ; load local variable 'value'
-0x000453DA       LI R2 62                         ; load character literal 62
-0x000453E2       CMP R1 R2                        ; compare operands for condition '=='
-0x000453E6       BEQ if_then_199                  ; take true branch when condition is true
-0x000453EE       B if_else_201                    ; take false branch when condition is false
+0x000453D6       LDW R1 [FP -24]                  ; R1 <- 'value'
+0x000453DA       LI R2 62                         ; '>'
+0x000453E2       CMP R1 R2                        ; compare ==
+0x000453E6       BEQ if_then_199                  ; true
+0x000453EE       B if_else_201                    ; false
 if_then_199:
-0x000453F6       LDW R1 [FP -28]                  ; load local variable 'found'
-0x000453FA       CMP R1 R0                        ; check whether condition is nonzero
-0x000453FE       BNE if_then_202                  ; take true branch when condition is true
-0x00045406       B if_end_203                     ; take false branch when condition is false
+0x000453F6       LDW R1 [FP -28]                  ; R1 <- 'found'
+0x000453FA       CMP R1 R0                        ; test condition
+0x000453FE       BNE if_then_202                  ; true
+0x00045406       B if_end_203                     ; false
 if_then_202:
-0x0004540E       LI R5 0                          ; load integer literal 0
-0x00045416       LI R1 1                          ; load integer literal 1
+0x0004540E       LI R5 0
+0x00045416       LI R1 1
 0x0004541E       SUB R5 R5 R1                     ; calculate - expression
-0x00045422       MOV R1 R5                        ; move result to target register
-0x00045426       MOV SP FP                        ; discard local stack frame
-0x0004542A       POP R8                           ; restore caller's R8
-0x0004542E       POP R7                           ; restore caller's R7
-0x00045432       POP R6                           ; restore caller's R6
-0x00045436       POP R5                           ; restore caller's R5
-0x0004543A       POP FP                           ; restore caller's frame pointer
-0x0004543E       POP LR                           ; restore return address
-0x00045442       RET                              ; return to caller
+0x00045422       MOV R1 R5                        ; result
+0x00045426       MOV SP FP                        ; release the function's stack frame
+0x0004542A       POP R8
+0x0004542E       POP R7
+0x00045432       POP R6
+0x00045436       POP R5
+0x0004543A       POP FP
+0x0004543E       POP LR
+0x00045442       RET
 if_end_203:
-0x00045446       LI R1 1                          ; load boolean literal 1
-0x0004544E       CMP R1 R0                        ; normalize boolean value
-0x00045452       BNE bool_true_204                ; nonzero boolean becomes true
-0x0004545A       LI R1 0                          ; store false
+0x00045446       LI R1 1                          ; true
+0x0004544E       CMP R1 R0                        ; test bool
+0x00045452       BNE bool_true_204                ; true
+0x0004545A       LI R1 0
 0x00045462       B bool_end_205
 bool_true_204:
-0x0004546A       LI R1 1                          ; store true
+0x0004546A       LI R1 1
 bool_end_205:
-0x00045472       STW R1 [FP -28]                  ; store value in local variable 'found'
-0x00045476       LDW R5 [FP -8]                   ; load local variable 'operator_position'
-0x0004547A       LDW R1 [FP -16]                  ; load local variable 'read_position'
-0x0004547E       STW R1 [R5]                      ; store value through pointer
-0x00045482       LDW R8 [FP -16]                  ; load local variable 'read_position'
-0x00045486       LI R1 1                          ; load integer literal 1
+0x00045472       STW R1 [FP -28]                  ; R1 -> 'found'
+0x00045476       LDW R5 [FP -8]                   ; R5 <- 'operator_position'
+0x0004547A       LDW R1 [FP -16]                  ; R1 <- 'read_position'
+0x0004547E       STW R1 [R5]                      ; R1 -> *'*operator_position'
+0x00045482       LDW R8 [FP -16]                  ; R8 <- 'read_position'
+0x00045486       LI R1 1
 0x0004548E       ADD R8 R8 R1                     ; calculate + expression
-0x00045492       MOV R7 R8                        ; move result to target register
-0x00045496       LDW R6 [FP -4]                   ; load local variable 'line'
-0x0004549A       ADD R6 R6 R7                     ; calculate array element address
-0x0004549E       MOV R5 R6                        ; move array element address
-0x000454A2       LDBS R1 [R5]                     ; load array element
-0x000454A6       LI R2 62                         ; load character literal 62
-0x000454AE       CMP R1 R2                        ; compare operands for condition '=='
-0x000454B2       BEQ if_then_206                  ; take true branch when condition is true
-0x000454BA       B if_else_208                    ; take false branch when condition is false
+0x00045492       MOV R7 R8                        ; result
+0x00045496       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x0004549A       ADD R6 R6 R7
+0x0004549E       MOV R5 R6
+0x000454A2       LDBS R1 [R5]                     ; R1 <- *line[(read_position + 1)]
+0x000454A6       LI R2 62                         ; '>'
+0x000454AE       CMP R1 R2                        ; compare ==
+0x000454B2       BEQ if_then_206                  ; true
+0x000454BA       B if_else_208                    ; false
 if_then_206:
-0x000454C2       LDW R5 [FP -12]                  ; load local variable 'append'
-0x000454C6       LI R1 1                          ; load boolean literal 1
-0x000454CE       CMP R1 R0                        ; normalize boolean value
-0x000454D2       BNE bool_true_209                ; nonzero boolean becomes true
-0x000454DA       LI R1 0                          ; store false
+0x000454C2       LDW R5 [FP -12]                  ; R5 <- 'append'
+0x000454C6       LI R1 1                          ; true
+0x000454CE       CMP R1 R0                        ; test bool
+0x000454D2       BNE bool_true_209                ; true
+0x000454DA       LI R1 0
 0x000454E2       B bool_end_210
 bool_true_209:
-0x000454EA       LI R1 1                          ; store true
+0x000454EA       LI R1 1
 bool_end_210:
-0x000454F2       STW R1 [R5]                      ; store value through pointer
-0x000454F6       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x000454FA       LI R1 2                          ; load integer literal 2
+0x000454F2       STW R1 [R5]                      ; R1 -> *'*append'
+0x000454F6       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x000454FA       LI R1 2
 0x00045502       ADD R5 R5 R1                     ; calculate + expression
-0x00045506       MOV R1 R5                        ; move result to target register
-0x0004550A       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00045506       MOV R1 R5                        ; result
+0x0004550A       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 0x0004550E       B if_end_207                     ; skip the else branch
 if_else_208:
-0x00045516       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x0004551A       LI R1 1                          ; load integer literal 1
+0x00045516       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x0004551A       LI R1 1
 0x00045522       ADD R5 R5 R1                     ; calculate + expression
-0x00045526       MOV R1 R5                        ; move result to target register
-0x0004552A       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00045526       MOV R1 R5                        ; result
+0x0004552A       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 if_end_207:
 0x0004552E       B if_end_200                     ; skip the else branch
 if_else_201:
-0x00045536       LDW R5 [FP -16]                  ; load local variable 'read_position'
-0x0004553A       LI R1 1                          ; load integer literal 1
+0x00045536       LDW R5 [FP -16]                  ; R5 <- 'read_position'
+0x0004553A       LI R1 1
 0x00045542       ADD R5 R5 R1                     ; calculate + expression
-0x00045546       MOV R1 R5                        ; move result to target register
-0x0004554A       STW R1 [FP -16]                  ; store value in local variable 'read_position'
+0x00045546       MOV R1 R5                        ; result
+0x0004554A       STW R1 [FP -16]                  ; counter 'read_position' <- R1
 if_end_200:
 if_end_197:
 if_end_194:
 if_end_191:
 if_end_186:
 if_end_180:
-0x0004554E       B while_start_176                ; repeat the while condition
+0x0004554E       B while_start_176                ; loop
 while_end_178:
-0x00045556       LDW R1 [FP -28]                  ; load local variable 'found'
-0x0004555A       MOV SP FP                        ; discard local stack frame
-0x0004555E       POP R8                           ; restore caller's R8
-0x00045562       POP R7                           ; restore caller's R7
-0x00045566       POP R6                           ; restore caller's R6
-0x0004556A       POP R5                           ; restore caller's R5
-0x0004556E       POP FP                           ; restore caller's frame pointer
-0x00045572       POP LR                           ; restore return address
-0x00045576       RET                              ; return to caller
-0x0004557A       LI R1 0                          ; default return value
-0x00045582       MOV SP FP                        ; discard local stack frame
-0x00045586       POP R8                           ; restore caller's R8
-0x0004558A       POP R7                           ; restore caller's R7
-0x0004558E       POP R6                           ; restore caller's R6
-0x00045592       POP R5                           ; restore caller's R5
-0x00045596       POP FP                           ; restore caller's frame pointer
-0x0004559A       POP LR                           ; restore return address
-0x0004559E       RET                              ; return to caller
+0x00045556       LDW R1 [FP -28]                  ; R1 <- 'found'
+0x0004555A       MOV SP FP                        ; release the function's stack frame
+0x0004555E       POP R8
+0x00045562       POP R7
+0x00045566       POP R6
+0x0004556A       POP R5
+0x0004556E       POP FP
+0x00045572       POP LR
+0x00045576       RET
+0x0004557A       LI R1 0                          ; default return
+0x00045582       MOV SP FP                        ; release the function's stack frame
+0x00045586       POP R8
+0x0004558A       POP R7
+0x0004558E       POP R6
+0x00045592       POP R5
+0x00045596       POP FP
+0x0004559A       POP LR
+0x0004559E       RET
 
 parse_redirection:
-0x000455A2       PUSH LR                          ; save return address
-0x000455A6       PUSH FP                          ; save caller's frame pointer
-0x000455AA       PUSH R5                          ; preserve caller's R5
-0x000455AE       PUSH R6                          ; preserve caller's R6
-0x000455B2       PUSH R7                          ; preserve caller's R7
-0x000455B6       PUSH R8                          ; preserve caller's R8
-0x000455BA       PUSH R9                          ; preserve caller's R9
-0x000455BE       MOV FP SP                        ; set this function's frame pointer
-0x000455C2       SUB SP SP 64                     ; reserve 64 bytes for function frame
-0x000455C6       STW R1 [FP -4]                   ; store parameter 'line'
-0x000455CA       STW R2 [FP -8]                   ; store parameter 'redirect_path'
-0x000455CE       STW R3 [FP -12]                  ; store parameter 'append'
-0x000455D2       LDW R5 [FP -8]                   ; load local variable 'redirect_path'
-0x000455D6       LI R1 0                          ; load integer literal 0
-0x000455DE       STW R1 [R5]                      ; store value through pointer
-0x000455E2       LDW R5 [FP -12]                  ; load local variable 'append'
-0x000455E6       LI R1 0                          ; load boolean literal 0
-0x000455EE       CMP R1 R0                        ; normalize boolean value
-0x000455F2       BNE bool_true_211                ; nonzero boolean becomes true
-0x000455FA       LI R1 0                          ; store false
+;------------------------------
+; args:
+; char *line
+; char **redirect_path
+; bool *append
+;
+; vars used:
+; int operator_position
+; int result
+; int operator_length
+; int command_position
+; char *target_arguments[9]
+;------------------------------
+; returns: int
+;------------------------------
+0x000455A2       PUSH LR
+0x000455A6       PUSH FP
+0x000455AA       PUSH R5
+0x000455AE       PUSH R6
+0x000455B2       PUSH R7
+0x000455B6       PUSH R8
+0x000455BA       PUSH R9
+0x000455BE       MOV FP SP                        ; set frame pointer to the stack frame base
+0x000455C2       SUB SP SP 64                     ; reserve 64 bytes for local variables
+0x000455C6       STW R1 [FP -4]                   ; R1 -> '*line'
+0x000455CA       STW R2 [FP -8]                   ; R2 -> '**redirect_path'
+0x000455CE       STW R3 [FP -12]                  ; R3 -> '*append'
+0x000455D2       LDW R5 [FP -8]                   ; R5 <- 'redirect_path'
+0x000455D6       LI R1 0
+0x000455DE       STW R1 [R5]                      ; R1 -> *'**redirect_path'
+0x000455E2       LDW R5 [FP -12]                  ; R5 <- 'append'
+0x000455E6       LI R1 0                          ; false
+0x000455EE       CMP R1 R0                        ; test bool
+0x000455F2       BNE bool_true_211                ; true
+0x000455FA       LI R1 0
 0x00045602       B bool_end_212
 bool_true_211:
-0x0004560A       LI R1 1                          ; store true
+0x0004560A       LI R1 1
 bool_end_212:
-0x00045612       STW R1 [R5]                      ; store value through pointer
-0x00045616       LDW R1 [FP -4]                   ; load local variable 'line'
-0x0004561A       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x0004561E       LI R1 -16                        ; load local variable frame offset
-0x00045626       ADD R1 FP R1                     ; calculate local variable address
-0x0004562A       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='operator_position')) on stack
-0x0004562E       LDW R1 [FP -12]                  ; load local variable 'append'
-0x00045632       PUSH R1                          ; save function argument Variable(name='append') on stack
-0x00045636       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x0004563A       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x0004563E       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x00045642       BL scan_redirection              ; call function 'scan_redirection'
-0x0004564A       ADD SP SP 12                     ; release temporary function arguments
-0x0004564E       STW R1 [FP -20]                  ; store value in local variable 'result'
-0x00045652       LDW R1 [FP -20]                  ; load local variable 'result'
-0x00045656       LI R2 0                          ; load integer literal 0
-0x0004565E       CMP R1 R2                        ; compare operands for condition '<'
-0x00045662       BLT if_then_213                  ; take true branch when condition is true
-0x0004566A       B if_end_214                     ; take false branch when condition is false
+0x00045612       STW R1 [R5]                      ; R1 -> *'*append'
+0x00045616       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x0004561A       PUSH R1
+0x0004561E       LI R1 -16                        ; &'operator_position'
+0x00045626       ADD R1 FP R1
+0x0004562A       PUSH R1
+0x0004562E       LDW R1 [FP -12]                  ; R1 <- 'append'
+0x00045632       PUSH R1
+0x00045636       LDW R1 [SP + 8]                  ; R1 <- '*line'
+0x0004563A       LDW R2 [SP + 4]                  ; R2 <- &'operator_position'
+0x0004563E       LDW R3 [SP + 0]                  ; R3 <- '*append'
+0x00045642       BL scan_redirection
+0x0004564A       ADD SP SP 12
+0x0004564E       STW R1 [FP -20]                  ; R1 -> 'result'
+0x00045652       LDW R1 [FP -20]                  ; R1 <- 'result'
+0x00045656       LI R2 0
+0x0004565E       CMP R1 R2                        ; compare <
+0x00045662       BLT if_then_213                  ; true
+0x0004566A       B if_end_214                     ; false
 if_then_213:
-0x00045672       LI R5 0                          ; load integer literal 0
-0x0004567A       LI R1 1                          ; load integer literal 1
+0x00045672       LI R5 0
+0x0004567A       LI R1 1
 0x00045682       SUB R5 R5 R1                     ; calculate - expression
-0x00045686       MOV R1 R5                        ; move result to target register
-0x0004568A       MOV SP FP                        ; discard local stack frame
-0x0004568E       POP R9                           ; restore caller's R9
-0x00045692       POP R8                           ; restore caller's R8
-0x00045696       POP R7                           ; restore caller's R7
-0x0004569A       POP R6                           ; restore caller's R6
-0x0004569E       POP R5                           ; restore caller's R5
-0x000456A2       POP FP                           ; restore caller's frame pointer
-0x000456A6       POP LR                           ; restore return address
-0x000456AA       RET                              ; return to caller
+0x00045686       MOV R1 R5                        ; result
+0x0004568A       MOV SP FP                        ; release the function's stack frame
+0x0004568E       POP R9
+0x00045692       POP R8
+0x00045696       POP R7
+0x0004569A       POP R6
+0x0004569E       POP R5
+0x000456A2       POP FP
+0x000456A6       POP LR
+0x000456AA       RET
 if_end_214:
-0x000456AE       LDW R1 [FP -20]                  ; load local variable 'result'
-0x000456B2       LI R2 0                          ; load integer literal 0
-0x000456BA       CMP R1 R2                        ; compare operands for condition '=='
-0x000456BE       BEQ if_then_215                  ; take true branch when condition is true
-0x000456C6       B if_end_216                     ; take false branch when condition is false
+0x000456AE       LDW R1 [FP -20]                  ; R1 <- 'result'
+0x000456B2       LI R2 0
+0x000456BA       CMP R1 R2                        ; compare ==
+0x000456BE       BEQ if_then_215                  ; true
+0x000456C6       B if_end_216                     ; false
 if_then_215:
-0x000456CE       LI R1 0                          ; load integer literal 0
-0x000456D6       MOV SP FP                        ; discard local stack frame
-0x000456DA       POP R9                           ; restore caller's R9
-0x000456DE       POP R8                           ; restore caller's R8
-0x000456E2       POP R7                           ; restore caller's R7
-0x000456E6       POP R6                           ; restore caller's R6
-0x000456EA       POP R5                           ; restore caller's R5
-0x000456EE       POP FP                           ; restore caller's frame pointer
-0x000456F2       POP LR                           ; restore return address
-0x000456F6       RET                              ; return to caller
+0x000456CE       LI R1 0
+0x000456D6       MOV SP FP                        ; release the function's stack frame
+0x000456DA       POP R9
+0x000456DE       POP R8
+0x000456E2       POP R7
+0x000456E6       POP R6
+0x000456EA       POP R5
+0x000456EE       POP FP
+0x000456F2       POP LR
+0x000456F6       RET
 if_end_216:
-0x000456FA       LI R1 1                          ; load integer literal 1
-0x00045702       STW R1 [FP -24]                  ; store value in local variable 'operator_length'
-0x00045706       LDW R5 [FP -12]                  ; load local variable 'append'
-0x0004570A       LDW R1 [R5]                      ; load value through pointer
-0x0004570E       CMP R1 R0                        ; check whether condition is nonzero
-0x00045712       BNE if_then_217                  ; take true branch when condition is true
-0x0004571A       B if_end_218                     ; take false branch when condition is false
+0x000456FA       LI R1 1
+0x00045702       STW R1 [FP -24]                  ; R1 -> 'operator_length'
+0x00045706       LDW R5 [FP -12]                  ; R5 <- 'append'
+0x0004570A       LDW R1 [R5]                      ; R1 <- *'*append'
+0x0004570E       CMP R1 R0                        ; test condition
+0x00045712       BNE if_then_217                  ; true
+0x0004571A       B if_end_218                     ; false
 if_then_217:
-0x00045722       LI R1 2                          ; load integer literal 2
-0x0004572A       STW R1 [FP -24]                  ; store value in local variable 'operator_length'
+0x00045722       LI R1 2
+0x0004572A       STW R1 [FP -24]                  ; R1 -> 'operator_length'
 if_end_218:
-0x0004572E       LDW R7 [FP -16]                  ; load local variable 'operator_position'
-0x00045732       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00045736       ADD R6 R6 R7                     ; calculate array element address
-0x0004573A       MOV R5 R6                        ; move array element address
-0x0004573E       LI R1 0                          ; load integer literal 0
-0x00045746       STB R1 [R5]                      ; store value in array element
-0x0004574A       LI R1 0                          ; load integer literal 0
-0x00045752       STW R1 [FP -28]                  ; store value in local variable 'command_position'
+0x0004572E       LDW R7 [FP -16]                  ; R7 <- 'operator_position'
+0x00045732       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00045736       ADD R6 R6 R7
+0x0004573A       MOV R5 R6
+0x0004573E       LI R1 0
+0x00045746       STB R1 [R5]                      ; R1 -> *line[operator_position]
+0x0004574A       LI R1 0
+0x00045752       STW R1 [FP -28]                  ; R1 -> 'command_position'
+; while (*line[command_position] == ' ')
+; counter: command_position
 while_start_219:
-0x00045756       LDW R7 [FP -28]                  ; load local variable 'command_position'
-0x0004575A       LDW R6 [FP -4]                   ; load local variable 'line'
-0x0004575E       ADD R6 R6 R7                     ; calculate array element address
-0x00045762       MOV R5 R6                        ; move array element address
-0x00045766       LDBS R1 [R5]                     ; load array element
-0x0004576A       LI R2 32                         ; load character literal 32
-0x00045772       CMP R1 R2                        ; compare operands for condition '=='
-0x00045776       BEQ while_body_220               ; take true branch when condition is true
-0x0004577E       B while_end_221                  ; take false branch when condition is false
+0x00045756       LDW R7 [FP -28]                  ; R7 <- 'command_position'
+0x0004575A       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x0004575E       ADD R6 R6 R7
+0x00045762       MOV R5 R6
+0x00045766       LDBS R1 [R5]                     ; R1 <- *line[command_position]
+0x0004576A       LI R2 32                         ; ' '
+0x00045772       CMP R1 R2                        ; (*line[command_position] == ' ')
+0x00045776       BEQ while_body_220               ; true
+0x0004577E       B while_end_221                  ; false
 while_body_220:
-0x00045786       LDW R5 [FP -28]                  ; load local variable 'command_position'
-0x0004578A       LI R1 1                          ; load integer literal 1
+0x00045786       LDW R5 [FP -28]                  ; R5 <- 'command_position'
+0x0004578A       LI R1 1
 0x00045792       ADD R5 R5 R1                     ; calculate + expression
-0x00045796       MOV R1 R5                        ; move result to target register
-0x0004579A       STW R1 [FP -28]                  ; store value in local variable 'command_position'
-0x0004579E       B while_start_219                ; repeat the while condition
+0x00045796       MOV R1 R5                        ; result
+0x0004579A       STW R1 [FP -28]                  ; counter 'command_position' <- R1
+0x0004579E       B while_start_219                ; loop
 while_end_221:
-0x000457A6       LDW R7 [FP -28]                  ; load local variable 'command_position'
-0x000457AA       LDW R6 [FP -4]                   ; load local variable 'line'
-0x000457AE       ADD R6 R6 R7                     ; calculate array element address
-0x000457B2       MOV R5 R6                        ; move array element address
-0x000457B6       LDBS R1 [R5]                     ; load array element
-0x000457BA       LI R2 0                          ; load integer literal 0
-0x000457C2       CMP R1 R2                        ; compare operands for condition '=='
-0x000457C6       BEQ if_then_222                  ; take true branch when condition is true
-0x000457CE       B if_end_223                     ; take false branch when condition is false
+0x000457A6       LDW R7 [FP -28]                  ; R7 <- 'command_position'
+0x000457AA       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x000457AE       ADD R6 R6 R7
+0x000457B2       MOV R5 R6
+0x000457B6       LDBS R1 [R5]                     ; R1 <- *line[command_position]
+0x000457BA       LI R2 0
+0x000457C2       CMP R1 R2                        ; compare ==
+0x000457C6       BEQ if_then_222                  ; true
+0x000457CE       B if_end_223                     ; false
 if_then_222:
-0x000457D6       LI R5 0                          ; load integer literal 0
-0x000457DE       LI R1 1                          ; load integer literal 1
+0x000457D6       LI R5 0
+0x000457DE       LI R1 1
 0x000457E6       SUB R5 R5 R1                     ; calculate - expression
-0x000457EA       MOV R1 R5                        ; move result to target register
-0x000457EE       MOV SP FP                        ; discard local stack frame
-0x000457F2       POP R9                           ; restore caller's R9
-0x000457F6       POP R8                           ; restore caller's R8
-0x000457FA       POP R7                           ; restore caller's R7
-0x000457FE       POP R6                           ; restore caller's R6
-0x00045802       POP R5                           ; restore caller's R5
-0x00045806       POP FP                           ; restore caller's frame pointer
-0x0004580A       POP LR                           ; restore return address
-0x0004580E       RET                              ; return to caller
+0x000457EA       MOV R1 R5                        ; result
+0x000457EE       MOV SP FP                        ; release the function's stack frame
+0x000457F2       POP R9
+0x000457F6       POP R8
+0x000457FA       POP R7
+0x000457FE       POP R6
+0x00045802       POP R5
+0x00045806       POP FP
+0x0004580A       POP LR
+0x0004580E       RET
 if_end_223:
-0x00045812       LDW R7 [FP -16]                  ; load local variable 'operator_position'
-0x00045816       LDW R1 [FP -24]                  ; load local variable 'operator_length'
+0x00045812       LDW R7 [FP -16]                  ; R7 <- 'operator_position'
+0x00045816       LDW R1 [FP -24]                  ; R1 <- 'operator_length'
 0x0004581A       ADD R7 R7 R1                     ; calculate + expression
-0x0004581E       MOV R6 R7                        ; move result to target register
-0x00045822       LDW R5 [FP -4]                   ; load local variable 'line'
-0x00045826       ADD R5 R5 R6                     ; calculate array element address
-0x0004582A       MOV R1 R5                        ; move array element address
-0x0004582E       PUSH R1                          ; save function argument AddressOf(operand=ArraySubscript(base=Variable(name='line'), index=BinaryExpression(left=Variable(name='operator_position'), operator='+', right=Variable(name='operator_length')))) on stack
-0x00045832       LI R1 -64                        ; load local array frame offset
-0x0004583A       ADD R1 FP R1                     ; calculate local array address
-0x0004583E       PUSH R1                          ; save function argument Variable(name='target_arguments') on stack
-0x00045842       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00045846       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x0004584A       BL parse_command                 ; call function 'parse_command'
-0x00045852       ADD SP SP 8                      ; release temporary function arguments
-0x00045856       LI R7 0                          ; load integer literal 0
-0x0004585E       LI R6 -64                        ; load local array frame offset
-0x00045866       ADD R6 FP R6                     ; calculate local array address
-0x0004586A       LI R8 4                          ; load array element size
-0x00045872       MUL R7 R7 R8                     ; scale array index
-0x00045876       ADD R6 R6 R7                     ; calculate array element address
-0x0004587A       MOV R5 R6                        ; move array element address
-0x0004587E       LDW R1 [R5]                      ; load array element
-0x00045882       LI R2 0                          ; load integer literal 0
-0x0004588A       CMP R1 R2                        ; compare operands for condition '=='
-0x0004588E       BEQ if_then_224                  ; take true branch when condition is true
-0x00045896       B if_end_225                     ; take false branch when condition is false
+0x0004581E       MOV R6 R7                        ; result
+0x00045822       LDW R5 [FP -4]                   ; R5 <- 'line'
+0x00045826       ADD R5 R5 R6
+0x0004582A       MOV R1 R5
+0x0004582E       PUSH R1
+0x00045832       LI R1 -64                        ; &'&target_arguments'
+0x0004583A       ADD R1 FP R1
+0x0004583E       PUSH R1
+0x00045842       LDW R1 [SP + 4]                  ; R1 <- &*line[(operator_position + o...
+0x00045846       LDW R2 [SP + 0]                  ; R2 <- '&target_arguments'
+0x0004584A       BL parse_command
+0x00045852       ADD SP SP 8
+0x00045856       LI R7 0
+0x0004585E       LI R6 -64                        ; &'&target_arguments'
+0x00045866       ADD R6 FP R6
+0x0004586A       LI R8 4
+0x00045872       MUL R7 R7 R8
+0x00045876       ADD R6 R6 R7
+0x0004587A       MOV R5 R6
+0x0004587E       LDW R1 [R5]                      ; R1 <- *target_arguments[0]
+0x00045882       LI R2 0
+0x0004588A       CMP R1 R2                        ; compare ==
+0x0004588E       BEQ if_then_224                  ; true
+0x00045896       B if_end_225                     ; false
 if_then_224:
-0x0004589E       LI R5 0                          ; load integer literal 0
-0x000458A6       LI R1 1                          ; load integer literal 1
+0x0004589E       LI R5 0
+0x000458A6       LI R1 1
 0x000458AE       SUB R5 R5 R1                     ; calculate - expression
-0x000458B2       MOV R1 R5                        ; move result to target register
-0x000458B6       MOV SP FP                        ; discard local stack frame
-0x000458BA       POP R9                           ; restore caller's R9
-0x000458BE       POP R8                           ; restore caller's R8
-0x000458C2       POP R7                           ; restore caller's R7
-0x000458C6       POP R6                           ; restore caller's R6
-0x000458CA       POP R5                           ; restore caller's R5
-0x000458CE       POP FP                           ; restore caller's frame pointer
-0x000458D2       POP LR                           ; restore return address
-0x000458D6       RET                              ; return to caller
+0x000458B2       MOV R1 R5                        ; result
+0x000458B6       MOV SP FP                        ; release the function's stack frame
+0x000458BA       POP R9
+0x000458BE       POP R8
+0x000458C2       POP R7
+0x000458C6       POP R6
+0x000458CA       POP R5
+0x000458CE       POP FP
+0x000458D2       POP LR
+0x000458D6       RET
 if_end_225:
-0x000458DA       LI R7 1                          ; load integer literal 1
-0x000458E2       LI R6 -64                        ; load local array frame offset
-0x000458EA       ADD R6 FP R6                     ; calculate local array address
-0x000458EE       LI R8 4                          ; load array element size
-0x000458F6       MUL R7 R7 R8                     ; scale array index
-0x000458FA       ADD R6 R6 R7                     ; calculate array element address
-0x000458FE       MOV R5 R6                        ; move array element address
-0x00045902       LDW R1 [R5]                      ; load array element
-0x00045906       LI R2 0                          ; load integer literal 0
-0x0004590E       CMP R1 R2                        ; compare operands for condition '!='
-0x00045912       BNE if_then_226                  ; take true branch when condition is true
-0x0004591A       B if_end_227                     ; take false branch when condition is false
+0x000458DA       LI R7 1
+0x000458E2       LI R6 -64                        ; &'&target_arguments'
+0x000458EA       ADD R6 FP R6
+0x000458EE       LI R8 4
+0x000458F6       MUL R7 R7 R8
+0x000458FA       ADD R6 R6 R7
+0x000458FE       MOV R5 R6
+0x00045902       LDW R1 [R5]                      ; R1 <- *target_arguments[1]
+0x00045906       LI R2 0
+0x0004590E       CMP R1 R2                        ; compare !=
+0x00045912       BNE if_then_226                  ; true
+0x0004591A       B if_end_227                     ; false
 if_then_226:
-0x00045922       LI R5 0                          ; load integer literal 0
-0x0004592A       LI R1 1                          ; load integer literal 1
+0x00045922       LI R5 0
+0x0004592A       LI R1 1
 0x00045932       SUB R5 R5 R1                     ; calculate - expression
-0x00045936       MOV R1 R5                        ; move result to target register
-0x0004593A       MOV SP FP                        ; discard local stack frame
-0x0004593E       POP R9                           ; restore caller's R9
-0x00045942       POP R8                           ; restore caller's R8
-0x00045946       POP R7                           ; restore caller's R7
-0x0004594A       POP R6                           ; restore caller's R6
-0x0004594E       POP R5                           ; restore caller's R5
-0x00045952       POP FP                           ; restore caller's frame pointer
-0x00045956       POP LR                           ; restore return address
-0x0004595A       RET                              ; return to caller
+0x00045936       MOV R1 R5                        ; result
+0x0004593A       MOV SP FP                        ; release the function's stack frame
+0x0004593E       POP R9
+0x00045942       POP R8
+0x00045946       POP R7
+0x0004594A       POP R6
+0x0004594E       POP R5
+0x00045952       POP FP
+0x00045956       POP LR
+0x0004595A       RET
 if_end_227:
-0x0004595E       LDW R5 [FP -8]                   ; load local variable 'redirect_path'
-0x00045962       LI R8 0                          ; load integer literal 0
-0x0004596A       LI R7 -64                        ; load local array frame offset
-0x00045972       ADD R7 FP R7                     ; calculate local array address
-0x00045976       LI R9 4                          ; load array element size
-0x0004597E       MUL R8 R8 R9                     ; scale array index
-0x00045982       ADD R7 R7 R8                     ; calculate array element address
-0x00045986       MOV R6 R7                        ; move array element address
-0x0004598A       LDW R1 [R6]                      ; load array element
-0x0004598E       STW R1 [R5]                      ; store value through pointer
-0x00045992       LI R1 1                          ; load integer literal 1
-0x0004599A       MOV SP FP                        ; discard local stack frame
-0x0004599E       POP R9                           ; restore caller's R9
-0x000459A2       POP R8                           ; restore caller's R8
-0x000459A6       POP R7                           ; restore caller's R7
-0x000459AA       POP R6                           ; restore caller's R6
-0x000459AE       POP R5                           ; restore caller's R5
-0x000459B2       POP FP                           ; restore caller's frame pointer
-0x000459B6       POP LR                           ; restore return address
-0x000459BA       RET                              ; return to caller
-0x000459BE       LI R1 0                          ; default return value
-0x000459C6       MOV SP FP                        ; discard local stack frame
-0x000459CA       POP R9                           ; restore caller's R9
-0x000459CE       POP R8                           ; restore caller's R8
-0x000459D2       POP R7                           ; restore caller's R7
-0x000459D6       POP R6                           ; restore caller's R6
-0x000459DA       POP R5                           ; restore caller's R5
-0x000459DE       POP FP                           ; restore caller's frame pointer
-0x000459E2       POP LR                           ; restore return address
-0x000459E6       RET                              ; return to caller
+0x0004595E       LDW R5 [FP -8]                   ; R5 <- 'redirect_path'
+0x00045962       LI R8 0
+0x0004596A       LI R7 -64                        ; &'&target_arguments'
+0x00045972       ADD R7 FP R7
+0x00045976       LI R9 4
+0x0004597E       MUL R8 R8 R9
+0x00045982       ADD R7 R7 R8
+0x00045986       MOV R6 R7
+0x0004598A       LDW R1 [R6]                      ; R1 <- *target_arguments[0]
+0x0004598E       STW R1 [R5]                      ; R1 -> *'**redirect_path'
+0x00045992       LI R1 1
+0x0004599A       MOV SP FP                        ; release the function's stack frame
+0x0004599E       POP R9
+0x000459A2       POP R8
+0x000459A6       POP R7
+0x000459AA       POP R6
+0x000459AE       POP R5
+0x000459B2       POP FP
+0x000459B6       POP LR
+0x000459BA       RET
+0x000459BE       LI R1 0                          ; default return
+0x000459C6       MOV SP FP                        ; release the function's stack frame
+0x000459CA       POP R9
+0x000459CE       POP R8
+0x000459D2       POP R7
+0x000459D6       POP R6
+0x000459DA       POP R5
+0x000459DE       POP FP
+0x000459E2       POP LR
+0x000459E6       RET
 
 parse_pipeline:
-0x000459EA       PUSH LR                          ; save return address
-0x000459EE       PUSH FP                          ; save caller's frame pointer
-0x000459F2       PUSH R5                          ; preserve caller's R5
-0x000459F6       PUSH R6                          ; preserve caller's R6
-0x000459FA       PUSH R7                          ; preserve caller's R7
-0x000459FE       PUSH R8                          ; preserve caller's R8
-0x00045A02       MOV FP SP                        ; set this function's frame pointer
-0x00045A06       SUB SP SP 20                     ; reserve 20 bytes for function frame
-0x00045A0A       STW R1 [FP -4]                   ; store parameter 'line'
-0x00045A0E       STW R2 [FP -8]                   ; store parameter 'left_arguments'
-0x00045A12       STW R3 [FP -12]                  ; store parameter 'right_arguments'
-0x00045A16       LDW R1 [FP -4]                   ; load local variable 'line'
-0x00045A1A       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x00045A1E       LI R1 -16                        ; load local variable frame offset
-0x00045A26       ADD R1 FP R1                     ; calculate local variable address
-0x00045A2A       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='pipe_position')) on stack
-0x00045A2E       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00045A32       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00045A36       BL scan_pipeline                 ; call function 'scan_pipeline'
-0x00045A3E       ADD SP SP 8                      ; release temporary function arguments
-0x00045A42       STW R1 [FP -20]                  ; store value in local variable 'result'
-0x00045A46       LDW R1 [FP -20]                  ; load local variable 'result'
-0x00045A4A       LI R2 1                          ; load integer literal 1
-0x00045A52       CMP R1 R2                        ; compare operands for condition '!='
-0x00045A56       BNE if_then_228                  ; take true branch when condition is true
-0x00045A5E       B if_end_229                     ; take false branch when condition is false
+;------------------------------
+; args:
+; char *line
+; char **left_arguments
+; char **right_arguments
+;
+; vars used:
+; int pipe_position
+; int result
+;------------------------------
+; returns: int
+;------------------------------
+0x000459EA       PUSH LR
+0x000459EE       PUSH FP
+0x000459F2       PUSH R5
+0x000459F6       PUSH R6
+0x000459FA       PUSH R7
+0x000459FE       PUSH R8
+0x00045A02       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00045A06       SUB SP SP 20                     ; reserve 20 bytes for local variables
+0x00045A0A       STW R1 [FP -4]                   ; R1 -> '*line'
+0x00045A0E       STW R2 [FP -8]                   ; R2 -> '**left_arguments'
+0x00045A12       STW R3 [FP -12]                  ; R3 -> '**right_arguments'
+0x00045A16       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x00045A1A       PUSH R1
+0x00045A1E       LI R1 -16                        ; &'pipe_position'
+0x00045A26       ADD R1 FP R1
+0x00045A2A       PUSH R1
+0x00045A2E       LDW R1 [SP + 4]                  ; R1 <- '*line'
+0x00045A32       LDW R2 [SP + 0]                  ; R2 <- &'pipe_position'
+0x00045A36       BL scan_pipeline
+0x00045A3E       ADD SP SP 8
+0x00045A42       STW R1 [FP -20]                  ; R1 -> 'result'
+0x00045A46       LDW R1 [FP -20]                  ; R1 <- 'result'
+0x00045A4A       LI R2 1
+0x00045A52       CMP R1 R2                        ; compare !=
+0x00045A56       BNE if_then_228                  ; true
+0x00045A5E       B if_end_229                     ; false
 if_then_228:
-0x00045A66       LDW R1 [FP -20]                  ; load local variable 'result'
-0x00045A6A       MOV SP FP                        ; discard local stack frame
-0x00045A6E       POP R8                           ; restore caller's R8
-0x00045A72       POP R7                           ; restore caller's R7
-0x00045A76       POP R6                           ; restore caller's R6
-0x00045A7A       POP R5                           ; restore caller's R5
-0x00045A7E       POP FP                           ; restore caller's frame pointer
-0x00045A82       POP LR                           ; restore return address
-0x00045A86       RET                              ; return to caller
+0x00045A66       LDW R1 [FP -20]                  ; R1 <- 'result'
+0x00045A6A       MOV SP FP                        ; release the function's stack frame
+0x00045A6E       POP R8
+0x00045A72       POP R7
+0x00045A76       POP R6
+0x00045A7A       POP R5
+0x00045A7E       POP FP
+0x00045A82       POP LR
+0x00045A86       RET
 if_end_229:
-0x00045A8A       LDW R7 [FP -16]                  ; load local variable 'pipe_position'
-0x00045A8E       LDW R6 [FP -4]                   ; load local variable 'line'
-0x00045A92       ADD R6 R6 R7                     ; calculate array element address
-0x00045A96       MOV R5 R6                        ; move array element address
-0x00045A9A       LI R1 0                          ; load integer literal 0
-0x00045AA2       STB R1 [R5]                      ; store value in array element
-0x00045AA6       LDW R1 [FP -4]                   ; load local variable 'line'
-0x00045AAA       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x00045AAE       LDW R1 [FP -8]                   ; load local variable 'left_arguments'
-0x00045AB2       PUSH R1                          ; save function argument Variable(name='left_arguments') on stack
-0x00045AB6       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00045ABA       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00045ABE       BL parse_command                 ; call function 'parse_command'
-0x00045AC6       ADD SP SP 8                      ; release temporary function arguments
-0x00045ACA       LDW R7 [FP -16]                  ; load local variable 'pipe_position'
-0x00045ACE       LI R1 1                          ; load integer literal 1
+0x00045A8A       LDW R7 [FP -16]                  ; R7 <- 'pipe_position'
+0x00045A8E       LDW R6 [FP -4]                   ; R6 <- 'line'
+0x00045A92       ADD R6 R6 R7
+0x00045A96       MOV R5 R6
+0x00045A9A       LI R1 0
+0x00045AA2       STB R1 [R5]                      ; R1 -> *line[pipe_position]
+0x00045AA6       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x00045AAA       PUSH R1
+0x00045AAE       LDW R1 [FP -8]                   ; R1 <- 'left_arguments'
+0x00045AB2       PUSH R1
+0x00045AB6       LDW R1 [SP + 4]                  ; R1 <- '*line'
+0x00045ABA       LDW R2 [SP + 0]                  ; R2 <- '**left_arguments'
+0x00045ABE       BL parse_command
+0x00045AC6       ADD SP SP 8
+0x00045ACA       LDW R7 [FP -16]                  ; R7 <- 'pipe_position'
+0x00045ACE       LI R1 1
 0x00045AD6       ADD R7 R7 R1                     ; calculate + expression
-0x00045ADA       MOV R6 R7                        ; move result to target register
-0x00045ADE       LDW R5 [FP -4]                   ; load local variable 'line'
-0x00045AE2       ADD R5 R5 R6                     ; calculate array element address
-0x00045AE6       MOV R1 R5                        ; move array element address
-0x00045AEA       PUSH R1                          ; save function argument AddressOf(operand=ArraySubscript(base=Variable(name='line'), index=BinaryExpression(left=Variable(name='pipe_position'), operator='+', right=IntLiteral(value=1)))) on stack
-0x00045AEE       LDW R1 [FP -12]                  ; load local variable 'right_arguments'
-0x00045AF2       PUSH R1                          ; save function argument Variable(name='right_arguments') on stack
-0x00045AF6       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00045AFA       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00045AFE       BL parse_command                 ; call function 'parse_command'
-0x00045B06       ADD SP SP 8                      ; release temporary function arguments
-0x00045B0A       LI R7 0                          ; load integer literal 0
-0x00045B12       LDW R6 [FP -8]                   ; load local variable 'left_arguments'
-0x00045B16       LI R8 4                          ; load array element size
-0x00045B1E       MUL R7 R7 R8                     ; scale array index
-0x00045B22       ADD R6 R6 R7                     ; calculate array element address
-0x00045B26       MOV R5 R6                        ; move array element address
-0x00045B2A       LDW R1 [R5]                      ; load array element
-0x00045B2E       LI R2 0                          ; load integer literal 0
-0x00045B36       CMP R1 R2                        ; compare operands for condition '=='
-0x00045B3A       BEQ if_then_230                  ; take true branch when condition is true
-0x00045B42       B if_end_231                     ; take false branch when condition is false
+0x00045ADA       MOV R6 R7                        ; result
+0x00045ADE       LDW R5 [FP -4]                   ; R5 <- 'line'
+0x00045AE2       ADD R5 R5 R6
+0x00045AE6       MOV R1 R5
+0x00045AEA       PUSH R1
+0x00045AEE       LDW R1 [FP -12]                  ; R1 <- 'right_arguments'
+0x00045AF2       PUSH R1
+0x00045AF6       LDW R1 [SP + 4]                  ; R1 <- &*line[(pipe_position + 1)]
+0x00045AFA       LDW R2 [SP + 0]                  ; R2 <- '**right_arguments'
+0x00045AFE       BL parse_command
+0x00045B06       ADD SP SP 8
+0x00045B0A       LI R7 0
+0x00045B12       LDW R6 [FP -8]                   ; R6 <- 'left_arguments'
+0x00045B16       LI R8 4
+0x00045B1E       MUL R7 R7 R8
+0x00045B22       ADD R6 R6 R7
+0x00045B26       MOV R5 R6
+0x00045B2A       LDW R1 [R5]                      ; R1 <- **left_arguments[0]
+0x00045B2E       LI R2 0
+0x00045B36       CMP R1 R2                        ; compare ==
+0x00045B3A       BEQ if_then_230                  ; true
+0x00045B42       B if_end_231                     ; false
 if_then_230:
-0x00045B4A       LI R5 0                          ; load integer literal 0
-0x00045B52       LI R1 1                          ; load integer literal 1
+0x00045B4A       LI R5 0
+0x00045B52       LI R1 1
 0x00045B5A       SUB R5 R5 R1                     ; calculate - expression
-0x00045B5E       MOV R1 R5                        ; move result to target register
-0x00045B62       MOV SP FP                        ; discard local stack frame
-0x00045B66       POP R8                           ; restore caller's R8
-0x00045B6A       POP R7                           ; restore caller's R7
-0x00045B6E       POP R6                           ; restore caller's R6
-0x00045B72       POP R5                           ; restore caller's R5
-0x00045B76       POP FP                           ; restore caller's frame pointer
-0x00045B7A       POP LR                           ; restore return address
-0x00045B7E       RET                              ; return to caller
+0x00045B5E       MOV R1 R5                        ; result
+0x00045B62       MOV SP FP                        ; release the function's stack frame
+0x00045B66       POP R8
+0x00045B6A       POP R7
+0x00045B6E       POP R6
+0x00045B72       POP R5
+0x00045B76       POP FP
+0x00045B7A       POP LR
+0x00045B7E       RET
 if_end_231:
-0x00045B82       LI R7 0                          ; load integer literal 0
-0x00045B8A       LDW R6 [FP -12]                  ; load local variable 'right_arguments'
-0x00045B8E       LI R8 4                          ; load array element size
-0x00045B96       MUL R7 R7 R8                     ; scale array index
-0x00045B9A       ADD R6 R6 R7                     ; calculate array element address
-0x00045B9E       MOV R5 R6                        ; move array element address
-0x00045BA2       LDW R1 [R5]                      ; load array element
-0x00045BA6       LI R2 0                          ; load integer literal 0
-0x00045BAE       CMP R1 R2                        ; compare operands for condition '=='
-0x00045BB2       BEQ if_then_232                  ; take true branch when condition is true
-0x00045BBA       B if_end_233                     ; take false branch when condition is false
+0x00045B82       LI R7 0
+0x00045B8A       LDW R6 [FP -12]                  ; R6 <- 'right_arguments'
+0x00045B8E       LI R8 4
+0x00045B96       MUL R7 R7 R8
+0x00045B9A       ADD R6 R6 R7
+0x00045B9E       MOV R5 R6
+0x00045BA2       LDW R1 [R5]                      ; R1 <- **right_arguments[0]
+0x00045BA6       LI R2 0
+0x00045BAE       CMP R1 R2                        ; compare ==
+0x00045BB2       BEQ if_then_232                  ; true
+0x00045BBA       B if_end_233                     ; false
 if_then_232:
-0x00045BC2       LI R5 0                          ; load integer literal 0
-0x00045BCA       LI R1 1                          ; load integer literal 1
+0x00045BC2       LI R5 0
+0x00045BCA       LI R1 1
 0x00045BD2       SUB R5 R5 R1                     ; calculate - expression
-0x00045BD6       MOV R1 R5                        ; move result to target register
-0x00045BDA       MOV SP FP                        ; discard local stack frame
-0x00045BDE       POP R8                           ; restore caller's R8
-0x00045BE2       POP R7                           ; restore caller's R7
-0x00045BE6       POP R6                           ; restore caller's R6
-0x00045BEA       POP R5                           ; restore caller's R5
-0x00045BEE       POP FP                           ; restore caller's frame pointer
-0x00045BF2       POP LR                           ; restore return address
-0x00045BF6       RET                              ; return to caller
+0x00045BD6       MOV R1 R5                        ; result
+0x00045BDA       MOV SP FP                        ; release the function's stack frame
+0x00045BDE       POP R8
+0x00045BE2       POP R7
+0x00045BE6       POP R6
+0x00045BEA       POP R5
+0x00045BEE       POP FP
+0x00045BF2       POP LR
+0x00045BF6       RET
 if_end_233:
-0x00045BFA       LI R1 1                          ; load integer literal 1
-0x00045C02       MOV SP FP                        ; discard local stack frame
-0x00045C06       POP R8                           ; restore caller's R8
-0x00045C0A       POP R7                           ; restore caller's R7
-0x00045C0E       POP R6                           ; restore caller's R6
-0x00045C12       POP R5                           ; restore caller's R5
-0x00045C16       POP FP                           ; restore caller's frame pointer
-0x00045C1A       POP LR                           ; restore return address
-0x00045C1E       RET                              ; return to caller
-0x00045C22       LI R1 0                          ; default return value
-0x00045C2A       MOV SP FP                        ; discard local stack frame
-0x00045C2E       POP R8                           ; restore caller's R8
-0x00045C32       POP R7                           ; restore caller's R7
-0x00045C36       POP R6                           ; restore caller's R6
-0x00045C3A       POP R5                           ; restore caller's R5
-0x00045C3E       POP FP                           ; restore caller's frame pointer
-0x00045C42       POP LR                           ; restore return address
-0x00045C46       RET                              ; return to caller
+0x00045BFA       LI R1 1
+0x00045C02       MOV SP FP                        ; release the function's stack frame
+0x00045C06       POP R8
+0x00045C0A       POP R7
+0x00045C0E       POP R6
+0x00045C12       POP R5
+0x00045C16       POP FP
+0x00045C1A       POP LR
+0x00045C1E       RET
+0x00045C22       LI R1 0                          ; default return
+0x00045C2A       MOV SP FP                        ; release the function's stack frame
+0x00045C2E       POP R8
+0x00045C32       POP R7
+0x00045C36       POP R6
+0x00045C3A       POP R5
+0x00045C3E       POP FP
+0x00045C42       POP LR
+0x00045C46       RET
 
 redirect_stdout:
-0x00045C4A       PUSH LR                          ; save return address
-0x00045C4E       PUSH FP                          ; save caller's frame pointer
-0x00045C52       PUSH R5                          ; preserve caller's R5
-0x00045C56       MOV FP SP                        ; set this function's frame pointer
-0x00045C5A       SUB SP SP 16                     ; reserve 16 bytes for function frame
-0x00045C5E       STW R1 [FP -4]                   ; store parameter 'path'
-0x00045C62       STW R2 [FP -8]                   ; store parameter 'append'
-0x00045C66       LI R1 21                         ; load integer literal 21
-0x00045C6E       STW R1 [FP -12]                  ; store value in local variable 'flags'
-0x00045C72       LDW R1 [FP -8]                   ; load local variable 'append'
-0x00045C76       CMP R1 R0                        ; check whether condition is nonzero
-0x00045C7A       BNE if_then_234                  ; take true branch when condition is true
-0x00045C82       B if_end_235                     ; take false branch when condition is false
+;------------------------------
+; args:
+; char *path
+; bool append
+;
+; vars used:
+; int flags
+; int descriptor
+;------------------------------
+; returns: int
+;------------------------------
+0x00045C4A       PUSH LR
+0x00045C4E       PUSH FP
+0x00045C52       PUSH R5
+0x00045C56       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00045C5A       SUB SP SP 16                     ; reserve 16 bytes for local variables
+0x00045C5E       STW R1 [FP -4]                   ; R1 -> '*path'
+0x00045C62       STW R2 [FP -8]                   ; R2 -> 'append'
+0x00045C66       LI R1 21
+0x00045C6E       STW R1 [FP -12]                  ; R1 -> 'flags'
+0x00045C72       LDW R1 [FP -8]                   ; R1 <- 'append'
+0x00045C76       CMP R1 R0                        ; test condition
+0x00045C7A       BNE if_then_234                  ; true
+0x00045C82       B if_end_235                     ; false
 if_then_234:
-0x00045C8A       LI R1 25                         ; load integer literal 25
-0x00045C92       STW R1 [FP -12]                  ; store value in local variable 'flags'
+0x00045C8A       LI R1 25
+0x00045C92       STW R1 [FP -12]                  ; R1 -> 'flags'
 if_end_235:
-0x00045C96       LDW R1 [FP -4]                   ; load local variable 'path'
-0x00045C9A       PUSH R1                          ; save function argument Variable(name='path') on stack
-0x00045C9E       LDW R1 [FP -12]                  ; load local variable 'flags'
-0x00045CA2       PUSH R1                          ; save function argument Variable(name='flags') on stack
-0x00045CA6       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00045CAA       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00045CAE       BL open                          ; call function 'open'
-0x00045CB6       ADD SP SP 8                      ; release temporary function arguments
-0x00045CBA       STW R1 [FP -16]                  ; store value in local variable 'descriptor'
-0x00045CBE       LDW R1 [FP -16]                  ; load local variable 'descriptor'
-0x00045CC2       LI R2 0                          ; load integer literal 0
-0x00045CCA       CMP R1 R2                        ; compare operands for condition '<'
-0x00045CCE       BLT if_then_236                  ; take true branch when condition is true
-0x00045CD6       B if_end_237                     ; take false branch when condition is false
+0x00045C96       LDW R1 [FP -4]                   ; R1 <- 'path'
+0x00045C9A       PUSH R1
+0x00045C9E       LDW R1 [FP -12]                  ; R1 <- 'flags'
+0x00045CA2       PUSH R1
+0x00045CA6       LDW R1 [SP + 4]                  ; R1 <- '*path'
+0x00045CAA       LDW R2 [SP + 0]                  ; R2 <- 'flags'
+0x00045CAE       BL open
+0x00045CB6       ADD SP SP 8
+0x00045CBA       STW R1 [FP -16]                  ; R1 -> 'descriptor'
+0x00045CBE       LDW R1 [FP -16]                  ; R1 <- 'descriptor'
+0x00045CC2       LI R2 0
+0x00045CCA       CMP R1 R2                        ; compare <
+0x00045CCE       BLT if_then_236                  ; true
+0x00045CD6       B if_end_237                     ; false
 if_then_236:
-0x00045CDE       LI R5 0                          ; load integer literal 0
-0x00045CE6       LI R1 1                          ; load integer literal 1
+0x00045CDE       LI R5 0
+0x00045CE6       LI R1 1
 0x00045CEE       SUB R5 R5 R1                     ; calculate - expression
-0x00045CF2       MOV R1 R5                        ; move result to target register
-0x00045CF6       MOV SP FP                        ; discard local stack frame
-0x00045CFA       POP R5                           ; restore caller's R5
-0x00045CFE       POP FP                           ; restore caller's frame pointer
-0x00045D02       POP LR                           ; restore return address
-0x00045D06       RET                              ; return to caller
+0x00045CF2       MOV R1 R5                        ; result
+0x00045CF6       MOV SP FP                        ; release the function's stack frame
+0x00045CFA       POP R5
+0x00045CFE       POP FP
+0x00045D02       POP LR
+0x00045D06       RET
 if_end_237:
-0x00045D0A       LDW R1 [FP -16]                  ; load local variable 'descriptor'
-0x00045D0E       PUSH R1                          ; save function argument Variable(name='descriptor') on stack
-0x00045D12       LI R1 1                          ; load integer literal 1
-0x00045D1A       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x00045D1E       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00045D22       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00045D26       BL dup2                          ; call function 'dup2'
-0x00045D2E       ADD SP SP 8                      ; release temporary function arguments
-0x00045D32       LI R2 0                          ; load integer literal 0
-0x00045D3A       CMP R1 R2                        ; compare operands for condition '<'
-0x00045D3E       BLT if_then_238                  ; take true branch when condition is true
-0x00045D46       B if_end_239                     ; take false branch when condition is false
+0x00045D0A       LDW R1 [FP -16]                  ; R1 <- 'descriptor'
+0x00045D0E       PUSH R1
+0x00045D12       LI R1 1
+0x00045D1A       PUSH R1
+0x00045D1E       LDW R1 [SP + 4]                  ; R1 <- 'descriptor'
+0x00045D22       LDW R2 [SP + 0]                  ; R2 <- 1
+0x00045D26       BL dup2
+0x00045D2E       ADD SP SP 8
+0x00045D32       LI R2 0
+0x00045D3A       CMP R1 R2                        ; compare <
+0x00045D3E       BLT if_then_238                  ; true
+0x00045D46       B if_end_239                     ; false
 if_then_238:
-0x00045D4E       LDW R1 [FP -16]                  ; load local variable 'descriptor'
-0x00045D52       PUSH R1                          ; save function argument Variable(name='descriptor') on stack
-0x00045D56       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00045D5A       BL close                         ; call function 'close'
-0x00045D62       ADD SP SP 4                      ; release temporary function arguments
-0x00045D66       LI R5 0                          ; load integer literal 0
-0x00045D6E       LI R1 1                          ; load integer literal 1
+0x00045D4E       LDW R1 [FP -16]                  ; R1 <- 'descriptor'
+0x00045D52       PUSH R1
+0x00045D56       LDW R1 [SP + 0]                  ; R1 <- 'descriptor'
+0x00045D5A       BL close
+0x00045D62       ADD SP SP 4
+0x00045D66       LI R5 0
+0x00045D6E       LI R1 1
 0x00045D76       SUB R5 R5 R1                     ; calculate - expression
-0x00045D7A       MOV R1 R5                        ; move result to target register
-0x00045D7E       MOV SP FP                        ; discard local stack frame
-0x00045D82       POP R5                           ; restore caller's R5
-0x00045D86       POP FP                           ; restore caller's frame pointer
-0x00045D8A       POP LR                           ; restore return address
-0x00045D8E       RET                              ; return to caller
+0x00045D7A       MOV R1 R5                        ; result
+0x00045D7E       MOV SP FP                        ; release the function's stack frame
+0x00045D82       POP R5
+0x00045D86       POP FP
+0x00045D8A       POP LR
+0x00045D8E       RET
 if_end_239:
-0x00045D92       LDW R1 [FP -16]                  ; load local variable 'descriptor'
-0x00045D96       PUSH R1                          ; save function argument Variable(name='descriptor') on stack
-0x00045D9A       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00045D9E       BL close                         ; call function 'close'
-0x00045DA6       ADD SP SP 4                      ; release temporary function arguments
-0x00045DAA       LI R2 0                          ; load integer literal 0
-0x00045DB2       CMP R1 R2                        ; compare operands for condition '<'
-0x00045DB6       BLT if_then_240                  ; take true branch when condition is true
-0x00045DBE       B if_end_241                     ; take false branch when condition is false
+0x00045D92       LDW R1 [FP -16]                  ; R1 <- 'descriptor'
+0x00045D96       PUSH R1
+0x00045D9A       LDW R1 [SP + 0]                  ; R1 <- 'descriptor'
+0x00045D9E       BL close
+0x00045DA6       ADD SP SP 4
+0x00045DAA       LI R2 0
+0x00045DB2       CMP R1 R2                        ; compare <
+0x00045DB6       BLT if_then_240                  ; true
+0x00045DBE       B if_end_241                     ; false
 if_then_240:
-0x00045DC6       LI R5 0                          ; load integer literal 0
-0x00045DCE       LI R1 1                          ; load integer literal 1
+0x00045DC6       LI R5 0
+0x00045DCE       LI R1 1
 0x00045DD6       SUB R5 R5 R1                     ; calculate - expression
-0x00045DDA       MOV R1 R5                        ; move result to target register
-0x00045DDE       MOV SP FP                        ; discard local stack frame
-0x00045DE2       POP R5                           ; restore caller's R5
-0x00045DE6       POP FP                           ; restore caller's frame pointer
-0x00045DEA       POP LR                           ; restore return address
-0x00045DEE       RET                              ; return to caller
+0x00045DDA       MOV R1 R5                        ; result
+0x00045DDE       MOV SP FP                        ; release the function's stack frame
+0x00045DE2       POP R5
+0x00045DE6       POP FP
+0x00045DEA       POP LR
+0x00045DEE       RET
 if_end_241:
-0x00045DF2       LI R1 0                          ; load integer literal 0
-0x00045DFA       MOV SP FP                        ; discard local stack frame
-0x00045DFE       POP R5                           ; restore caller's R5
-0x00045E02       POP FP                           ; restore caller's frame pointer
-0x00045E06       POP LR                           ; restore return address
-0x00045E0A       RET                              ; return to caller
-0x00045E0E       LI R1 0                          ; default return value
-0x00045E16       MOV SP FP                        ; discard local stack frame
-0x00045E1A       POP R5                           ; restore caller's R5
-0x00045E1E       POP FP                           ; restore caller's frame pointer
-0x00045E22       POP LR                           ; restore return address
-0x00045E26       RET                              ; return to caller
+0x00045DF2       LI R1 0
+0x00045DFA       MOV SP FP                        ; release the function's stack frame
+0x00045DFE       POP R5
+0x00045E02       POP FP
+0x00045E06       POP LR
+0x00045E0A       RET
+0x00045E0E       LI R1 0                          ; default return
+0x00045E16       MOV SP FP                        ; release the function's stack frame
+0x00045E1A       POP R5
+0x00045E1E       POP FP
+0x00045E22       POP LR
+0x00045E26       RET
 
 track_background_pid:
-0x00045E2A       PUSH LR                          ; save return address
-0x00045E2E       PUSH FP                          ; save caller's frame pointer
-0x00045E32       PUSH R5                          ; preserve caller's R5
-0x00045E36       PUSH R6                          ; preserve caller's R6
-0x00045E3A       PUSH R7                          ; preserve caller's R7
-0x00045E3E       PUSH R8                          ; preserve caller's R8
-0x00045E42       MOV FP SP                        ; set this function's frame pointer
-0x00045E46       SUB SP SP 12                     ; reserve 12 bytes for function frame
-0x00045E4A       STW R1 [FP -4]                   ; store parameter 'process_id'
-0x00045E4E       STW R2 [FP -8]                   ; store parameter 'pids'
-0x00045E52       STW R3 [FP -12]                  ; store parameter 'count'
-0x00045E56       LDW R5 [FP -12]                  ; load local variable 'count'
-0x00045E5A       LDW R1 [R5]                      ; load value through pointer
-0x00045E5E       LI R2 16                         ; load integer literal 16
-0x00045E66       CMP R1 R2                        ; compare operands for condition '>='
-0x00045E6A       BGE if_then_242                  ; take true branch when condition is true
-0x00045E72       B if_end_243                     ; take false branch when condition is false
+;------------------------------
+; args:
+; int process_id
+; int *pids
+; int *count
+;
+; vars used:
+; none
+;------------------------------
+; returns: void
+;------------------------------
+0x00045E2A       PUSH LR
+0x00045E2E       PUSH FP
+0x00045E32       PUSH R5
+0x00045E36       PUSH R6
+0x00045E3A       PUSH R7
+0x00045E3E       PUSH R8
+0x00045E42       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00045E46       SUB SP SP 12                     ; reserve 12 bytes for local variables
+0x00045E4A       STW R1 [FP -4]                   ; R1 -> 'process_id'
+0x00045E4E       STW R2 [FP -8]                   ; R2 -> '*pids'
+0x00045E52       STW R3 [FP -12]                  ; R3 -> '*count'
+0x00045E56       LDW R5 [FP -12]                  ; R5 <- 'count'
+0x00045E5A       LDW R1 [R5]                      ; R1 <- *'*count'
+0x00045E5E       LI R2 16
+0x00045E66       CMP R1 R2                        ; compare >=
+0x00045E6A       BGE if_then_242                  ; true
+0x00045E72       B if_end_243                     ; false
 if_then_242:
-0x00045E7A       LI R1 printf_string_3            ; pass printf format string
-0x00045E82       BL printf                        ; call runtime printf
-0x00045E8A       MOV SP FP                        ; discard local stack frame
-0x00045E8E       POP R8                           ; restore caller's R8
-0x00045E92       POP R7                           ; restore caller's R7
-0x00045E96       POP R6                           ; restore caller's R6
-0x00045E9A       POP R5                           ; restore caller's R5
-0x00045E9E       POP FP                           ; restore caller's frame pointer
-0x00045EA2       POP LR                           ; restore return address
-0x00045EA6       RET                              ; return to caller
+0x00045E7A       LI R1 printf_string_3            ; format string
+0x00045E82       BL printf
+0x00045E8A       MOV SP FP                        ; release the function's stack frame
+0x00045E8E       POP R8
+0x00045E92       POP R7
+0x00045E96       POP R6
+0x00045E9A       POP R5
+0x00045E9E       POP FP
+0x00045EA2       POP LR
+0x00045EA6       RET
 if_end_243:
-0x00045EAA       LDW R8 [FP -12]                  ; load local variable 'count'
-0x00045EAE       LDW R7 [R8]                      ; load value through pointer
-0x00045EB2       LDW R6 [FP -8]                   ; load local variable 'pids'
-0x00045EB6       LI R8 4                          ; load array element size
-0x00045EBE       MUL R7 R7 R8                     ; scale array index
-0x00045EC2       ADD R6 R6 R7                     ; calculate array element address
-0x00045EC6       MOV R5 R6                        ; move array element address
-0x00045ECA       LDW R1 [FP -4]                   ; load local variable 'process_id'
-0x00045ECE       STW R1 [R5]                      ; store value in array element
-0x00045ED2       LDW R5 [FP -12]                  ; load local variable 'count'
-0x00045ED6       LDW R7 [FP -12]                  ; load local variable 'count'
-0x00045EDA       LDW R6 [R7]                      ; load value through pointer
-0x00045EDE       LI R1 1                          ; load integer literal 1
+0x00045EAA       LDW R8 [FP -12]                  ; R8 <- 'count'
+0x00045EAE       LDW R7 [R8]                      ; R7 <- *'*count'
+0x00045EB2       LDW R6 [FP -8]                   ; R6 <- 'pids'
+0x00045EB6       LI R8 4
+0x00045EBE       MUL R7 R7 R8
+0x00045EC2       ADD R6 R6 R7
+0x00045EC6       MOV R5 R6
+0x00045ECA       LDW R1 [FP -4]                   ; R1 <- 'process_id'
+0x00045ECE       STW R1 [R5]                      ; R1 -> *pids[*count]
+0x00045ED2       LDW R5 [FP -12]                  ; R5 <- 'count'
+0x00045ED6       LDW R7 [FP -12]                  ; R7 <- 'count'
+0x00045EDA       LDW R6 [R7]                      ; R6 <- *'*count'
+0x00045EDE       LI R1 1
 0x00045EE6       ADD R6 R6 R1                     ; calculate + expression
-0x00045EEA       MOV R1 R6                        ; move result to target register
-0x00045EEE       STW R1 [R5]                      ; store value through pointer
-0x00045EF2       MOV SP FP                        ; discard local stack frame
-0x00045EF6       POP R8                           ; restore caller's R8
-0x00045EFA       POP R7                           ; restore caller's R7
-0x00045EFE       POP R6                           ; restore caller's R6
-0x00045F02       POP R5                           ; restore caller's R5
-0x00045F06       POP FP                           ; restore caller's frame pointer
-0x00045F0A       POP LR                           ; restore return address
-0x00045F0E       RET                              ; return to caller
+0x00045EEA       MOV R1 R6                        ; result
+0x00045EEE       STW R1 [R5]                      ; R1 -> *'*count'
+0x00045EF2       MOV SP FP                        ; release the function's stack frame
+0x00045EF6       POP R8
+0x00045EFA       POP R7
+0x00045EFE       POP R6
+0x00045F02       POP R5
+0x00045F06       POP FP
+0x00045F0A       POP LR
+0x00045F0E       RET
 
 print_background_pid:
-0x00045F12       PUSH LR                          ; save return address
-0x00045F16       PUSH FP                          ; save caller's frame pointer
-0x00045F1A       MOV FP SP                        ; set this function's frame pointer
-0x00045F1E       SUB SP SP 8                      ; reserve 8 bytes for function frame
-0x00045F22       STW R1 [FP -4]                   ; store parameter 'command'
-0x00045F26       STW R2 [FP -8]                   ; store parameter 'process_id'
-0x00045F2A       LDW R1 [FP -4]                   ; load local variable 'command'
-0x00045F2E       PUSH R1                          ; save printf argument on stack
-0x00045F32       LDW R1 [FP -8]                   ; load local variable 'process_id'
-0x00045F36       PUSH R1                          ; save printf argument on stack
-0x00045F3A       LDW R2 [SP + 4]                  ; pass printf argument in R2
-0x00045F3E       LDW R3 [SP + 0]                  ; pass printf argument in R3
-0x00045F42       LI R1 printf_string_6            ; pass printf format string
-0x00045F4A       BL printf                        ; call runtime printf
-0x00045F52       ADD SP SP 8                      ; release temporary printf arguments
-0x00045F56       MOV SP FP                        ; discard local stack frame
-0x00045F5A       POP FP                           ; restore caller's frame pointer
-0x00045F5E       POP LR                           ; restore return address
-0x00045F62       RET                              ; return to caller
+;------------------------------
+; args:
+; char *command
+; int process_id
+;
+; vars used:
+; none
+;------------------------------
+; returns: void
+;------------------------------
+0x00045F12       PUSH LR
+0x00045F16       PUSH FP
+0x00045F1A       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00045F1E       SUB SP SP 8                      ; reserve 8 bytes for local variables
+0x00045F22       STW R1 [FP -4]                   ; R1 -> '*command'
+0x00045F26       STW R2 [FP -8]                   ; R2 -> 'process_id'
+0x00045F2A       LDW R1 [FP -4]                   ; R1 <- 'command'
+0x00045F2E       PUSH R1
+0x00045F32       LDW R1 [FP -8]                   ; R1 <- 'process_id'
+0x00045F36       PUSH R1
+0x00045F3A       LDW R2 [SP + 4]                  ; R2 <- '*command'
+0x00045F3E       LDW R3 [SP + 0]                  ; R3 <- 'process_id'
+0x00045F42       LI R1 printf_string_6            ; format string
+0x00045F4A       BL printf
+0x00045F52       ADD SP SP 8
+0x00045F56       MOV SP FP                        ; release the function's stack frame
+0x00045F5A       POP FP
+0x00045F5E       POP LR
+0x00045F62       RET
 
 reap_background:
-0x00045F66       PUSH LR                          ; save return address
-0x00045F6A       PUSH FP                          ; save caller's frame pointer
-0x00045F6E       PUSH R5                          ; preserve caller's R5
-0x00045F72       PUSH R6                          ; preserve caller's R6
-0x00045F76       PUSH R7                          ; preserve caller's R7
-0x00045F7A       PUSH R8                          ; preserve caller's R8
-0x00045F7E       PUSH R9                          ; preserve caller's R9
-0x00045F82       MOV FP SP                        ; set this function's frame pointer
-0x00045F86       SUB SP SP 88                     ; reserve 88 bytes for function frame
-0x00045F8A       STW R1 [FP -4]                   ; store parameter 'pids'
-0x00045F8E       STW R2 [FP -8]                   ; store parameter 'count'
-0x00045F92       LI R1 -72                        ; load local array frame offset
-0x00045F9A       ADD R1 FP R1                     ; calculate local array address
-0x00045F9E       PUSH R1                          ; save function argument Variable(name='active_pids') on stack
-0x00045FA2       LI R1 16                         ; load integer literal 16
-0x00045FAA       PUSH R1                          ; save function argument IntLiteral(value=16) on stack
-0x00045FAE       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00045FB2       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00045FB6       BL getprocs                      ; call function 'getprocs'
-0x00045FBE       ADD SP SP 8                      ; release temporary function arguments
-0x00045FC2       STW R1 [FP -76]                  ; store value in local variable 'active_count'
-0x00045FC6       LDW R1 [FP -76]                  ; load local variable 'active_count'
-0x00045FCA       LI R2 0                          ; load integer literal 0
-0x00045FD2       CMP R1 R2                        ; compare operands for condition '<'
-0x00045FD6       BLT if_then_244                  ; take true branch when condition is true
-0x00045FDE       B if_end_245                     ; take false branch when condition is false
+;------------------------------
+; args:
+; int *pids
+; int *count
+;
+; vars used:
+; int active_pids[16]
+; int active_count
+; int process_index
+; int active_index
+; int found
+;------------------------------
+; returns: void
+;------------------------------
+0x00045F66       PUSH LR
+0x00045F6A       PUSH FP
+0x00045F6E       PUSH R5
+0x00045F72       PUSH R6
+0x00045F76       PUSH R7
+0x00045F7A       PUSH R8
+0x00045F7E       PUSH R9
+0x00045F82       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00045F86       SUB SP SP 88                     ; reserve 88 bytes for local variables
+0x00045F8A       STW R1 [FP -4]                   ; R1 -> '*pids'
+0x00045F8E       STW R2 [FP -8]                   ; R2 -> '*count'
+0x00045F92       LI R1 -72                        ; &'&active_pids'
+0x00045F9A       ADD R1 FP R1
+0x00045F9E       PUSH R1
+0x00045FA2       LI R1 16
+0x00045FAA       PUSH R1
+0x00045FAE       LDW R1 [SP + 4]                  ; R1 <- '&active_pids'
+0x00045FB2       LDW R2 [SP + 0]                  ; R2 <- 16
+0x00045FB6       BL getprocs
+0x00045FBE       ADD SP SP 8
+0x00045FC2       STW R1 [FP -76]                  ; R1 -> 'active_count'
+0x00045FC6       LDW R1 [FP -76]                  ; R1 <- 'active_count'
+0x00045FCA       LI R2 0
+0x00045FD2       CMP R1 R2                        ; compare <
+0x00045FD6       BLT if_then_244                  ; true
+0x00045FDE       B if_end_245                     ; false
 if_then_244:
-0x00045FE6       LI R1 printf_string_9            ; pass printf format string
-0x00045FEE       BL printf                        ; call runtime printf
-0x00045FF6       MOV SP FP                        ; discard local stack frame
-0x00045FFA       POP R9                           ; restore caller's R9
-0x00045FFE       POP R8                           ; restore caller's R8
-0x00046002       POP R7                           ; restore caller's R7
-0x00046006       POP R6                           ; restore caller's R6
-0x0004600A       POP R5                           ; restore caller's R5
-0x0004600E       POP FP                           ; restore caller's frame pointer
-0x00046012       POP LR                           ; restore return address
-0x00046016       RET                              ; return to caller
+0x00045FE6       LI R1 printf_string_9            ; format string
+0x00045FEE       BL printf
+0x00045FF6       MOV SP FP                        ; release the function's stack frame
+0x00045FFA       POP R9
+0x00045FFE       POP R8
+0x00046002       POP R7
+0x00046006       POP R6
+0x0004600A       POP R5
+0x0004600E       POP FP
+0x00046012       POP LR
+0x00046016       RET
 if_end_245:
-0x0004601A       LI R1 0                          ; load integer literal 0
-0x00046022       STW R1 [FP -80]                  ; store value in local variable 'process_index'
+0x0004601A       LI R1 0
+0x00046022       STW R1 [FP -80]                  ; R1 -> 'process_index'
+; while (process_index < *count)
+; counter: process_index
 while_start_246:
-0x00046026       LDW R1 [FP -80]                  ; load local variable 'process_index'
-0x0004602A       LDW R5 [FP -8]                   ; load local variable 'count'
-0x0004602E       LDW R2 [R5]                      ; load value through pointer
-0x00046032       CMP R1 R2                        ; compare operands for condition '<'
-0x00046036       BLT while_body_247               ; take true branch when condition is true
-0x0004603E       B while_end_248                  ; take false branch when condition is false
+0x00046026       LDW R1 [FP -80]                  ; R1 <- 'process_index'
+0x0004602A       LDW R5 [FP -8]                   ; R5 <- 'count'
+0x0004602E       LDW R2 [R5]                      ; R2 <- *'*count'
+0x00046032       CMP R1 R2                        ; (process_index < *count)
+0x00046036       BLT while_body_247               ; true
+0x0004603E       B while_end_248                  ; false
 while_body_247:
-0x00046046       LI R1 0                          ; load integer literal 0
-0x0004604E       STW R1 [FP -88]                  ; store value in local variable 'found'
-0x00046052       LI R1 0                          ; load integer literal 0
-0x0004605A       STW R1 [FP -84]                  ; store value in local variable 'active_index'
+0x00046046       LI R1 0
+0x0004604E       STW R1 [FP -88]                  ; R1 -> 'found'
+0x00046052       LI R1 0
+0x0004605A       STW R1 [FP -84]                  ; R1 -> 'active_index'
+; while (active_index < active_count)
+; counter: active_index
 while_start_249:
-0x0004605E       LDW R1 [FP -84]                  ; load local variable 'active_index'
-0x00046062       LDW R2 [FP -76]                  ; load local variable 'active_count'
-0x00046066       CMP R1 R2                        ; compare operands for condition '<'
-0x0004606A       BLT while_body_250               ; take true branch when condition is true
-0x00046072       B while_end_251                  ; take false branch when condition is false
+0x0004605E       LDW R1 [FP -84]                  ; R1 <- 'active_index'
+0x00046062       LDW R2 [FP -76]                  ; R2 <- 'active_count'
+0x00046066       CMP R1 R2                        ; (active_index < active_count)
+0x0004606A       BLT while_body_250               ; true
+0x00046072       B while_end_251                  ; false
 while_body_250:
-0x0004607A       LDW R7 [FP -84]                  ; load local variable 'active_index'
-0x0004607E       LI R6 -72                        ; load local array frame offset
-0x00046086       ADD R6 FP R6                     ; calculate local array address
-0x0004608A       LI R8 4                          ; load array element size
-0x00046092       MUL R7 R7 R8                     ; scale array index
-0x00046096       ADD R6 R6 R7                     ; calculate array element address
-0x0004609A       MOV R5 R6                        ; move array element address
-0x0004609E       LDW R1 [R5]                      ; load array element
-0x000460A2       LDW R7 [FP -80]                  ; load local variable 'process_index'
-0x000460A6       LDW R6 [FP -4]                   ; load local variable 'pids'
-0x000460AA       LI R8 4                          ; load array element size
-0x000460B2       MUL R7 R7 R8                     ; scale array index
-0x000460B6       ADD R6 R6 R7                     ; calculate array element address
-0x000460BA       MOV R5 R6                        ; move array element address
-0x000460BE       LDW R2 [R5]                      ; load array element
-0x000460C2       CMP R1 R2                        ; compare operands for condition '=='
-0x000460C6       BEQ if_then_252                  ; take true branch when condition is true
-0x000460CE       B if_end_253                     ; take false branch when condition is false
+0x0004607A       LDW R7 [FP -84]                  ; R7 <- 'active_index'
+0x0004607E       LI R6 -72                        ; &'&active_pids'
+0x00046086       ADD R6 FP R6
+0x0004608A       LI R8 4
+0x00046092       MUL R7 R7 R8
+0x00046096       ADD R6 R6 R7
+0x0004609A       MOV R5 R6
+0x0004609E       LDW R1 [R5]                      ; R1 <- active_pids[active_index]
+0x000460A2       LDW R7 [FP -80]                  ; R7 <- 'process_index'
+0x000460A6       LDW R6 [FP -4]                   ; R6 <- 'pids'
+0x000460AA       LI R8 4
+0x000460B2       MUL R7 R7 R8
+0x000460B6       ADD R6 R6 R7
+0x000460BA       MOV R5 R6
+0x000460BE       LDW R2 [R5]                      ; R2 <- *pids[process_index]
+0x000460C2       CMP R1 R2                        ; compare ==
+0x000460C6       BEQ if_then_252                  ; true
+0x000460CE       B if_end_253                     ; false
 if_then_252:
-0x000460D6       LI R1 1                          ; load integer literal 1
-0x000460DE       STW R1 [FP -88]                  ; store value in local variable 'found'
+0x000460D6       LI R1 1
+0x000460DE       STW R1 [FP -88]                  ; R1 -> 'found'
 if_end_253:
-0x000460E2       LDW R5 [FP -84]                  ; load local variable 'active_index'
-0x000460E6       LI R1 1                          ; load integer literal 1
+0x000460E2       LDW R5 [FP -84]                  ; R5 <- 'active_index'
+0x000460E6       LI R1 1
 0x000460EE       ADD R5 R5 R1                     ; calculate + expression
-0x000460F2       MOV R1 R5                        ; move result to target register
-0x000460F6       STW R1 [FP -84]                  ; store value in local variable 'active_index'
-0x000460FA       B while_start_249                ; repeat the while condition
+0x000460F2       MOV R1 R5                        ; result
+0x000460F6       STW R1 [FP -84]                  ; counter 'active_index' <- R1
+0x000460FA       B while_start_249                ; loop
 while_end_251:
-0x00046102       LDW R1 [FP -88]                  ; load local variable 'found'
-0x00046106       CMP R1 R0                        ; check whether condition is nonzero
-0x0004610A       BNE if_then_254                  ; take true branch when condition is true
-0x00046112       B if_else_256                    ; take false branch when condition is false
+0x00046102       LDW R1 [FP -88]                  ; R1 <- 'found'
+0x00046106       CMP R1 R0                        ; test condition
+0x0004610A       BNE if_then_254                  ; true
+0x00046112       B if_else_256                    ; false
 if_then_254:
-0x0004611A       LDW R5 [FP -80]                  ; load local variable 'process_index'
-0x0004611E       LI R1 1                          ; load integer literal 1
+0x0004611A       LDW R5 [FP -80]                  ; R5 <- 'process_index'
+0x0004611E       LI R1 1
 0x00046126       ADD R5 R5 R1                     ; calculate + expression
-0x0004612A       MOV R1 R5                        ; move result to target register
-0x0004612E       STW R1 [FP -80]                  ; store value in local variable 'process_index'
+0x0004612A       MOV R1 R5                        ; result
+0x0004612E       STW R1 [FP -80]                  ; counter 'process_index' <- R1
 0x00046132       B if_end_255                     ; skip the else branch
 if_else_256:
-0x0004613A       LDW R1 [FP -80]                  ; load local variable 'process_index'
-0x0004613E       STW R1 [FP -84]                  ; store value in local variable 'active_index'
+0x0004613A       LDW R1 [FP -80]                  ; R1 <- 'process_index'
+0x0004613E       STW R1 [FP -84]                  ; R1 -> 'active_index'
+; while ((active_index + 1) < *count)
+; counter: active_index
 while_start_257:
-0x00046142       LDW R5 [FP -84]                  ; load local variable 'active_index'
-0x00046146       LI R1 1                          ; load integer literal 1
+0x00046142       LDW R5 [FP -84]                  ; R5 <- 'active_index'
+0x00046146       LI R1 1
 0x0004614E       ADD R5 R5 R1                     ; calculate + expression
-0x00046152       MOV R1 R5                        ; move result to target register
-0x00046156       LDW R5 [FP -8]                   ; load local variable 'count'
-0x0004615A       LDW R2 [R5]                      ; load value through pointer
-0x0004615E       CMP R1 R2                        ; compare operands for condition '<'
-0x00046162       BLT while_body_258               ; take true branch when condition is true
-0x0004616A       B while_end_259                  ; take false branch when condition is false
+0x00046152       MOV R1 R5                        ; result
+0x00046156       LDW R5 [FP -8]                   ; R5 <- 'count'
+0x0004615A       LDW R2 [R5]                      ; R2 <- *'*count'
+0x0004615E       CMP R1 R2                        ; ((active_index + 1) < *count)
+0x00046162       BLT while_body_258               ; true
+0x0004616A       B while_end_259                  ; false
 while_body_258:
-0x00046172       LDW R7 [FP -84]                  ; load local variable 'active_index'
-0x00046176       LDW R6 [FP -4]                   ; load local variable 'pids'
-0x0004617A       LI R8 4                          ; load array element size
-0x00046182       MUL R7 R7 R8                     ; scale array index
-0x00046186       ADD R6 R6 R7                     ; calculate array element address
-0x0004618A       MOV R5 R6                        ; move array element address
-0x0004618E       LDW R9 [FP -84]                  ; load local variable 'active_index'
-0x00046192       LI R1 1                          ; load integer literal 1
+0x00046172       LDW R7 [FP -84]                  ; R7 <- 'active_index'
+0x00046176       LDW R6 [FP -4]                   ; R6 <- 'pids'
+0x0004617A       LI R8 4
+0x00046182       MUL R7 R7 R8
+0x00046186       ADD R6 R6 R7
+0x0004618A       MOV R5 R6
+0x0004618E       LDW R9 [FP -84]                  ; R9 <- 'active_index'
+0x00046192       LI R1 1
 0x0004619A       ADD R9 R9 R1                     ; calculate + expression
-0x0004619E       MOV R8 R9                        ; move result to target register
-0x000461A2       LDW R7 [FP -4]                   ; load local variable 'pids'
-0x000461A6       LI R9 4                          ; load array element size
-0x000461AE       MUL R8 R8 R9                     ; scale array index
-0x000461B2       ADD R7 R7 R8                     ; calculate array element address
-0x000461B6       MOV R6 R7                        ; move array element address
-0x000461BA       LDW R1 [R6]                      ; load array element
-0x000461BE       STW R1 [R5]                      ; store value in array element
-0x000461C2       LDW R5 [FP -84]                  ; load local variable 'active_index'
-0x000461C6       LI R1 1                          ; load integer literal 1
+0x0004619E       MOV R8 R9                        ; result
+0x000461A2       LDW R7 [FP -4]                   ; R7 <- 'pids'
+0x000461A6       LI R9 4
+0x000461AE       MUL R8 R8 R9
+0x000461B2       ADD R7 R7 R8
+0x000461B6       MOV R6 R7
+0x000461BA       LDW R1 [R6]                      ; R1 <- *pids[(active_index + 1)]
+0x000461BE       STW R1 [R5]                      ; R1 -> *pids[active_index]
+0x000461C2       LDW R5 [FP -84]                  ; R5 <- 'active_index'
+0x000461C6       LI R1 1
 0x000461CE       ADD R5 R5 R1                     ; calculate + expression
-0x000461D2       MOV R1 R5                        ; move result to target register
-0x000461D6       STW R1 [FP -84]                  ; store value in local variable 'active_index'
-0x000461DA       B while_start_257                ; repeat the while condition
+0x000461D2       MOV R1 R5                        ; result
+0x000461D6       STW R1 [FP -84]                  ; counter 'active_index' <- R1
+0x000461DA       B while_start_257                ; loop
 while_end_259:
-0x000461E2       LDW R5 [FP -8]                   ; load local variable 'count'
-0x000461E6       LDW R7 [FP -8]                   ; load local variable 'count'
-0x000461EA       LDW R6 [R7]                      ; load value through pointer
-0x000461EE       LI R1 1                          ; load integer literal 1
+0x000461E2       LDW R5 [FP -8]                   ; R5 <- 'count'
+0x000461E6       LDW R7 [FP -8]                   ; R7 <- 'count'
+0x000461EA       LDW R6 [R7]                      ; R6 <- *'*count'
+0x000461EE       LI R1 1
 0x000461F6       SUB R6 R6 R1                     ; calculate - expression
-0x000461FA       MOV R1 R6                        ; move result to target register
-0x000461FE       STW R1 [R5]                      ; store value through pointer
+0x000461FA       MOV R1 R6                        ; result
+0x000461FE       STW R1 [R5]                      ; R1 -> *'*count'
 if_end_255:
-0x00046202       B while_start_246                ; repeat the while condition
+0x00046202       B while_start_246                ; loop
 while_end_248:
-0x0004620A       MOV SP FP                        ; discard local stack frame
-0x0004620E       POP R9                           ; restore caller's R9
-0x00046212       POP R8                           ; restore caller's R8
-0x00046216       POP R7                           ; restore caller's R7
-0x0004621A       POP R6                           ; restore caller's R6
-0x0004621E       POP R5                           ; restore caller's R5
-0x00046222       POP FP                           ; restore caller's frame pointer
-0x00046226       POP LR                           ; restore return address
-0x0004622A       RET                              ; return to caller
+0x0004620A       MOV SP FP                        ; release the function's stack frame
+0x0004620E       POP R9
+0x00046212       POP R8
+0x00046216       POP R7
+0x0004621A       POP R6
+0x0004621E       POP R5
+0x00046222       POP FP
+0x00046226       POP LR
+0x0004622A       RET
 
 execute_command:
-0x0004622E       PUSH LR                          ; save return address
-0x00046232       PUSH FP                          ; save caller's frame pointer
-0x00046236       PUSH R5                          ; preserve caller's R5
-0x0004623A       PUSH R6                          ; preserve caller's R6
-0x0004623E       PUSH R7                          ; preserve caller's R7
-0x00046242       PUSH R8                          ; preserve caller's R8
-0x00046246       MOV FP SP                        ; set this function's frame pointer
-0x0004624A       SUB SP SP 20                     ; reserve 20 bytes for function frame
-0x0004624E       STW R1 [FP -4]                   ; store parameter 'arguments'
-0x00046252       STW R2 [FP -8]                   ; store parameter 'redirect_path'
-0x00046256       STW R3 [FP -12]                  ; store parameter 'append'
-0x0004625A       STW R4 [FP -16]                  ; store parameter 'background'
-0x0004625E       BL fork                          ; call function 'fork'
-0x00046266       STW R1 [FP -20]                  ; store value in local variable 'child_pid'
-0x0004626A       LDW R1 [FP -20]                  ; load local variable 'child_pid'
-0x0004626E       LI R2 0                          ; load integer literal 0
-0x00046276       CMP R1 R2                        ; compare operands for condition '<'
-0x0004627A       BLT if_then_260                  ; take true branch when condition is true
-0x00046282       B if_else_262                    ; take false branch when condition is false
+;------------------------------
+; args:
+; char **arguments
+; char *redirect_path
+; bool append
+; bool background
+;
+; vars used:
+; int child_pid
+;------------------------------
+; returns: int
+;------------------------------
+0x0004622E       PUSH LR
+0x00046232       PUSH FP
+0x00046236       PUSH R5
+0x0004623A       PUSH R6
+0x0004623E       PUSH R7
+0x00046242       PUSH R8
+0x00046246       MOV FP SP                        ; set frame pointer to the stack frame base
+0x0004624A       SUB SP SP 20                     ; reserve 20 bytes for local variables
+0x0004624E       STW R1 [FP -4]                   ; R1 -> '**arguments'
+0x00046252       STW R2 [FP -8]                   ; R2 -> '*redirect_path'
+0x00046256       STW R3 [FP -12]                  ; R3 -> 'append'
+0x0004625A       STW R4 [FP -16]                  ; R4 -> 'background'
+0x0004625E       BL fork
+0x00046266       STW R1 [FP -20]                  ; R1 -> 'child_pid'
+0x0004626A       LDW R1 [FP -20]                  ; R1 <- 'child_pid'
+0x0004626E       LI R2 0
+0x00046276       CMP R1 R2                        ; compare <
+0x0004627A       BLT if_then_260                  ; true
+0x00046282       B if_else_262                    ; false
 if_then_260:
-0x0004628A       LI R1 printf_string_12           ; pass printf format string
-0x00046292       BL printf                        ; call runtime printf
-0x0004629A       LI R5 0                          ; load integer literal 0
-0x000462A2       LI R1 1                          ; load integer literal 1
+0x0004628A       LI R1 printf_string_12           ; format string
+0x00046292       BL printf
+0x0004629A       LI R5 0
+0x000462A2       LI R1 1
 0x000462AA       SUB R5 R5 R1                     ; calculate - expression
-0x000462AE       MOV R1 R5                        ; move result to target register
-0x000462B2       MOV SP FP                        ; discard local stack frame
-0x000462B6       POP R8                           ; restore caller's R8
-0x000462BA       POP R7                           ; restore caller's R7
-0x000462BE       POP R6                           ; restore caller's R6
-0x000462C2       POP R5                           ; restore caller's R5
-0x000462C6       POP FP                           ; restore caller's frame pointer
-0x000462CA       POP LR                           ; restore return address
-0x000462CE       RET                              ; return to caller
+0x000462AE       MOV R1 R5                        ; result
+0x000462B2       MOV SP FP                        ; release the function's stack frame
+0x000462B6       POP R8
+0x000462BA       POP R7
+0x000462BE       POP R6
+0x000462C2       POP R5
+0x000462C6       POP FP
+0x000462CA       POP LR
+0x000462CE       RET
 0x000462D2       B if_end_261                     ; skip the else branch
 if_else_262:
-0x000462DA       LDW R1 [FP -20]                  ; load local variable 'child_pid'
-0x000462DE       LI R2 0                          ; load integer literal 0
-0x000462E6       CMP R1 R2                        ; compare operands for condition '=='
-0x000462EA       BEQ if_then_263                  ; take true branch when condition is true
-0x000462F2       B if_end_264                     ; take false branch when condition is false
+0x000462DA       LDW R1 [FP -20]                  ; R1 <- 'child_pid'
+0x000462DE       LI R2 0
+0x000462E6       CMP R1 R2                        ; compare ==
+0x000462EA       BEQ if_then_263                  ; true
+0x000462F2       B if_end_264                     ; false
 if_then_263:
-0x000462FA       LDW R1 [FP -8]                   ; load local variable 'redirect_path'
-0x000462FE       LI R2 0                          ; load integer literal 0
-0x00046306       CMP R1 R2                        ; compare operands for condition '!='
-0x0004630A       BNE if_then_265                  ; take true branch when condition is true
-0x00046312       B if_end_266                     ; take false branch when condition is false
+0x000462FA       LDW R1 [FP -8]                   ; R1 <- 'redirect_path'
+0x000462FE       LI R2 0
+0x00046306       CMP R1 R2                        ; compare !=
+0x0004630A       BNE if_then_265                  ; true
+0x00046312       B if_end_266                     ; false
 if_then_265:
-0x0004631A       LDW R1 [FP -8]                   ; load local variable 'redirect_path'
-0x0004631E       PUSH R1                          ; save function argument Variable(name='redirect_path') on stack
-0x00046322       LDW R1 [FP -12]                  ; load local variable 'append'
-0x00046326       PUSH R1                          ; save function argument Variable(name='append') on stack
-0x0004632A       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x0004632E       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00046332       BL redirect_stdout               ; call function 'redirect_stdout'
-0x0004633A       ADD SP SP 8                      ; release temporary function arguments
-0x0004633E       LI R2 0                          ; load integer literal 0
-0x00046346       CMP R1 R2                        ; compare operands for condition '<'
-0x0004634A       BLT if_then_267                  ; take true branch when condition is true
-0x00046352       B if_end_268                     ; take false branch when condition is false
+0x0004631A       LDW R1 [FP -8]                   ; R1 <- 'redirect_path'
+0x0004631E       PUSH R1
+0x00046322       LDW R1 [FP -12]                  ; R1 <- 'append'
+0x00046326       PUSH R1
+0x0004632A       LDW R1 [SP + 4]                  ; R1 <- '*redirect_path'
+0x0004632E       LDW R2 [SP + 0]                  ; R2 <- 'append'
+0x00046332       BL redirect_stdout
+0x0004633A       ADD SP SP 8
+0x0004633E       LI R2 0
+0x00046346       CMP R1 R2                        ; compare <
+0x0004634A       BLT if_then_267                  ; true
+0x00046352       B if_end_268                     ; false
 if_then_267:
-0x0004635A       LI R1 printf_string_15           ; pass printf format string
-0x00046362       BL printf                        ; call runtime printf
-0x0004636A       LI R1 1                          ; load integer literal 1
-0x00046372       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x00046376       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x0004637A       BL exit                          ; call function 'exit'
-0x00046382       ADD SP SP 4                      ; release temporary function arguments
+0x0004635A       LI R1 printf_string_15           ; format string
+0x00046362       BL printf
+0x0004636A       LI R1 1
+0x00046372       PUSH R1
+0x00046376       LDW R1 [SP + 0]                  ; R1 <- 1
+0x0004637A       BL exit
+0x00046382       ADD SP SP 4
 if_end_268:
 if_end_266:
-0x00046386       LI R7 0                          ; load integer literal 0
-0x0004638E       LDW R6 [FP -4]                   ; load local variable 'arguments'
-0x00046392       LI R8 4                          ; load array element size
-0x0004639A       MUL R7 R7 R8                     ; scale array index
-0x0004639E       ADD R6 R6 R7                     ; calculate array element address
-0x000463A2       MOV R5 R6                        ; move array element address
-0x000463A6       LDW R1 [R5]                      ; load array element
-0x000463AA       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='arguments'), index=IntLiteral(value=0)) on stack
-0x000463AE       LDW R1 [FP -4]                   ; load local variable 'arguments'
-0x000463B2       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x000463B6       LI R1 0                          ; load integer literal 0
-0x000463BE       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x000463C2       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x000463C6       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x000463CA       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x000463CE       BL execve                        ; call function 'execve'
-0x000463D6       ADD SP SP 12                     ; release temporary function arguments
-0x000463DA       LI R1 printf_string_18           ; pass printf format string
-0x000463E2       BL printf                        ; call runtime printf
-0x000463EA       LI R1 1                          ; load integer literal 1
-0x000463F2       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x000463F6       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x000463FA       BL exit                          ; call function 'exit'
-0x00046402       ADD SP SP 4                      ; release temporary function arguments
+0x00046386       LI R7 0
+0x0004638E       LDW R6 [FP -4]                   ; R6 <- 'arguments'
+0x00046392       LI R8 4
+0x0004639A       MUL R7 R7 R8
+0x0004639E       ADD R6 R6 R7
+0x000463A2       MOV R5 R6
+0x000463A6       LDW R1 [R5]                      ; R1 <- **arguments[0]
+0x000463AA       PUSH R1
+0x000463AE       LDW R1 [FP -4]                   ; R1 <- 'arguments'
+0x000463B2       PUSH R1
+0x000463B6       LI R1 0
+0x000463BE       PUSH R1
+0x000463C2       LDW R1 [SP + 8]                  ; R1 <- **arguments[0]
+0x000463C6       LDW R2 [SP + 4]                  ; R2 <- '**arguments'
+0x000463CA       LDW R3 [SP + 0]                  ; R3 <- 0
+0x000463CE       BL execve
+0x000463D6       ADD SP SP 12
+0x000463DA       LI R1 printf_string_18           ; format string
+0x000463E2       BL printf
+0x000463EA       LI R1 1
+0x000463F2       PUSH R1
+0x000463F6       LDW R1 [SP + 0]                  ; R1 <- 1
+0x000463FA       BL exit
+0x00046402       ADD SP SP 4
 if_end_264:
 if_end_261:
-0x00046406       LDW R1 [FP -16]                  ; load local variable 'background'
-0x0004640A       CMP R1 R0                        ; check whether condition is nonzero
-0x0004640E       BNE if_then_269                  ; take true branch when condition is true
-0x00046416       B if_else_271                    ; take false branch when condition is false
+0x00046406       LDW R1 [FP -16]                  ; R1 <- 'background'
+0x0004640A       CMP R1 R0                        ; test condition
+0x0004640E       BNE if_then_269                  ; true
+0x00046416       B if_else_271                    ; false
 if_then_269:
-0x0004641E       LDW R1 [FP -20]                  ; load local variable 'child_pid'
-0x00046422       MOV SP FP                        ; discard local stack frame
-0x00046426       POP R8                           ; restore caller's R8
-0x0004642A       POP R7                           ; restore caller's R7
-0x0004642E       POP R6                           ; restore caller's R6
-0x00046432       POP R5                           ; restore caller's R5
-0x00046436       POP FP                           ; restore caller's frame pointer
-0x0004643A       POP LR                           ; restore return address
-0x0004643E       RET                              ; return to caller
+0x0004641E       LDW R1 [FP -20]                  ; R1 <- 'child_pid'
+0x00046422       MOV SP FP                        ; release the function's stack frame
+0x00046426       POP R8
+0x0004642A       POP R7
+0x0004642E       POP R6
+0x00046432       POP R5
+0x00046436       POP FP
+0x0004643A       POP LR
+0x0004643E       RET
 0x00046442       B if_end_270                     ; skip the else branch
 if_else_271:
-0x0004644A       LDW R1 [FP -20]                  ; load local variable 'child_pid'
-0x0004644E       PUSH R1                          ; save function argument Variable(name='child_pid') on stack
-0x00046452       LI R1 0                          ; load integer literal 0
-0x0004645A       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x0004645E       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00046462       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00046466       BL waitpid                       ; call function 'waitpid'
-0x0004646E       ADD SP SP 8                      ; release temporary function arguments
-0x00046472       LI R2 0                          ; load integer literal 0
-0x0004647A       CMP R1 R2                        ; compare operands for condition '<'
-0x0004647E       BLT if_then_272                  ; take true branch when condition is true
-0x00046486       B if_end_273                     ; take false branch when condition is false
+0x0004644A       LDW R1 [FP -20]                  ; R1 <- 'child_pid'
+0x0004644E       PUSH R1
+0x00046452       LI R1 0
+0x0004645A       PUSH R1
+0x0004645E       LDW R1 [SP + 4]                  ; R1 <- 'child_pid'
+0x00046462       LDW R2 [SP + 0]                  ; R2 <- 0
+0x00046466       BL waitpid
+0x0004646E       ADD SP SP 8
+0x00046472       LI R2 0
+0x0004647A       CMP R1 R2                        ; compare <
+0x0004647E       BLT if_then_272                  ; true
+0x00046486       B if_end_273                     ; false
 if_then_272:
-0x0004648E       LI R1 printf_string_21           ; pass printf format string
-0x00046496       BL printf                        ; call runtime printf
-0x0004649E       LI R5 0                          ; load integer literal 0
-0x000464A6       LI R1 1                          ; load integer literal 1
+0x0004648E       LI R1 printf_string_21           ; format string
+0x00046496       BL printf
+0x0004649E       LI R5 0
+0x000464A6       LI R1 1
 0x000464AE       SUB R5 R5 R1                     ; calculate - expression
-0x000464B2       MOV R1 R5                        ; move result to target register
-0x000464B6       MOV SP FP                        ; discard local stack frame
-0x000464BA       POP R8                           ; restore caller's R8
-0x000464BE       POP R7                           ; restore caller's R7
-0x000464C2       POP R6                           ; restore caller's R6
-0x000464C6       POP R5                           ; restore caller's R5
-0x000464CA       POP FP                           ; restore caller's frame pointer
-0x000464CE       POP LR                           ; restore return address
-0x000464D2       RET                              ; return to caller
+0x000464B2       MOV R1 R5                        ; result
+0x000464B6       MOV SP FP                        ; release the function's stack frame
+0x000464BA       POP R8
+0x000464BE       POP R7
+0x000464C2       POP R6
+0x000464C6       POP R5
+0x000464CA       POP FP
+0x000464CE       POP LR
+0x000464D2       RET
 if_end_273:
 if_end_270:
-0x000464D6       LI R1 0                          ; load integer literal 0
-0x000464DE       MOV SP FP                        ; discard local stack frame
-0x000464E2       POP R8                           ; restore caller's R8
-0x000464E6       POP R7                           ; restore caller's R7
-0x000464EA       POP R6                           ; restore caller's R6
-0x000464EE       POP R5                           ; restore caller's R5
-0x000464F2       POP FP                           ; restore caller's frame pointer
-0x000464F6       POP LR                           ; restore return address
-0x000464FA       RET                              ; return to caller
-0x000464FE       LI R1 0                          ; default return value
-0x00046506       MOV SP FP                        ; discard local stack frame
-0x0004650A       POP R8                           ; restore caller's R8
-0x0004650E       POP R7                           ; restore caller's R7
-0x00046512       POP R6                           ; restore caller's R6
-0x00046516       POP R5                           ; restore caller's R5
-0x0004651A       POP FP                           ; restore caller's frame pointer
-0x0004651E       POP LR                           ; restore return address
-0x00046522       RET                              ; return to caller
+0x000464D6       LI R1 0
+0x000464DE       MOV SP FP                        ; release the function's stack frame
+0x000464E2       POP R8
+0x000464E6       POP R7
+0x000464EA       POP R6
+0x000464EE       POP R5
+0x000464F2       POP FP
+0x000464F6       POP LR
+0x000464FA       RET
+0x000464FE       LI R1 0                          ; default return
+0x00046506       MOV SP FP                        ; release the function's stack frame
+0x0004650A       POP R8
+0x0004650E       POP R7
+0x00046512       POP R6
+0x00046516       POP R5
+0x0004651A       POP FP
+0x0004651E       POP LR
+0x00046522       RET
 
 execute_pipeline:
-0x00046526       PUSH LR                          ; save return address
-0x0004652A       PUSH FP                          ; save caller's frame pointer
-0x0004652E       PUSH R5                          ; preserve caller's R5
-0x00046532       PUSH R6                          ; preserve caller's R6
-0x00046536       PUSH R7                          ; preserve caller's R7
-0x0004653A       PUSH R8                          ; preserve caller's R8
-0x0004653E       PUSH R9                          ; preserve caller's R9
-0x00046542       MOV FP SP                        ; set this function's frame pointer
-0x00046546       SUB SP SP 40                     ; reserve 40 bytes for function frame
-0x0004654A       STW R1 [FP -4]                   ; store parameter 'left_arguments'
-0x0004654E       STW R2 [FP -8]                   ; store parameter 'right_arguments'
-0x00046552       STW R3 [FP -12]                  ; store parameter 'redirect_path'
-0x00046556       STW R4 [FP -16]                  ; store parameter 'options'
-0x0004655A       LI R1 -24                        ; load local array frame offset
-0x00046562       ADD R1 FP R1                     ; calculate local array address
-0x00046566       PUSH R1                          ; save function argument Variable(name='descriptors') on stack
-0x0004656A       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x0004656E       BL sys_pipe                      ; call function 'sys_pipe'
-0x00046576       ADD SP SP 4                      ; release temporary function arguments
-0x0004657A       LI R2 0                          ; load integer literal 0
-0x00046582       CMP R1 R2                        ; compare operands for condition '<'
-0x00046586       BLT if_then_274                  ; take true branch when condition is true
-0x0004658E       B if_end_275                     ; take false branch when condition is false
+;------------------------------
+; args:
+; char **left_arguments
+; char **right_arguments
+; char *redirect_path
+; int *options
+;
+; vars used:
+; int descriptors[2]
+; int left_pid
+; int right_pid
+; int left_wait
+; int right_wait
+;------------------------------
+; returns: void
+;------------------------------
+0x00046526       PUSH LR
+0x0004652A       PUSH FP
+0x0004652E       PUSH R5
+0x00046532       PUSH R6
+0x00046536       PUSH R7
+0x0004653A       PUSH R8
+0x0004653E       PUSH R9
+0x00046542       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00046546       SUB SP SP 40                     ; reserve 40 bytes for local variables
+0x0004654A       STW R1 [FP -4]                   ; R1 -> '**left_arguments'
+0x0004654E       STW R2 [FP -8]                   ; R2 -> '**right_arguments'
+0x00046552       STW R3 [FP -12]                  ; R3 -> '*redirect_path'
+0x00046556       STW R4 [FP -16]                  ; R4 -> '*options'
+0x0004655A       LI R1 -24                        ; &'&descriptors'
+0x00046562       ADD R1 FP R1
+0x00046566       PUSH R1
+0x0004656A       LDW R1 [SP + 0]                  ; R1 <- '&descriptors'
+0x0004656E       BL sys_pipe
+0x00046576       ADD SP SP 4
+0x0004657A       LI R2 0
+0x00046582       CMP R1 R2                        ; compare <
+0x00046586       BLT if_then_274                  ; true
+0x0004658E       B if_end_275                     ; false
 if_then_274:
-0x00046596       LI R1 printf_string_24           ; pass printf format string
-0x0004659E       BL printf                        ; call runtime printf
-0x000465A6       MOV SP FP                        ; discard local stack frame
-0x000465AA       POP R9                           ; restore caller's R9
-0x000465AE       POP R8                           ; restore caller's R8
-0x000465B2       POP R7                           ; restore caller's R7
-0x000465B6       POP R6                           ; restore caller's R6
-0x000465BA       POP R5                           ; restore caller's R5
-0x000465BE       POP FP                           ; restore caller's frame pointer
-0x000465C2       POP LR                           ; restore return address
-0x000465C6       RET                              ; return to caller
+0x00046596       LI R1 printf_string_24           ; format string
+0x0004659E       BL printf
+0x000465A6       MOV SP FP                        ; release the function's stack frame
+0x000465AA       POP R9
+0x000465AE       POP R8
+0x000465B2       POP R7
+0x000465B6       POP R6
+0x000465BA       POP R5
+0x000465BE       POP FP
+0x000465C2       POP LR
+0x000465C6       RET
 if_end_275:
-0x000465CA       BL fork                          ; call function 'fork'
-0x000465D2       STW R1 [FP -28]                  ; store value in local variable 'left_pid'
-0x000465D6       LDW R1 [FP -28]                  ; load local variable 'left_pid'
-0x000465DA       LI R2 0                          ; load integer literal 0
-0x000465E2       CMP R1 R2                        ; compare operands for condition '<'
-0x000465E6       BLT if_then_276                  ; take true branch when condition is true
-0x000465EE       B if_end_277                     ; take false branch when condition is false
+0x000465CA       BL fork
+0x000465D2       STW R1 [FP -28]                  ; R1 -> 'left_pid'
+0x000465D6       LDW R1 [FP -28]                  ; R1 <- 'left_pid'
+0x000465DA       LI R2 0
+0x000465E2       CMP R1 R2                        ; compare <
+0x000465E6       BLT if_then_276                  ; true
+0x000465EE       B if_end_277                     ; false
 if_then_276:
-0x000465F6       LI R7 0                          ; load integer literal 0
-0x000465FE       LI R6 -24                        ; load local array frame offset
-0x00046606       ADD R6 FP R6                     ; calculate local array address
-0x0004660A       LI R8 4                          ; load array element size
-0x00046612       MUL R7 R7 R8                     ; scale array index
-0x00046616       ADD R6 R6 R7                     ; calculate array element address
-0x0004661A       MOV R5 R6                        ; move array element address
-0x0004661E       LDW R1 [R5]                      ; load array element
-0x00046622       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00046626       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x0004662A       BL close                         ; call function 'close'
-0x00046632       ADD SP SP 4                      ; release temporary function arguments
-0x00046636       LI R7 1                          ; load integer literal 1
-0x0004663E       LI R6 -24                        ; load local array frame offset
-0x00046646       ADD R6 FP R6                     ; calculate local array address
-0x0004664A       LI R8 4                          ; load array element size
-0x00046652       MUL R7 R7 R8                     ; scale array index
-0x00046656       ADD R6 R6 R7                     ; calculate array element address
-0x0004665A       MOV R5 R6                        ; move array element address
-0x0004665E       LDW R1 [R5]                      ; load array element
-0x00046662       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00046666       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x0004666A       BL close                         ; call function 'close'
-0x00046672       ADD SP SP 4                      ; release temporary function arguments
-0x00046676       LI R1 printf_string_27           ; pass printf format string
-0x0004667E       BL printf                        ; call runtime printf
-0x00046686       MOV SP FP                        ; discard local stack frame
-0x0004668A       POP R9                           ; restore caller's R9
-0x0004668E       POP R8                           ; restore caller's R8
-0x00046692       POP R7                           ; restore caller's R7
-0x00046696       POP R6                           ; restore caller's R6
-0x0004669A       POP R5                           ; restore caller's R5
-0x0004669E       POP FP                           ; restore caller's frame pointer
-0x000466A2       POP LR                           ; restore return address
-0x000466A6       RET                              ; return to caller
+0x000465F6       LI R7 0
+0x000465FE       LI R6 -24                        ; &'&descriptors'
+0x00046606       ADD R6 FP R6
+0x0004660A       LI R8 4
+0x00046612       MUL R7 R7 R8
+0x00046616       ADD R6 R6 R7
+0x0004661A       MOV R5 R6
+0x0004661E       LDW R1 [R5]                      ; R1 <- descriptors[0]
+0x00046622       PUSH R1
+0x00046626       LDW R1 [SP + 0]                  ; R1 <- descriptors[0]
+0x0004662A       BL close
+0x00046632       ADD SP SP 4
+0x00046636       LI R7 1
+0x0004663E       LI R6 -24                        ; &'&descriptors'
+0x00046646       ADD R6 FP R6
+0x0004664A       LI R8 4
+0x00046652       MUL R7 R7 R8
+0x00046656       ADD R6 R6 R7
+0x0004665A       MOV R5 R6
+0x0004665E       LDW R1 [R5]                      ; R1 <- descriptors[1]
+0x00046662       PUSH R1
+0x00046666       LDW R1 [SP + 0]                  ; R1 <- descriptors[1]
+0x0004666A       BL close
+0x00046672       ADD SP SP 4
+0x00046676       LI R1 printf_string_27           ; format string
+0x0004667E       BL printf
+0x00046686       MOV SP FP                        ; release the function's stack frame
+0x0004668A       POP R9
+0x0004668E       POP R8
+0x00046692       POP R7
+0x00046696       POP R6
+0x0004669A       POP R5
+0x0004669E       POP FP
+0x000466A2       POP LR
+0x000466A6       RET
 if_end_277:
-0x000466AA       LDW R1 [FP -28]                  ; load local variable 'left_pid'
-0x000466AE       LI R2 0                          ; load integer literal 0
-0x000466B6       CMP R1 R2                        ; compare operands for condition '=='
-0x000466BA       BEQ if_then_278                  ; take true branch when condition is true
-0x000466C2       B if_end_279                     ; take false branch when condition is false
+0x000466AA       LDW R1 [FP -28]                  ; R1 <- 'left_pid'
+0x000466AE       LI R2 0
+0x000466B6       CMP R1 R2                        ; compare ==
+0x000466BA       BEQ if_then_278                  ; true
+0x000466C2       B if_end_279                     ; false
 if_then_278:
-0x000466CA       LI R7 0                          ; load integer literal 0
-0x000466D2       LI R6 -24                        ; load local array frame offset
-0x000466DA       ADD R6 FP R6                     ; calculate local array address
-0x000466DE       LI R8 4                          ; load array element size
-0x000466E6       MUL R7 R7 R8                     ; scale array index
-0x000466EA       ADD R6 R6 R7                     ; calculate array element address
-0x000466EE       MOV R5 R6                        ; move array element address
-0x000466F2       LDW R1 [R5]                      ; load array element
-0x000466F6       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x000466FA       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x000466FE       BL close                         ; call function 'close'
-0x00046706       ADD SP SP 4                      ; release temporary function arguments
-0x0004670A       LI R7 1                          ; load integer literal 1
-0x00046712       LI R6 -24                        ; load local array frame offset
-0x0004671A       ADD R6 FP R6                     ; calculate local array address
-0x0004671E       LI R8 4                          ; load array element size
-0x00046726       MUL R7 R7 R8                     ; scale array index
-0x0004672A       ADD R6 R6 R7                     ; calculate array element address
-0x0004672E       MOV R5 R6                        ; move array element address
-0x00046732       LDW R1 [R5]                      ; load array element
-0x00046736       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x0004673A       LI R1 1                          ; load integer literal 1
-0x00046742       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x00046746       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x0004674A       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x0004674E       BL dup2                          ; call function 'dup2'
-0x00046756       ADD SP SP 8                      ; release temporary function arguments
-0x0004675A       LI R2 0                          ; load integer literal 0
-0x00046762       CMP R1 R2                        ; compare operands for condition '<'
-0x00046766       BLT if_then_280                  ; take true branch when condition is true
-0x0004676E       B if_end_281                     ; take false branch when condition is false
+0x000466CA       LI R7 0
+0x000466D2       LI R6 -24                        ; &'&descriptors'
+0x000466DA       ADD R6 FP R6
+0x000466DE       LI R8 4
+0x000466E6       MUL R7 R7 R8
+0x000466EA       ADD R6 R6 R7
+0x000466EE       MOV R5 R6
+0x000466F2       LDW R1 [R5]                      ; R1 <- descriptors[0]
+0x000466F6       PUSH R1
+0x000466FA       LDW R1 [SP + 0]                  ; R1 <- descriptors[0]
+0x000466FE       BL close
+0x00046706       ADD SP SP 4
+0x0004670A       LI R7 1
+0x00046712       LI R6 -24                        ; &'&descriptors'
+0x0004671A       ADD R6 FP R6
+0x0004671E       LI R8 4
+0x00046726       MUL R7 R7 R8
+0x0004672A       ADD R6 R6 R7
+0x0004672E       MOV R5 R6
+0x00046732       LDW R1 [R5]                      ; R1 <- descriptors[1]
+0x00046736       PUSH R1
+0x0004673A       LI R1 1
+0x00046742       PUSH R1
+0x00046746       LDW R1 [SP + 4]                  ; R1 <- descriptors[1]
+0x0004674A       LDW R2 [SP + 0]                  ; R2 <- 1
+0x0004674E       BL dup2
+0x00046756       ADD SP SP 8
+0x0004675A       LI R2 0
+0x00046762       CMP R1 R2                        ; compare <
+0x00046766       BLT if_then_280                  ; true
+0x0004676E       B if_end_281                     ; false
 if_then_280:
-0x00046776       LI R7 1                          ; load integer literal 1
-0x0004677E       LI R6 -24                        ; load local array frame offset
-0x00046786       ADD R6 FP R6                     ; calculate local array address
-0x0004678A       LI R8 4                          ; load array element size
-0x00046792       MUL R7 R7 R8                     ; scale array index
-0x00046796       ADD R6 R6 R7                     ; calculate array element address
-0x0004679A       MOV R5 R6                        ; move array element address
-0x0004679E       LDW R1 [R5]                      ; load array element
-0x000467A2       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x000467A6       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x000467AA       BL close                         ; call function 'close'
-0x000467B2       ADD SP SP 4                      ; release temporary function arguments
-0x000467B6       LI R1 printf_string_30           ; pass printf format string
-0x000467BE       BL printf                        ; call runtime printf
-0x000467C6       LI R1 1                          ; load integer literal 1
-0x000467CE       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x000467D2       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x000467D6       BL exit                          ; call function 'exit'
-0x000467DE       ADD SP SP 4                      ; release temporary function arguments
+0x00046776       LI R7 1
+0x0004677E       LI R6 -24                        ; &'&descriptors'
+0x00046786       ADD R6 FP R6
+0x0004678A       LI R8 4
+0x00046792       MUL R7 R7 R8
+0x00046796       ADD R6 R6 R7
+0x0004679A       MOV R5 R6
+0x0004679E       LDW R1 [R5]                      ; R1 <- descriptors[1]
+0x000467A2       PUSH R1
+0x000467A6       LDW R1 [SP + 0]                  ; R1 <- descriptors[1]
+0x000467AA       BL close
+0x000467B2       ADD SP SP 4
+0x000467B6       LI R1 printf_string_30           ; format string
+0x000467BE       BL printf
+0x000467C6       LI R1 1
+0x000467CE       PUSH R1
+0x000467D2       LDW R1 [SP + 0]                  ; R1 <- 1
+0x000467D6       BL exit
+0x000467DE       ADD SP SP 4
 if_end_281:
-0x000467E2       LI R7 1                          ; load integer literal 1
-0x000467EA       LI R6 -24                        ; load local array frame offset
-0x000467F2       ADD R6 FP R6                     ; calculate local array address
-0x000467F6       LI R8 4                          ; load array element size
-0x000467FE       MUL R7 R7 R8                     ; scale array index
-0x00046802       ADD R6 R6 R7                     ; calculate array element address
-0x00046806       MOV R5 R6                        ; move array element address
-0x0004680A       LDW R1 [R5]                      ; load array element
-0x0004680E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00046812       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046816       BL close                         ; call function 'close'
-0x0004681E       ADD SP SP 4                      ; release temporary function arguments
-0x00046822       LI R7 0                          ; load integer literal 0
-0x0004682A       LDW R6 [FP -4]                   ; load local variable 'left_arguments'
-0x0004682E       LI R8 4                          ; load array element size
-0x00046836       MUL R7 R7 R8                     ; scale array index
-0x0004683A       ADD R6 R6 R7                     ; calculate array element address
-0x0004683E       MOV R5 R6                        ; move array element address
-0x00046842       LDW R1 [R5]                      ; load array element
-0x00046846       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='left_arguments'), index=IntLiteral(value=0)) on stack
-0x0004684A       LDW R1 [FP -4]                   ; load local variable 'left_arguments'
-0x0004684E       PUSH R1                          ; save function argument Variable(name='left_arguments') on stack
-0x00046852       LI R1 0                          ; load integer literal 0
-0x0004685A       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x0004685E       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x00046862       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x00046866       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x0004686A       BL execve                        ; call function 'execve'
-0x00046872       ADD SP SP 12                     ; release temporary function arguments
-0x00046876       LI R1 printf_string_33           ; pass printf format string
-0x0004687E       BL printf                        ; call runtime printf
-0x00046886       LI R1 1                          ; load integer literal 1
-0x0004688E       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x00046892       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046896       BL exit                          ; call function 'exit'
-0x0004689E       ADD SP SP 4                      ; release temporary function arguments
+0x000467E2       LI R7 1
+0x000467EA       LI R6 -24                        ; &'&descriptors'
+0x000467F2       ADD R6 FP R6
+0x000467F6       LI R8 4
+0x000467FE       MUL R7 R7 R8
+0x00046802       ADD R6 R6 R7
+0x00046806       MOV R5 R6
+0x0004680A       LDW R1 [R5]                      ; R1 <- descriptors[1]
+0x0004680E       PUSH R1
+0x00046812       LDW R1 [SP + 0]                  ; R1 <- descriptors[1]
+0x00046816       BL close
+0x0004681E       ADD SP SP 4
+0x00046822       LI R7 0
+0x0004682A       LDW R6 [FP -4]                   ; R6 <- 'left_arguments'
+0x0004682E       LI R8 4
+0x00046836       MUL R7 R7 R8
+0x0004683A       ADD R6 R6 R7
+0x0004683E       MOV R5 R6
+0x00046842       LDW R1 [R5]                      ; R1 <- **left_arguments[0]
+0x00046846       PUSH R1
+0x0004684A       LDW R1 [FP -4]                   ; R1 <- 'left_arguments'
+0x0004684E       PUSH R1
+0x00046852       LI R1 0
+0x0004685A       PUSH R1
+0x0004685E       LDW R1 [SP + 8]                  ; R1 <- **left_arguments[0]
+0x00046862       LDW R2 [SP + 4]                  ; R2 <- '**left_arguments'
+0x00046866       LDW R3 [SP + 0]                  ; R3 <- 0
+0x0004686A       BL execve
+0x00046872       ADD SP SP 12
+0x00046876       LI R1 printf_string_33           ; format string
+0x0004687E       BL printf
+0x00046886       LI R1 1
+0x0004688E       PUSH R1
+0x00046892       LDW R1 [SP + 0]                  ; R1 <- 1
+0x00046896       BL exit
+0x0004689E       ADD SP SP 4
 if_end_279:
-0x000468A2       BL fork                          ; call function 'fork'
-0x000468AA       STW R1 [FP -32]                  ; store value in local variable 'right_pid'
-0x000468AE       LDW R1 [FP -32]                  ; load local variable 'right_pid'
-0x000468B2       LI R2 0                          ; load integer literal 0
-0x000468BA       CMP R1 R2                        ; compare operands for condition '<'
-0x000468BE       BLT if_then_282                  ; take true branch when condition is true
-0x000468C6       B if_end_283                     ; take false branch when condition is false
+0x000468A2       BL fork
+0x000468AA       STW R1 [FP -32]                  ; R1 -> 'right_pid'
+0x000468AE       LDW R1 [FP -32]                  ; R1 <- 'right_pid'
+0x000468B2       LI R2 0
+0x000468BA       CMP R1 R2                        ; compare <
+0x000468BE       BLT if_then_282                  ; true
+0x000468C6       B if_end_283                     ; false
 if_then_282:
-0x000468CE       LI R7 0                          ; load integer literal 0
-0x000468D6       LI R6 -24                        ; load local array frame offset
-0x000468DE       ADD R6 FP R6                     ; calculate local array address
-0x000468E2       LI R8 4                          ; load array element size
-0x000468EA       MUL R7 R7 R8                     ; scale array index
-0x000468EE       ADD R6 R6 R7                     ; calculate array element address
-0x000468F2       MOV R5 R6                        ; move array element address
-0x000468F6       LDW R1 [R5]                      ; load array element
-0x000468FA       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x000468FE       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046902       BL close                         ; call function 'close'
-0x0004690A       ADD SP SP 4                      ; release temporary function arguments
-0x0004690E       LI R7 1                          ; load integer literal 1
-0x00046916       LI R6 -24                        ; load local array frame offset
-0x0004691E       ADD R6 FP R6                     ; calculate local array address
-0x00046922       LI R8 4                          ; load array element size
-0x0004692A       MUL R7 R7 R8                     ; scale array index
-0x0004692E       ADD R6 R6 R7                     ; calculate array element address
-0x00046932       MOV R5 R6                        ; move array element address
-0x00046936       LDW R1 [R5]                      ; load array element
-0x0004693A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x0004693E       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046942       BL close                         ; call function 'close'
-0x0004694A       ADD SP SP 4                      ; release temporary function arguments
-0x0004694E       LI R1 printf_string_36           ; pass printf format string
-0x00046956       BL printf                        ; call runtime printf
-0x0004695E       LDW R1 [FP -28]                  ; load local variable 'left_pid'
-0x00046962       PUSH R1                          ; save function argument Variable(name='left_pid') on stack
-0x00046966       LI R1 0                          ; load integer literal 0
-0x0004696E       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x00046972       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00046976       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x0004697A       BL waitpid                       ; call function 'waitpid'
-0x00046982       ADD SP SP 8                      ; release temporary function arguments
-0x00046986       LI R2 0                          ; load integer literal 0
-0x0004698E       CMP R1 R2                        ; compare operands for condition '<'
-0x00046992       BLT if_then_284                  ; take true branch when condition is true
-0x0004699A       B if_end_285                     ; take false branch when condition is false
+0x000468CE       LI R7 0
+0x000468D6       LI R6 -24                        ; &'&descriptors'
+0x000468DE       ADD R6 FP R6
+0x000468E2       LI R8 4
+0x000468EA       MUL R7 R7 R8
+0x000468EE       ADD R6 R6 R7
+0x000468F2       MOV R5 R6
+0x000468F6       LDW R1 [R5]                      ; R1 <- descriptors[0]
+0x000468FA       PUSH R1
+0x000468FE       LDW R1 [SP + 0]                  ; R1 <- descriptors[0]
+0x00046902       BL close
+0x0004690A       ADD SP SP 4
+0x0004690E       LI R7 1
+0x00046916       LI R6 -24                        ; &'&descriptors'
+0x0004691E       ADD R6 FP R6
+0x00046922       LI R8 4
+0x0004692A       MUL R7 R7 R8
+0x0004692E       ADD R6 R6 R7
+0x00046932       MOV R5 R6
+0x00046936       LDW R1 [R5]                      ; R1 <- descriptors[1]
+0x0004693A       PUSH R1
+0x0004693E       LDW R1 [SP + 0]                  ; R1 <- descriptors[1]
+0x00046942       BL close
+0x0004694A       ADD SP SP 4
+0x0004694E       LI R1 printf_string_36           ; format string
+0x00046956       BL printf
+0x0004695E       LDW R1 [FP -28]                  ; R1 <- 'left_pid'
+0x00046962       PUSH R1
+0x00046966       LI R1 0
+0x0004696E       PUSH R1
+0x00046972       LDW R1 [SP + 4]                  ; R1 <- 'left_pid'
+0x00046976       LDW R2 [SP + 0]                  ; R2 <- 0
+0x0004697A       BL waitpid
+0x00046982       ADD SP SP 8
+0x00046986       LI R2 0
+0x0004698E       CMP R1 R2                        ; compare <
+0x00046992       BLT if_then_284                  ; true
+0x0004699A       B if_end_285                     ; false
 if_then_284:
-0x000469A2       LI R1 printf_string_39           ; pass printf format string
-0x000469AA       BL printf                        ; call runtime printf
+0x000469A2       LI R1 printf_string_39           ; format string
+0x000469AA       BL printf
 if_end_285:
-0x000469B2       MOV SP FP                        ; discard local stack frame
-0x000469B6       POP R9                           ; restore caller's R9
-0x000469BA       POP R8                           ; restore caller's R8
-0x000469BE       POP R7                           ; restore caller's R7
-0x000469C2       POP R6                           ; restore caller's R6
-0x000469C6       POP R5                           ; restore caller's R5
-0x000469CA       POP FP                           ; restore caller's frame pointer
-0x000469CE       POP LR                           ; restore return address
-0x000469D2       RET                              ; return to caller
+0x000469B2       MOV SP FP                        ; release the function's stack frame
+0x000469B6       POP R9
+0x000469BA       POP R8
+0x000469BE       POP R7
+0x000469C2       POP R6
+0x000469C6       POP R5
+0x000469CA       POP FP
+0x000469CE       POP LR
+0x000469D2       RET
 if_end_283:
-0x000469D6       LDW R1 [FP -32]                  ; load local variable 'right_pid'
-0x000469DA       LI R2 0                          ; load integer literal 0
-0x000469E2       CMP R1 R2                        ; compare operands for condition '=='
-0x000469E6       BEQ if_then_286                  ; take true branch when condition is true
-0x000469EE       B if_end_287                     ; take false branch when condition is false
+0x000469D6       LDW R1 [FP -32]                  ; R1 <- 'right_pid'
+0x000469DA       LI R2 0
+0x000469E2       CMP R1 R2                        ; compare ==
+0x000469E6       BEQ if_then_286                  ; true
+0x000469EE       B if_end_287                     ; false
 if_then_286:
-0x000469F6       LI R7 1                          ; load integer literal 1
-0x000469FE       LI R6 -24                        ; load local array frame offset
-0x00046A06       ADD R6 FP R6                     ; calculate local array address
-0x00046A0A       LI R8 4                          ; load array element size
-0x00046A12       MUL R7 R7 R8                     ; scale array index
-0x00046A16       ADD R6 R6 R7                     ; calculate array element address
-0x00046A1A       MOV R5 R6                        ; move array element address
-0x00046A1E       LDW R1 [R5]                      ; load array element
-0x00046A22       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00046A26       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046A2A       BL close                         ; call function 'close'
-0x00046A32       ADD SP SP 4                      ; release temporary function arguments
-0x00046A36       LI R7 0                          ; load integer literal 0
-0x00046A3E       LI R6 -24                        ; load local array frame offset
-0x00046A46       ADD R6 FP R6                     ; calculate local array address
-0x00046A4A       LI R8 4                          ; load array element size
-0x00046A52       MUL R7 R7 R8                     ; scale array index
-0x00046A56       ADD R6 R6 R7                     ; calculate array element address
-0x00046A5A       MOV R5 R6                        ; move array element address
-0x00046A5E       LDW R1 [R5]                      ; load array element
-0x00046A62       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00046A66       LI R1 0                          ; load integer literal 0
-0x00046A6E       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x00046A72       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00046A76       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00046A7A       BL dup2                          ; call function 'dup2'
-0x00046A82       ADD SP SP 8                      ; release temporary function arguments
-0x00046A86       LI R2 0                          ; load integer literal 0
-0x00046A8E       CMP R1 R2                        ; compare operands for condition '<'
-0x00046A92       BLT if_then_288                  ; take true branch when condition is true
-0x00046A9A       B if_end_289                     ; take false branch when condition is false
+0x000469F6       LI R7 1
+0x000469FE       LI R6 -24                        ; &'&descriptors'
+0x00046A06       ADD R6 FP R6
+0x00046A0A       LI R8 4
+0x00046A12       MUL R7 R7 R8
+0x00046A16       ADD R6 R6 R7
+0x00046A1A       MOV R5 R6
+0x00046A1E       LDW R1 [R5]                      ; R1 <- descriptors[1]
+0x00046A22       PUSH R1
+0x00046A26       LDW R1 [SP + 0]                  ; R1 <- descriptors[1]
+0x00046A2A       BL close
+0x00046A32       ADD SP SP 4
+0x00046A36       LI R7 0
+0x00046A3E       LI R6 -24                        ; &'&descriptors'
+0x00046A46       ADD R6 FP R6
+0x00046A4A       LI R8 4
+0x00046A52       MUL R7 R7 R8
+0x00046A56       ADD R6 R6 R7
+0x00046A5A       MOV R5 R6
+0x00046A5E       LDW R1 [R5]                      ; R1 <- descriptors[0]
+0x00046A62       PUSH R1
+0x00046A66       LI R1 0
+0x00046A6E       PUSH R1
+0x00046A72       LDW R1 [SP + 4]                  ; R1 <- descriptors[0]
+0x00046A76       LDW R2 [SP + 0]                  ; R2 <- 0
+0x00046A7A       BL dup2
+0x00046A82       ADD SP SP 8
+0x00046A86       LI R2 0
+0x00046A8E       CMP R1 R2                        ; compare <
+0x00046A92       BLT if_then_288                  ; true
+0x00046A9A       B if_end_289                     ; false
 if_then_288:
-0x00046AA2       LI R7 0                          ; load integer literal 0
-0x00046AAA       LI R6 -24                        ; load local array frame offset
-0x00046AB2       ADD R6 FP R6                     ; calculate local array address
-0x00046AB6       LI R8 4                          ; load array element size
-0x00046ABE       MUL R7 R7 R8                     ; scale array index
-0x00046AC2       ADD R6 R6 R7                     ; calculate array element address
-0x00046AC6       MOV R5 R6                        ; move array element address
-0x00046ACA       LDW R1 [R5]                      ; load array element
-0x00046ACE       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00046AD2       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046AD6       BL close                         ; call function 'close'
-0x00046ADE       ADD SP SP 4                      ; release temporary function arguments
-0x00046AE2       LI R1 printf_string_42           ; pass printf format string
-0x00046AEA       BL printf                        ; call runtime printf
-0x00046AF2       LI R1 1                          ; load integer literal 1
-0x00046AFA       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x00046AFE       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046B02       BL exit                          ; call function 'exit'
-0x00046B0A       ADD SP SP 4                      ; release temporary function arguments
+0x00046AA2       LI R7 0
+0x00046AAA       LI R6 -24                        ; &'&descriptors'
+0x00046AB2       ADD R6 FP R6
+0x00046AB6       LI R8 4
+0x00046ABE       MUL R7 R7 R8
+0x00046AC2       ADD R6 R6 R7
+0x00046AC6       MOV R5 R6
+0x00046ACA       LDW R1 [R5]                      ; R1 <- descriptors[0]
+0x00046ACE       PUSH R1
+0x00046AD2       LDW R1 [SP + 0]                  ; R1 <- descriptors[0]
+0x00046AD6       BL close
+0x00046ADE       ADD SP SP 4
+0x00046AE2       LI R1 printf_string_42           ; format string
+0x00046AEA       BL printf
+0x00046AF2       LI R1 1
+0x00046AFA       PUSH R1
+0x00046AFE       LDW R1 [SP + 0]                  ; R1 <- 1
+0x00046B02       BL exit
+0x00046B0A       ADD SP SP 4
 if_end_289:
-0x00046B0E       LI R7 0                          ; load integer literal 0
-0x00046B16       LI R6 -24                        ; load local array frame offset
-0x00046B1E       ADD R6 FP R6                     ; calculate local array address
-0x00046B22       LI R8 4                          ; load array element size
-0x00046B2A       MUL R7 R7 R8                     ; scale array index
-0x00046B2E       ADD R6 R6 R7                     ; calculate array element address
-0x00046B32       MOV R5 R6                        ; move array element address
-0x00046B36       LDW R1 [R5]                      ; load array element
-0x00046B3A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00046B3E       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046B42       BL close                         ; call function 'close'
-0x00046B4A       ADD SP SP 4                      ; release temporary function arguments
-0x00046B4E       LDW R1 [FP -12]                  ; load local variable 'redirect_path'
-0x00046B52       LI R2 0                          ; load integer literal 0
-0x00046B5A       CMP R1 R2                        ; compare operands for condition '!='
-0x00046B5E       BNE if_then_290                  ; take true branch when condition is true
-0x00046B66       B if_end_291                     ; take false branch when condition is false
+0x00046B0E       LI R7 0
+0x00046B16       LI R6 -24                        ; &'&descriptors'
+0x00046B1E       ADD R6 FP R6
+0x00046B22       LI R8 4
+0x00046B2A       MUL R7 R7 R8
+0x00046B2E       ADD R6 R6 R7
+0x00046B32       MOV R5 R6
+0x00046B36       LDW R1 [R5]                      ; R1 <- descriptors[0]
+0x00046B3A       PUSH R1
+0x00046B3E       LDW R1 [SP + 0]                  ; R1 <- descriptors[0]
+0x00046B42       BL close
+0x00046B4A       ADD SP SP 4
+0x00046B4E       LDW R1 [FP -12]                  ; R1 <- 'redirect_path'
+0x00046B52       LI R2 0
+0x00046B5A       CMP R1 R2                        ; compare !=
+0x00046B5E       BNE if_then_290                  ; true
+0x00046B66       B if_end_291                     ; false
 if_then_290:
-0x00046B6E       LDW R1 [FP -12]                  ; load local variable 'redirect_path'
-0x00046B72       PUSH R1                          ; save function argument Variable(name='redirect_path') on stack
-0x00046B76       LI R8 0                          ; load integer literal 0
-0x00046B7E       LDW R7 [FP -16]                  ; load local variable 'options'
-0x00046B82       LI R9 4                          ; load array element size
-0x00046B8A       MUL R8 R8 R9                     ; scale array index
-0x00046B8E       ADD R7 R7 R8                     ; calculate array element address
-0x00046B92       MOV R6 R7                        ; move array element address
-0x00046B96       LDW R5 [R6]                      ; load array element
-0x00046B9A       LI R1 0                          ; load integer literal 0
-0x00046BA2       CMP R5 R1                        ; compare for '!='
-0x00046BA6       BNE compare_true_294             ; comparison is true
-0x00046BAE       LI R1 0                          ; comparison is false
+0x00046B6E       LDW R1 [FP -12]                  ; R1 <- 'redirect_path'
+0x00046B72       PUSH R1
+0x00046B76       LI R8 0
+0x00046B7E       LDW R7 [FP -16]                  ; R7 <- 'options'
+0x00046B82       LI R9 4
+0x00046B8A       MUL R8 R8 R9
+0x00046B8E       ADD R7 R7 R8
+0x00046B92       MOV R6 R7
+0x00046B96       LDW R5 [R6]                      ; R5 <- *options[0]
+0x00046B9A       LI R1 0
+0x00046BA2       CMP R5 R1                        ; compare !=
+0x00046BA6       BNE compare_true_294             ; true
+0x00046BAE       LI R1 0                          ; false
 0x00046BB6       B compare_end_295
 compare_true_294:
-0x00046BBE       LI R1 1                          ; comparison is true
+0x00046BBE       LI R1 1                          ; true
 compare_end_295:
-0x00046BC6       PUSH R1                          ; save function argument BinaryExpression(left=ArraySubscript(base=Variable(name='options'), index=IntLiteral(value=0)), operator='!=', right=IntLiteral(value=0)) on stack
-0x00046BCA       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00046BCE       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00046BD2       BL redirect_stdout               ; call function 'redirect_stdout'
-0x00046BDA       ADD SP SP 8                      ; release temporary function arguments
-0x00046BDE       LI R2 0                          ; load integer literal 0
-0x00046BE6       CMP R1 R2                        ; compare operands for condition '<'
-0x00046BEA       BLT if_then_292                  ; take true branch when condition is true
-0x00046BF2       B if_end_293                     ; take false branch when condition is false
+0x00046BC6       PUSH R1
+0x00046BCA       LDW R1 [SP + 4]                  ; R1 <- '*redirect_path'
+0x00046BCE       LDW R2 [SP + 0]                  ; R2 <- (*options[0] != 0)
+0x00046BD2       BL redirect_stdout
+0x00046BDA       ADD SP SP 8
+0x00046BDE       LI R2 0
+0x00046BE6       CMP R1 R2                        ; compare <
+0x00046BEA       BLT if_then_292                  ; true
+0x00046BF2       B if_end_293                     ; false
 if_then_292:
-0x00046BFA       LI R1 printf_string_45           ; pass printf format string
-0x00046C02       BL printf                        ; call runtime printf
-0x00046C0A       LI R1 1                          ; load integer literal 1
-0x00046C12       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x00046C16       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046C1A       BL exit                          ; call function 'exit'
-0x00046C22       ADD SP SP 4                      ; release temporary function arguments
+0x00046BFA       LI R1 printf_string_45           ; format string
+0x00046C02       BL printf
+0x00046C0A       LI R1 1
+0x00046C12       PUSH R1
+0x00046C16       LDW R1 [SP + 0]                  ; R1 <- 1
+0x00046C1A       BL exit
+0x00046C22       ADD SP SP 4
 if_end_293:
 if_end_291:
-0x00046C26       LI R7 0                          ; load integer literal 0
-0x00046C2E       LDW R6 [FP -8]                   ; load local variable 'right_arguments'
-0x00046C32       LI R8 4                          ; load array element size
-0x00046C3A       MUL R7 R7 R8                     ; scale array index
-0x00046C3E       ADD R6 R6 R7                     ; calculate array element address
-0x00046C42       MOV R5 R6                        ; move array element address
-0x00046C46       LDW R1 [R5]                      ; load array element
-0x00046C4A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='right_arguments'), index=IntLiteral(value=0)) on stack
-0x00046C4E       LDW R1 [FP -8]                   ; load local variable 'right_arguments'
-0x00046C52       PUSH R1                          ; save function argument Variable(name='right_arguments') on stack
-0x00046C56       LI R1 0                          ; load integer literal 0
-0x00046C5E       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x00046C62       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x00046C66       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x00046C6A       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x00046C6E       BL execve                        ; call function 'execve'
-0x00046C76       ADD SP SP 12                     ; release temporary function arguments
-0x00046C7A       LI R1 printf_string_48           ; pass printf format string
-0x00046C82       BL printf                        ; call runtime printf
-0x00046C8A       LI R1 1                          ; load integer literal 1
-0x00046C92       PUSH R1                          ; save function argument IntLiteral(value=1) on stack
-0x00046C96       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046C9A       BL exit                          ; call function 'exit'
-0x00046CA2       ADD SP SP 4                      ; release temporary function arguments
+0x00046C26       LI R7 0
+0x00046C2E       LDW R6 [FP -8]                   ; R6 <- 'right_arguments'
+0x00046C32       LI R8 4
+0x00046C3A       MUL R7 R7 R8
+0x00046C3E       ADD R6 R6 R7
+0x00046C42       MOV R5 R6
+0x00046C46       LDW R1 [R5]                      ; R1 <- **right_arguments[0]
+0x00046C4A       PUSH R1
+0x00046C4E       LDW R1 [FP -8]                   ; R1 <- 'right_arguments'
+0x00046C52       PUSH R1
+0x00046C56       LI R1 0
+0x00046C5E       PUSH R1
+0x00046C62       LDW R1 [SP + 8]                  ; R1 <- **right_arguments[0]
+0x00046C66       LDW R2 [SP + 4]                  ; R2 <- '**right_arguments'
+0x00046C6A       LDW R3 [SP + 0]                  ; R3 <- 0
+0x00046C6E       BL execve
+0x00046C76       ADD SP SP 12
+0x00046C7A       LI R1 printf_string_48           ; format string
+0x00046C82       BL printf
+0x00046C8A       LI R1 1
+0x00046C92       PUSH R1
+0x00046C96       LDW R1 [SP + 0]                  ; R1 <- 1
+0x00046C9A       BL exit
+0x00046CA2       ADD SP SP 4
 if_end_287:
-0x00046CA6       LI R7 0                          ; load integer literal 0
-0x00046CAE       LI R6 -24                        ; load local array frame offset
-0x00046CB6       ADD R6 FP R6                     ; calculate local array address
-0x00046CBA       LI R8 4                          ; load array element size
-0x00046CC2       MUL R7 R7 R8                     ; scale array index
-0x00046CC6       ADD R6 R6 R7                     ; calculate array element address
-0x00046CCA       MOV R5 R6                        ; move array element address
-0x00046CCE       LDW R1 [R5]                      ; load array element
-0x00046CD2       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=0)) on stack
-0x00046CD6       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046CDA       BL close                         ; call function 'close'
-0x00046CE2       ADD SP SP 4                      ; release temporary function arguments
-0x00046CE6       LI R7 1                          ; load integer literal 1
-0x00046CEE       LI R6 -24                        ; load local array frame offset
-0x00046CF6       ADD R6 FP R6                     ; calculate local array address
-0x00046CFA       LI R8 4                          ; load array element size
-0x00046D02       MUL R7 R7 R8                     ; scale array index
-0x00046D06       ADD R6 R6 R7                     ; calculate array element address
-0x00046D0A       MOV R5 R6                        ; move array element address
-0x00046D0E       LDW R1 [R5]                      ; load array element
-0x00046D12       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='descriptors'), index=IntLiteral(value=1)) on stack
-0x00046D16       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00046D1A       BL close                         ; call function 'close'
-0x00046D22       ADD SP SP 4                      ; release temporary function arguments
-0x00046D26       LI R7 1                          ; load integer literal 1
-0x00046D2E       LDW R6 [FP -16]                  ; load local variable 'options'
-0x00046D32       LI R8 4                          ; load array element size
-0x00046D3A       MUL R7 R7 R8                     ; scale array index
-0x00046D3E       ADD R6 R6 R7                     ; calculate array element address
-0x00046D42       MOV R5 R6                        ; move array element address
-0x00046D46       LDW R1 [R5]                      ; load array element
-0x00046D4A       LI R2 0                          ; load integer literal 0
-0x00046D52       CMP R1 R2                        ; compare operands for condition '!='
-0x00046D56       BNE if_then_296                  ; take true branch when condition is true
-0x00046D5E       B if_else_298                    ; take false branch when condition is false
+0x00046CA6       LI R7 0
+0x00046CAE       LI R6 -24                        ; &'&descriptors'
+0x00046CB6       ADD R6 FP R6
+0x00046CBA       LI R8 4
+0x00046CC2       MUL R7 R7 R8
+0x00046CC6       ADD R6 R6 R7
+0x00046CCA       MOV R5 R6
+0x00046CCE       LDW R1 [R5]                      ; R1 <- descriptors[0]
+0x00046CD2       PUSH R1
+0x00046CD6       LDW R1 [SP + 0]                  ; R1 <- descriptors[0]
+0x00046CDA       BL close
+0x00046CE2       ADD SP SP 4
+0x00046CE6       LI R7 1
+0x00046CEE       LI R6 -24                        ; &'&descriptors'
+0x00046CF6       ADD R6 FP R6
+0x00046CFA       LI R8 4
+0x00046D02       MUL R7 R7 R8
+0x00046D06       ADD R6 R6 R7
+0x00046D0A       MOV R5 R6
+0x00046D0E       LDW R1 [R5]                      ; R1 <- descriptors[1]
+0x00046D12       PUSH R1
+0x00046D16       LDW R1 [SP + 0]                  ; R1 <- descriptors[1]
+0x00046D1A       BL close
+0x00046D22       ADD SP SP 4
+0x00046D26       LI R7 1
+0x00046D2E       LDW R6 [FP -16]                  ; R6 <- 'options'
+0x00046D32       LI R8 4
+0x00046D3A       MUL R7 R7 R8
+0x00046D3E       ADD R6 R6 R7
+0x00046D42       MOV R5 R6
+0x00046D46       LDW R1 [R5]                      ; R1 <- *options[1]
+0x00046D4A       LI R2 0
+0x00046D52       CMP R1 R2                        ; compare !=
+0x00046D56       BNE if_then_296                  ; true
+0x00046D5E       B if_else_298                    ; false
 if_then_296:
-0x00046D66       LI R7 2                          ; load integer literal 2
-0x00046D6E       LDW R6 [FP -16]                  ; load local variable 'options'
-0x00046D72       LI R8 4                          ; load array element size
-0x00046D7A       MUL R7 R7 R8                     ; scale array index
-0x00046D7E       ADD R6 R6 R7                     ; calculate array element address
-0x00046D82       MOV R5 R6                        ; move array element address
-0x00046D86       LDW R1 [FP -28]                  ; load local variable 'left_pid'
-0x00046D8A       STW R1 [R5]                      ; store value in array element
-0x00046D8E       LI R7 3                          ; load integer literal 3
-0x00046D96       LDW R6 [FP -16]                  ; load local variable 'options'
-0x00046D9A       LI R8 4                          ; load array element size
-0x00046DA2       MUL R7 R7 R8                     ; scale array index
-0x00046DA6       ADD R6 R6 R7                     ; calculate array element address
-0x00046DAA       MOV R5 R6                        ; move array element address
-0x00046DAE       LDW R1 [FP -32]                  ; load local variable 'right_pid'
-0x00046DB2       STW R1 [R5]                      ; store value in array element
+0x00046D66       LI R7 2
+0x00046D6E       LDW R6 [FP -16]                  ; R6 <- 'options'
+0x00046D72       LI R8 4
+0x00046D7A       MUL R7 R7 R8
+0x00046D7E       ADD R6 R6 R7
+0x00046D82       MOV R5 R6
+0x00046D86       LDW R1 [FP -28]                  ; R1 <- 'left_pid'
+0x00046D8A       STW R1 [R5]                      ; R1 -> *options[2]
+0x00046D8E       LI R7 3
+0x00046D96       LDW R6 [FP -16]                  ; R6 <- 'options'
+0x00046D9A       LI R8 4
+0x00046DA2       MUL R7 R7 R8
+0x00046DA6       ADD R6 R6 R7
+0x00046DAA       MOV R5 R6
+0x00046DAE       LDW R1 [FP -32]                  ; R1 <- 'right_pid'
+0x00046DB2       STW R1 [R5]                      ; R1 -> *options[3]
 0x00046DB6       B if_end_297                     ; skip the else branch
 if_else_298:
-0x00046DBE       LDW R1 [FP -28]                  ; load local variable 'left_pid'
-0x00046DC2       PUSH R1                          ; save function argument Variable(name='left_pid') on stack
-0x00046DC6       LI R1 0                          ; load integer literal 0
-0x00046DCE       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x00046DD2       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00046DD6       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00046DDA       BL waitpid                       ; call function 'waitpid'
-0x00046DE2       ADD SP SP 8                      ; release temporary function arguments
-0x00046DE6       STW R1 [FP -36]                  ; store value in local variable 'left_wait'
-0x00046DEA       LDW R1 [FP -32]                  ; load local variable 'right_pid'
-0x00046DEE       PUSH R1                          ; save function argument Variable(name='right_pid') on stack
-0x00046DF2       LI R1 0                          ; load integer literal 0
-0x00046DFA       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x00046DFE       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00046E02       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00046E06       BL waitpid                       ; call function 'waitpid'
-0x00046E0E       ADD SP SP 8                      ; release temporary function arguments
-0x00046E12       STW R1 [FP -40]                  ; store value in local variable 'right_wait'
-0x00046E16       LDW R1 [FP -36]                  ; load local variable 'left_wait'
-0x00046E1A       LI R2 0                          ; load integer literal 0
-0x00046E22       CMP R1 R2                        ; compare operands for condition '<'
-0x00046E26       BLT if_then_299                  ; take true branch when condition is true
-0x00046E2E       B if_end_300                     ; take false branch when condition is false
+0x00046DBE       LDW R1 [FP -28]                  ; R1 <- 'left_pid'
+0x00046DC2       PUSH R1
+0x00046DC6       LI R1 0
+0x00046DCE       PUSH R1
+0x00046DD2       LDW R1 [SP + 4]                  ; R1 <- 'left_pid'
+0x00046DD6       LDW R2 [SP + 0]                  ; R2 <- 0
+0x00046DDA       BL waitpid
+0x00046DE2       ADD SP SP 8
+0x00046DE6       STW R1 [FP -36]                  ; R1 -> 'left_wait'
+0x00046DEA       LDW R1 [FP -32]                  ; R1 <- 'right_pid'
+0x00046DEE       PUSH R1
+0x00046DF2       LI R1 0
+0x00046DFA       PUSH R1
+0x00046DFE       LDW R1 [SP + 4]                  ; R1 <- 'right_pid'
+0x00046E02       LDW R2 [SP + 0]                  ; R2 <- 0
+0x00046E06       BL waitpid
+0x00046E0E       ADD SP SP 8
+0x00046E12       STW R1 [FP -40]                  ; R1 -> 'right_wait'
+0x00046E16       LDW R1 [FP -36]                  ; R1 <- 'left_wait'
+0x00046E1A       LI R2 0
+0x00046E22       CMP R1 R2                        ; compare <
+0x00046E26       BLT if_then_299                  ; true
+0x00046E2E       B if_end_300                     ; false
 if_then_299:
-0x00046E36       LI R1 printf_string_51           ; pass printf format string
-0x00046E3E       BL printf                        ; call runtime printf
+0x00046E36       LI R1 printf_string_51           ; format string
+0x00046E3E       BL printf
 if_end_300:
-0x00046E46       LDW R1 [FP -40]                  ; load local variable 'right_wait'
-0x00046E4A       LI R2 0                          ; load integer literal 0
-0x00046E52       CMP R1 R2                        ; compare operands for condition '<'
-0x00046E56       BLT if_then_301                  ; take true branch when condition is true
-0x00046E5E       B if_end_302                     ; take false branch when condition is false
+0x00046E46       LDW R1 [FP -40]                  ; R1 <- 'right_wait'
+0x00046E4A       LI R2 0
+0x00046E52       CMP R1 R2                        ; compare <
+0x00046E56       BLT if_then_301                  ; true
+0x00046E5E       B if_end_302                     ; false
 if_then_301:
-0x00046E66       LI R1 printf_string_54           ; pass printf format string
-0x00046E6E       BL printf                        ; call runtime printf
+0x00046E66       LI R1 printf_string_54           ; format string
+0x00046E6E       BL printf
 if_end_302:
 if_end_297:
-0x00046E76       MOV SP FP                        ; discard local stack frame
-0x00046E7A       POP R9                           ; restore caller's R9
-0x00046E7E       POP R8                           ; restore caller's R8
-0x00046E82       POP R7                           ; restore caller's R7
-0x00046E86       POP R6                           ; restore caller's R6
-0x00046E8A       POP R5                           ; restore caller's R5
-0x00046E8E       POP FP                           ; restore caller's frame pointer
-0x00046E92       POP LR                           ; restore return address
-0x00046E96       RET                              ; return to caller
+0x00046E76       MOV SP FP                        ; release the function's stack frame
+0x00046E7A       POP R9
+0x00046E7E       POP R8
+0x00046E82       POP R7
+0x00046E86       POP R6
+0x00046E8A       POP R5
+0x00046E8E       POP FP
+0x00046E92       POP LR
+0x00046E96       RET
 
 parse_kill_pid:
-0x00046E9A       PUSH LR                          ; save return address
-0x00046E9E       PUSH FP                          ; save caller's frame pointer
-0x00046EA2       PUSH R5                          ; preserve caller's R5
-0x00046EA6       PUSH R6                          ; preserve caller's R6
-0x00046EAA       PUSH R7                          ; preserve caller's R7
-0x00046EAE       PUSH R8                          ; preserve caller's R8
-0x00046EB2       MOV FP SP                        ; set this function's frame pointer
-0x00046EB6       SUB SP SP 16                     ; reserve 16 bytes for function frame
-0x00046EBA       STW R1 [FP -4]                   ; store parameter 'text'
-0x00046EBE       LI R1 0                          ; load integer literal 0
-0x00046EC6       STW R1 [FP -8]                   ; store value in local variable 'position'
-0x00046ECA       LI R1 0                          ; load integer literal 0
-0x00046ED2       STW R1 [FP -12]                  ; store value in local variable 'value'
-0x00046ED6       LI R7 0                          ; load integer literal 0
-0x00046EDE       LDW R6 [FP -4]                   ; load local variable 'text'
-0x00046EE2       ADD R6 R6 R7                     ; calculate array element address
-0x00046EE6       MOV R5 R6                        ; move array element address
-0x00046EEA       LDBS R1 [R5]                     ; load array element
-0x00046EEE       LI R2 0                          ; load integer literal 0
-0x00046EF6       CMP R1 R2                        ; compare operands for condition '=='
-0x00046EFA       BEQ if_then_303                  ; take true branch when condition is true
-0x00046F02       B if_end_304                     ; take false branch when condition is false
+;------------------------------
+; args:
+; char *text
+;
+; vars used:
+; int position
+; int value
+; int digit
+;------------------------------
+; returns: int
+;------------------------------
+0x00046E9A       PUSH LR
+0x00046E9E       PUSH FP
+0x00046EA2       PUSH R5
+0x00046EA6       PUSH R6
+0x00046EAA       PUSH R7
+0x00046EAE       PUSH R8
+0x00046EB2       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00046EB6       SUB SP SP 16                     ; reserve 16 bytes for local variables
+0x00046EBA       STW R1 [FP -4]                   ; R1 -> '*text'
+0x00046EBE       LI R1 0
+0x00046EC6       STW R1 [FP -8]                   ; R1 -> 'position'
+0x00046ECA       LI R1 0
+0x00046ED2       STW R1 [FP -12]                  ; R1 -> 'value'
+0x00046ED6       LI R7 0
+0x00046EDE       LDW R6 [FP -4]                   ; R6 <- 'text'
+0x00046EE2       ADD R6 R6 R7
+0x00046EE6       MOV R5 R6
+0x00046EEA       LDBS R1 [R5]                     ; R1 <- *text[0]
+0x00046EEE       LI R2 0
+0x00046EF6       CMP R1 R2                        ; compare ==
+0x00046EFA       BEQ if_then_303                  ; true
+0x00046F02       B if_end_304                     ; false
 if_then_303:
-0x00046F0A       LI R5 0                          ; load integer literal 0
-0x00046F12       LI R1 1                          ; load integer literal 1
+0x00046F0A       LI R5 0
+0x00046F12       LI R1 1
 0x00046F1A       SUB R5 R5 R1                     ; calculate - expression
-0x00046F1E       MOV R1 R5                        ; move result to target register
-0x00046F22       MOV SP FP                        ; discard local stack frame
-0x00046F26       POP R8                           ; restore caller's R8
-0x00046F2A       POP R7                           ; restore caller's R7
-0x00046F2E       POP R6                           ; restore caller's R6
-0x00046F32       POP R5                           ; restore caller's R5
-0x00046F36       POP FP                           ; restore caller's frame pointer
-0x00046F3A       POP LR                           ; restore return address
-0x00046F3E       RET                              ; return to caller
+0x00046F1E       MOV R1 R5                        ; result
+0x00046F22       MOV SP FP                        ; release the function's stack frame
+0x00046F26       POP R8
+0x00046F2A       POP R7
+0x00046F2E       POP R6
+0x00046F32       POP R5
+0x00046F36       POP FP
+0x00046F3A       POP LR
+0x00046F3E       RET
 if_end_304:
+; while (*text[position] != 0)
+; counter: position
 while_start_305:
-0x00046F42       LDW R7 [FP -8]                   ; load local variable 'position'
-0x00046F46       LDW R6 [FP -4]                   ; load local variable 'text'
-0x00046F4A       ADD R6 R6 R7                     ; calculate array element address
-0x00046F4E       MOV R5 R6                        ; move array element address
-0x00046F52       LDBS R1 [R5]                     ; load array element
-0x00046F56       LI R2 0                          ; load integer literal 0
-0x00046F5E       CMP R1 R2                        ; compare operands for condition '!='
-0x00046F62       BNE while_body_306               ; take true branch when condition is true
-0x00046F6A       B while_end_307                  ; take false branch when condition is false
+0x00046F42       LDW R7 [FP -8]                   ; R7 <- 'position'
+0x00046F46       LDW R6 [FP -4]                   ; R6 <- 'text'
+0x00046F4A       ADD R6 R6 R7
+0x00046F4E       MOV R5 R6
+0x00046F52       LDBS R1 [R5]                     ; R1 <- *text[position]
+0x00046F56       LI R2 0
+0x00046F5E       CMP R1 R2                        ; (*text[position] != 0)
+0x00046F62       BNE while_body_306               ; true
+0x00046F6A       B while_end_307                  ; false
 while_body_306:
-0x00046F72       LDW R7 [FP -8]                   ; load local variable 'position'
-0x00046F76       LDW R6 [FP -4]                   ; load local variable 'text'
-0x00046F7A       ADD R6 R6 R7                     ; calculate array element address
-0x00046F7E       MOV R5 R6                        ; move array element address
-0x00046F82       LDBS R1 [R5]                     ; load array element
-0x00046F86       LI R2 48                         ; load character literal 48
-0x00046F8E       CMP R1 R2                        ; compare operands for condition '<'
-0x00046F92       BLT if_then_308                  ; take true branch when condition is true
-0x00046F9A       B if_end_309                     ; take false branch when condition is false
+0x00046F72       LDW R7 [FP -8]                   ; R7 <- 'position'
+0x00046F76       LDW R6 [FP -4]                   ; R6 <- 'text'
+0x00046F7A       ADD R6 R6 R7
+0x00046F7E       MOV R5 R6
+0x00046F82       LDBS R1 [R5]                     ; R1 <- *text[position]
+0x00046F86       LI R2 48                         ; '0'
+0x00046F8E       CMP R1 R2                        ; compare <
+0x00046F92       BLT if_then_308                  ; true
+0x00046F9A       B if_end_309                     ; false
 if_then_308:
-0x00046FA2       LI R5 0                          ; load integer literal 0
-0x00046FAA       LI R1 1                          ; load integer literal 1
+0x00046FA2       LI R5 0
+0x00046FAA       LI R1 1
 0x00046FB2       SUB R5 R5 R1                     ; calculate - expression
-0x00046FB6       MOV R1 R5                        ; move result to target register
-0x00046FBA       MOV SP FP                        ; discard local stack frame
-0x00046FBE       POP R8                           ; restore caller's R8
-0x00046FC2       POP R7                           ; restore caller's R7
-0x00046FC6       POP R6                           ; restore caller's R6
-0x00046FCA       POP R5                           ; restore caller's R5
-0x00046FCE       POP FP                           ; restore caller's frame pointer
-0x00046FD2       POP LR                           ; restore return address
-0x00046FD6       RET                              ; return to caller
+0x00046FB6       MOV R1 R5                        ; result
+0x00046FBA       MOV SP FP                        ; release the function's stack frame
+0x00046FBE       POP R8
+0x00046FC2       POP R7
+0x00046FC6       POP R6
+0x00046FCA       POP R5
+0x00046FCE       POP FP
+0x00046FD2       POP LR
+0x00046FD6       RET
 if_end_309:
-0x00046FDA       LDW R7 [FP -8]                   ; load local variable 'position'
-0x00046FDE       LDW R6 [FP -4]                   ; load local variable 'text'
-0x00046FE2       ADD R6 R6 R7                     ; calculate array element address
-0x00046FE6       MOV R5 R6                        ; move array element address
-0x00046FEA       LDBS R1 [R5]                     ; load array element
-0x00046FEE       LI R2 57                         ; load character literal 57
-0x00046FF6       CMP R1 R2                        ; compare operands for condition '>'
-0x00046FFA       BGT if_then_310                  ; take true branch when condition is true
-0x00047002       B if_end_311                     ; take false branch when condition is false
+0x00046FDA       LDW R7 [FP -8]                   ; R7 <- 'position'
+0x00046FDE       LDW R6 [FP -4]                   ; R6 <- 'text'
+0x00046FE2       ADD R6 R6 R7
+0x00046FE6       MOV R5 R6
+0x00046FEA       LDBS R1 [R5]                     ; R1 <- *text[position]
+0x00046FEE       LI R2 57                         ; '9'
+0x00046FF6       CMP R1 R2                        ; compare >
+0x00046FFA       BGT if_then_310                  ; true
+0x00047002       B if_end_311                     ; false
 if_then_310:
-0x0004700A       LI R5 0                          ; load integer literal 0
-0x00047012       LI R1 1                          ; load integer literal 1
+0x0004700A       LI R5 0
+0x00047012       LI R1 1
 0x0004701A       SUB R5 R5 R1                     ; calculate - expression
-0x0004701E       MOV R1 R5                        ; move result to target register
-0x00047022       MOV SP FP                        ; discard local stack frame
-0x00047026       POP R8                           ; restore caller's R8
-0x0004702A       POP R7                           ; restore caller's R7
-0x0004702E       POP R6                           ; restore caller's R6
-0x00047032       POP R5                           ; restore caller's R5
-0x00047036       POP FP                           ; restore caller's frame pointer
-0x0004703A       POP LR                           ; restore return address
-0x0004703E       RET                              ; return to caller
+0x0004701E       MOV R1 R5                        ; result
+0x00047022       MOV SP FP                        ; release the function's stack frame
+0x00047026       POP R8
+0x0004702A       POP R7
+0x0004702E       POP R6
+0x00047032       POP R5
+0x00047036       POP FP
+0x0004703A       POP LR
+0x0004703E       RET
 if_end_311:
-0x00047042       LDW R8 [FP -8]                   ; load local variable 'position'
-0x00047046       LDW R7 [FP -4]                   ; load local variable 'text'
-0x0004704A       ADD R7 R7 R8                     ; calculate array element address
-0x0004704E       MOV R6 R7                        ; move array element address
-0x00047052       LDBS R5 [R6]                     ; load array element
-0x00047056       LI R1 48                         ; load character literal 48
+0x00047042       LDW R8 [FP -8]                   ; R8 <- 'position'
+0x00047046       LDW R7 [FP -4]                   ; R7 <- 'text'
+0x0004704A       ADD R7 R7 R8
+0x0004704E       MOV R6 R7
+0x00047052       LDBS R5 [R6]                     ; R5 <- *text[position]
+0x00047056       LI R1 48                         ; '0'
 0x0004705E       SUB R5 R5 R1                     ; calculate - expression
-0x00047062       MOV R1 R5                        ; move result to target register
-0x00047066       STW R1 [FP -16]                  ; store value in local variable 'digit'
-0x0004706A       LDW R1 [FP -12]                  ; load local variable 'value'
-0x0004706E       LI R2 214748364                  ; load integer literal 214748364
-0x00047076       CMP R1 R2                        ; compare operands for condition '>'
-0x0004707A       BGT if_then_312                  ; take true branch when condition is true
-0x00047082       B if_end_313                     ; take false branch when condition is false
+0x00047062       MOV R1 R5                        ; result
+0x00047066       STW R1 [FP -16]                  ; R1 -> 'digit'
+0x0004706A       LDW R1 [FP -12]                  ; R1 <- 'value'
+0x0004706E       LI R2 214748364
+0x00047076       CMP R1 R2                        ; compare >
+0x0004707A       BGT if_then_312                  ; true
+0x00047082       B if_end_313                     ; false
 if_then_312:
-0x0004708A       LI R5 0                          ; load integer literal 0
-0x00047092       LI R1 1                          ; load integer literal 1
+0x0004708A       LI R5 0
+0x00047092       LI R1 1
 0x0004709A       SUB R5 R5 R1                     ; calculate - expression
-0x0004709E       MOV R1 R5                        ; move result to target register
-0x000470A2       MOV SP FP                        ; discard local stack frame
-0x000470A6       POP R8                           ; restore caller's R8
-0x000470AA       POP R7                           ; restore caller's R7
-0x000470AE       POP R6                           ; restore caller's R6
-0x000470B2       POP R5                           ; restore caller's R5
-0x000470B6       POP FP                           ; restore caller's frame pointer
-0x000470BA       POP LR                           ; restore return address
-0x000470BE       RET                              ; return to caller
+0x0004709E       MOV R1 R5                        ; result
+0x000470A2       MOV SP FP                        ; release the function's stack frame
+0x000470A6       POP R8
+0x000470AA       POP R7
+0x000470AE       POP R6
+0x000470B2       POP R5
+0x000470B6       POP FP
+0x000470BA       POP LR
+0x000470BE       RET
 if_end_313:
-0x000470C2       LDW R1 [FP -12]                  ; load local variable 'value'
-0x000470C6       LI R2 214748364                  ; load integer literal 214748364
-0x000470CE       CMP R1 R2                        ; compare operands for condition '=='
-0x000470D2       BEQ if_then_314                  ; take true branch when condition is true
-0x000470DA       B if_end_315                     ; take false branch when condition is false
+0x000470C2       LDW R1 [FP -12]                  ; R1 <- 'value'
+0x000470C6       LI R2 214748364
+0x000470CE       CMP R1 R2                        ; compare ==
+0x000470D2       BEQ if_then_314                  ; true
+0x000470DA       B if_end_315                     ; false
 if_then_314:
-0x000470E2       LDW R1 [FP -16]                  ; load local variable 'digit'
-0x000470E6       LI R2 7                          ; load integer literal 7
-0x000470EE       CMP R1 R2                        ; compare operands for condition '>'
-0x000470F2       BGT if_then_316                  ; take true branch when condition is true
-0x000470FA       B if_end_317                     ; take false branch when condition is false
+0x000470E2       LDW R1 [FP -16]                  ; R1 <- 'digit'
+0x000470E6       LI R2 7
+0x000470EE       CMP R1 R2                        ; compare >
+0x000470F2       BGT if_then_316                  ; true
+0x000470FA       B if_end_317                     ; false
 if_then_316:
-0x00047102       LI R5 0                          ; load integer literal 0
-0x0004710A       LI R1 1                          ; load integer literal 1
+0x00047102       LI R5 0
+0x0004710A       LI R1 1
 0x00047112       SUB R5 R5 R1                     ; calculate - expression
-0x00047116       MOV R1 R5                        ; move result to target register
-0x0004711A       MOV SP FP                        ; discard local stack frame
-0x0004711E       POP R8                           ; restore caller's R8
-0x00047122       POP R7                           ; restore caller's R7
-0x00047126       POP R6                           ; restore caller's R6
-0x0004712A       POP R5                           ; restore caller's R5
-0x0004712E       POP FP                           ; restore caller's frame pointer
-0x00047132       POP LR                           ; restore return address
-0x00047136       RET                              ; return to caller
+0x00047116       MOV R1 R5                        ; result
+0x0004711A       MOV SP FP                        ; release the function's stack frame
+0x0004711E       POP R8
+0x00047122       POP R7
+0x00047126       POP R6
+0x0004712A       POP R5
+0x0004712E       POP FP
+0x00047132       POP LR
+0x00047136       RET
 if_end_317:
 if_end_315:
-0x0004713A       LDW R6 [FP -12]                  ; load local variable 'value'
-0x0004713E       LI R1 10                         ; load integer literal 10
+0x0004713A       LDW R6 [FP -12]                  ; R6 <- 'value'
+0x0004713E       LI R1 10
 0x00047146       MUL R6 R6 R1                     ; calculate * expression
-0x0004714A       MOV R5 R6                        ; move result to target register
-0x0004714E       LDW R1 [FP -16]                  ; load local variable 'digit'
+0x0004714A       MOV R5 R6                        ; result
+0x0004714E       LDW R1 [FP -16]                  ; R1 <- 'digit'
 0x00047152       ADD R5 R5 R1                     ; calculate + expression
-0x00047156       MOV R1 R5                        ; move result to target register
-0x0004715A       STW R1 [FP -12]                  ; store value in local variable 'value'
-0x0004715E       LDW R5 [FP -8]                   ; load local variable 'position'
-0x00047162       LI R1 1                          ; load integer literal 1
+0x00047156       MOV R1 R5                        ; result
+0x0004715A       STW R1 [FP -12]                  ; R1 -> 'value'
+0x0004715E       LDW R5 [FP -8]                   ; R5 <- 'position'
+0x00047162       LI R1 1
 0x0004716A       ADD R5 R5 R1                     ; calculate + expression
-0x0004716E       MOV R1 R5                        ; move result to target register
-0x00047172       STW R1 [FP -8]                   ; store value in local variable 'position'
-0x00047176       B while_start_305                ; repeat the while condition
+0x0004716E       MOV R1 R5                        ; result
+0x00047172       STW R1 [FP -8]                   ; counter 'position' <- R1
+0x00047176       B while_start_305                ; loop
 while_end_307:
-0x0004717E       LDW R1 [FP -12]                  ; load local variable 'value'
-0x00047182       LI R2 0                          ; load integer literal 0
-0x0004718A       CMP R1 R2                        ; compare operands for condition '=='
-0x0004718E       BEQ if_then_318                  ; take true branch when condition is true
-0x00047196       B if_end_319                     ; take false branch when condition is false
+0x0004717E       LDW R1 [FP -12]                  ; R1 <- 'value'
+0x00047182       LI R2 0
+0x0004718A       CMP R1 R2                        ; compare ==
+0x0004718E       BEQ if_then_318                  ; true
+0x00047196       B if_end_319                     ; false
 if_then_318:
-0x0004719E       LI R5 0                          ; load integer literal 0
-0x000471A6       LI R1 1                          ; load integer literal 1
+0x0004719E       LI R5 0
+0x000471A6       LI R1 1
 0x000471AE       SUB R5 R5 R1                     ; calculate - expression
-0x000471B2       MOV R1 R5                        ; move result to target register
-0x000471B6       MOV SP FP                        ; discard local stack frame
-0x000471BA       POP R8                           ; restore caller's R8
-0x000471BE       POP R7                           ; restore caller's R7
-0x000471C2       POP R6                           ; restore caller's R6
-0x000471C6       POP R5                           ; restore caller's R5
-0x000471CA       POP FP                           ; restore caller's frame pointer
-0x000471CE       POP LR                           ; restore return address
-0x000471D2       RET                              ; return to caller
+0x000471B2       MOV R1 R5                        ; result
+0x000471B6       MOV SP FP                        ; release the function's stack frame
+0x000471BA       POP R8
+0x000471BE       POP R7
+0x000471C2       POP R6
+0x000471C6       POP R5
+0x000471CA       POP FP
+0x000471CE       POP LR
+0x000471D2       RET
 if_end_319:
-0x000471D6       LDW R1 [FP -12]                  ; load local variable 'value'
-0x000471DA       MOV SP FP                        ; discard local stack frame
-0x000471DE       POP R8                           ; restore caller's R8
-0x000471E2       POP R7                           ; restore caller's R7
-0x000471E6       POP R6                           ; restore caller's R6
-0x000471EA       POP R5                           ; restore caller's R5
-0x000471EE       POP FP                           ; restore caller's frame pointer
-0x000471F2       POP LR                           ; restore return address
-0x000471F6       RET                              ; return to caller
-0x000471FA       LI R1 0                          ; default return value
-0x00047202       MOV SP FP                        ; discard local stack frame
-0x00047206       POP R8                           ; restore caller's R8
-0x0004720A       POP R7                           ; restore caller's R7
-0x0004720E       POP R6                           ; restore caller's R6
-0x00047212       POP R5                           ; restore caller's R5
-0x00047216       POP FP                           ; restore caller's frame pointer
-0x0004721A       POP LR                           ; restore return address
-0x0004721E       RET                              ; return to caller
+0x000471D6       LDW R1 [FP -12]                  ; R1 <- 'value'
+0x000471DA       MOV SP FP                        ; release the function's stack frame
+0x000471DE       POP R8
+0x000471E2       POP R7
+0x000471E6       POP R6
+0x000471EA       POP R5
+0x000471EE       POP FP
+0x000471F2       POP LR
+0x000471F6       RET
+0x000471FA       LI R1 0                          ; default return
+0x00047202       MOV SP FP                        ; release the function's stack frame
+0x00047206       POP R8
+0x0004720A       POP R7
+0x0004720E       POP R6
+0x00047212       POP R5
+0x00047216       POP FP
+0x0004721A       POP LR
+0x0004721E       RET
 
 run_kill_command:
-0x00047222       PUSH LR                          ; save return address
-0x00047226       PUSH FP                          ; save caller's frame pointer
-0x0004722A       PUSH R5                          ; preserve caller's R5
-0x0004722E       PUSH R6                          ; preserve caller's R6
-0x00047232       PUSH R7                          ; preserve caller's R7
-0x00047236       PUSH R8                          ; preserve caller's R8
-0x0004723A       MOV FP SP                        ; set this function's frame pointer
-0x0004723E       SUB SP SP 8                      ; reserve 8 bytes for function frame
-0x00047242       STW R1 [FP -4]                   ; store parameter 'arguments'
-0x00047246       LI R7 1                          ; load integer literal 1
-0x0004724E       LDW R6 [FP -4]                   ; load local variable 'arguments'
-0x00047252       LI R8 4                          ; load array element size
-0x0004725A       MUL R7 R7 R8                     ; scale array index
-0x0004725E       ADD R6 R6 R7                     ; calculate array element address
-0x00047262       MOV R5 R6                        ; move array element address
-0x00047266       LDW R1 [R5]                      ; load array element
-0x0004726A       LI R2 0                          ; load integer literal 0
-0x00047272       CMP R1 R2                        ; compare operands for condition '=='
-0x00047276       BEQ if_then_320                  ; take true branch when condition is true
-0x0004727E       B if_end_321                     ; take false branch when condition is false
+;------------------------------
+; args:
+; char **arguments
+;
+; vars used:
+; int process_id
+;------------------------------
+; returns: int
+;------------------------------
+0x00047222       PUSH LR
+0x00047226       PUSH FP
+0x0004722A       PUSH R5
+0x0004722E       PUSH R6
+0x00047232       PUSH R7
+0x00047236       PUSH R8
+0x0004723A       MOV FP SP                        ; set frame pointer to the stack frame base
+0x0004723E       SUB SP SP 8                      ; reserve 8 bytes for local variables
+0x00047242       STW R1 [FP -4]                   ; R1 -> '**arguments'
+0x00047246       LI R7 1
+0x0004724E       LDW R6 [FP -4]                   ; R6 <- 'arguments'
+0x00047252       LI R8 4
+0x0004725A       MUL R7 R7 R8
+0x0004725E       ADD R6 R6 R7
+0x00047262       MOV R5 R6
+0x00047266       LDW R1 [R5]                      ; R1 <- **arguments[1]
+0x0004726A       LI R2 0
+0x00047272       CMP R1 R2                        ; compare ==
+0x00047276       BEQ if_then_320                  ; true
+0x0004727E       B if_end_321                     ; false
 if_then_320:
-0x00047286       LI R5 0                          ; load integer literal 0
-0x0004728E       LI R1 1                          ; load integer literal 1
+0x00047286       LI R5 0
+0x0004728E       LI R1 1
 0x00047296       SUB R5 R5 R1                     ; calculate - expression
-0x0004729A       MOV R1 R5                        ; move result to target register
-0x0004729E       MOV SP FP                        ; discard local stack frame
-0x000472A2       POP R8                           ; restore caller's R8
-0x000472A6       POP R7                           ; restore caller's R7
-0x000472AA       POP R6                           ; restore caller's R6
-0x000472AE       POP R5                           ; restore caller's R5
-0x000472B2       POP FP                           ; restore caller's frame pointer
-0x000472B6       POP LR                           ; restore return address
-0x000472BA       RET                              ; return to caller
+0x0004729A       MOV R1 R5                        ; result
+0x0004729E       MOV SP FP                        ; release the function's stack frame
+0x000472A2       POP R8
+0x000472A6       POP R7
+0x000472AA       POP R6
+0x000472AE       POP R5
+0x000472B2       POP FP
+0x000472B6       POP LR
+0x000472BA       RET
 if_end_321:
-0x000472BE       LI R7 2                          ; load integer literal 2
-0x000472C6       LDW R6 [FP -4]                   ; load local variable 'arguments'
-0x000472CA       LI R8 4                          ; load array element size
-0x000472D2       MUL R7 R7 R8                     ; scale array index
-0x000472D6       ADD R6 R6 R7                     ; calculate array element address
-0x000472DA       MOV R5 R6                        ; move array element address
-0x000472DE       LDW R1 [R5]                      ; load array element
-0x000472E2       LI R2 0                          ; load integer literal 0
-0x000472EA       CMP R1 R2                        ; compare operands for condition '=='
-0x000472EE       BEQ if_then_322                  ; take true branch when condition is true
-0x000472F6       B if_end_323                     ; take false branch when condition is false
+0x000472BE       LI R7 2
+0x000472C6       LDW R6 [FP -4]                   ; R6 <- 'arguments'
+0x000472CA       LI R8 4
+0x000472D2       MUL R7 R7 R8
+0x000472D6       ADD R6 R6 R7
+0x000472DA       MOV R5 R6
+0x000472DE       LDW R1 [R5]                      ; R1 <- **arguments[2]
+0x000472E2       LI R2 0
+0x000472EA       CMP R1 R2                        ; compare ==
+0x000472EE       BEQ if_then_322                  ; true
+0x000472F6       B if_end_323                     ; false
 if_then_322:
-0x000472FE       LI R5 0                          ; load integer literal 0
-0x00047306       LI R1 1                          ; load integer literal 1
+0x000472FE       LI R5 0
+0x00047306       LI R1 1
 0x0004730E       SUB R5 R5 R1                     ; calculate - expression
-0x00047312       MOV R1 R5                        ; move result to target register
-0x00047316       MOV SP FP                        ; discard local stack frame
-0x0004731A       POP R8                           ; restore caller's R8
-0x0004731E       POP R7                           ; restore caller's R7
-0x00047322       POP R6                           ; restore caller's R6
-0x00047326       POP R5                           ; restore caller's R5
-0x0004732A       POP FP                           ; restore caller's frame pointer
-0x0004732E       POP LR                           ; restore return address
-0x00047332       RET                              ; return to caller
+0x00047312       MOV R1 R5                        ; result
+0x00047316       MOV SP FP                        ; release the function's stack frame
+0x0004731A       POP R8
+0x0004731E       POP R7
+0x00047322       POP R6
+0x00047326       POP R5
+0x0004732A       POP FP
+0x0004732E       POP LR
+0x00047332       RET
 if_end_323:
-0x00047336       LI R7 3                          ; load integer literal 3
-0x0004733E       LDW R6 [FP -4]                   ; load local variable 'arguments'
-0x00047342       LI R8 4                          ; load array element size
-0x0004734A       MUL R7 R7 R8                     ; scale array index
-0x0004734E       ADD R6 R6 R7                     ; calculate array element address
-0x00047352       MOV R5 R6                        ; move array element address
-0x00047356       LDW R1 [R5]                      ; load array element
-0x0004735A       LI R2 0                          ; load integer literal 0
-0x00047362       CMP R1 R2                        ; compare operands for condition '!='
-0x00047366       BNE if_then_324                  ; take true branch when condition is true
-0x0004736E       B if_end_325                     ; take false branch when condition is false
+0x00047336       LI R7 3
+0x0004733E       LDW R6 [FP -4]                   ; R6 <- 'arguments'
+0x00047342       LI R8 4
+0x0004734A       MUL R7 R7 R8
+0x0004734E       ADD R6 R6 R7
+0x00047352       MOV R5 R6
+0x00047356       LDW R1 [R5]                      ; R1 <- **arguments[3]
+0x0004735A       LI R2 0
+0x00047362       CMP R1 R2                        ; compare !=
+0x00047366       BNE if_then_324                  ; true
+0x0004736E       B if_end_325                     ; false
 if_then_324:
-0x00047376       LI R5 0                          ; load integer literal 0
-0x0004737E       LI R1 1                          ; load integer literal 1
+0x00047376       LI R5 0
+0x0004737E       LI R1 1
 0x00047386       SUB R5 R5 R1                     ; calculate - expression
-0x0004738A       MOV R1 R5                        ; move result to target register
-0x0004738E       MOV SP FP                        ; discard local stack frame
-0x00047392       POP R8                           ; restore caller's R8
-0x00047396       POP R7                           ; restore caller's R7
-0x0004739A       POP R6                           ; restore caller's R6
-0x0004739E       POP R5                           ; restore caller's R5
-0x000473A2       POP FP                           ; restore caller's frame pointer
-0x000473A6       POP LR                           ; restore return address
-0x000473AA       RET                              ; return to caller
+0x0004738A       MOV R1 R5                        ; result
+0x0004738E       MOV SP FP                        ; release the function's stack frame
+0x00047392       POP R8
+0x00047396       POP R7
+0x0004739A       POP R6
+0x0004739E       POP R5
+0x000473A2       POP FP
+0x000473A6       POP LR
+0x000473AA       RET
 if_end_325:
-0x000473AE       LI R7 1                          ; load integer literal 1
-0x000473B6       LDW R6 [FP -4]                   ; load local variable 'arguments'
-0x000473BA       LI R8 4                          ; load array element size
-0x000473C2       MUL R7 R7 R8                     ; scale array index
-0x000473C6       ADD R6 R6 R7                     ; calculate array element address
-0x000473CA       MOV R5 R6                        ; move array element address
-0x000473CE       LDW R1 [R5]                      ; load array element
-0x000473D2       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='arguments'), index=IntLiteral(value=1)) on stack
-0x000473D6       LI R1 string_literal_57          ; load string literal address
-0x000473DE       PUSH R1                          ; save function argument StringLiteral(value='-9') on stack
-0x000473E2       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x000473E6       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x000473EA       BL strcmp                        ; call function 'strcmp'
-0x000473F2       ADD SP SP 8                      ; release temporary function arguments
-0x000473F6       LI R2 0                          ; load integer literal 0
-0x000473FE       CMP R1 R2                        ; compare operands for condition '!='
-0x00047402       BNE if_then_326                  ; take true branch when condition is true
-0x0004740A       B if_end_327                     ; take false branch when condition is false
+0x000473AE       LI R7 1
+0x000473B6       LDW R6 [FP -4]                   ; R6 <- 'arguments'
+0x000473BA       LI R8 4
+0x000473C2       MUL R7 R7 R8
+0x000473C6       ADD R6 R6 R7
+0x000473CA       MOV R5 R6
+0x000473CE       LDW R1 [R5]                      ; R1 <- **arguments[1]
+0x000473D2       PUSH R1
+0x000473D6       LI R1 string_literal_57          ; string
+0x000473DE       PUSH R1
+0x000473E2       LDW R1 [SP + 4]                  ; R1 <- **arguments[1]
+0x000473E6       LDW R2 [SP + 0]                  ; R2 <- '-9'
+0x000473EA       BL strcmp
+0x000473F2       ADD SP SP 8
+0x000473F6       LI R2 0
+0x000473FE       CMP R1 R2                        ; compare !=
+0x00047402       BNE if_then_326                  ; true
+0x0004740A       B if_end_327                     ; false
 if_then_326:
-0x00047412       LI R5 0                          ; load integer literal 0
-0x0004741A       LI R1 1                          ; load integer literal 1
+0x00047412       LI R5 0
+0x0004741A       LI R1 1
 0x00047422       SUB R5 R5 R1                     ; calculate - expression
-0x00047426       MOV R1 R5                        ; move result to target register
-0x0004742A       MOV SP FP                        ; discard local stack frame
-0x0004742E       POP R8                           ; restore caller's R8
-0x00047432       POP R7                           ; restore caller's R7
-0x00047436       POP R6                           ; restore caller's R6
-0x0004743A       POP R5                           ; restore caller's R5
-0x0004743E       POP FP                           ; restore caller's frame pointer
-0x00047442       POP LR                           ; restore return address
-0x00047446       RET                              ; return to caller
+0x00047426       MOV R1 R5                        ; result
+0x0004742A       MOV SP FP                        ; release the function's stack frame
+0x0004742E       POP R8
+0x00047432       POP R7
+0x00047436       POP R6
+0x0004743A       POP R5
+0x0004743E       POP FP
+0x00047442       POP LR
+0x00047446       RET
 if_end_327:
-0x0004744A       LI R7 2                          ; load integer literal 2
-0x00047452       LDW R6 [FP -4]                   ; load local variable 'arguments'
-0x00047456       LI R8 4                          ; load array element size
-0x0004745E       MUL R7 R7 R8                     ; scale array index
-0x00047462       ADD R6 R6 R7                     ; calculate array element address
-0x00047466       MOV R5 R6                        ; move array element address
-0x0004746A       LDW R1 [R5]                      ; load array element
-0x0004746E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='arguments'), index=IntLiteral(value=2)) on stack
-0x00047472       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00047476       BL parse_kill_pid                ; call function 'parse_kill_pid'
-0x0004747E       ADD SP SP 4                      ; release temporary function arguments
-0x00047482       STW R1 [FP -8]                   ; store value in local variable 'process_id'
-0x00047486       LDW R1 [FP -8]                   ; load local variable 'process_id'
-0x0004748A       LI R2 0                          ; load integer literal 0
-0x00047492       CMP R1 R2                        ; compare operands for condition '<'
-0x00047496       BLT if_then_328                  ; take true branch when condition is true
-0x0004749E       B if_end_329                     ; take false branch when condition is false
+0x0004744A       LI R7 2
+0x00047452       LDW R6 [FP -4]                   ; R6 <- 'arguments'
+0x00047456       LI R8 4
+0x0004745E       MUL R7 R7 R8
+0x00047462       ADD R6 R6 R7
+0x00047466       MOV R5 R6
+0x0004746A       LDW R1 [R5]                      ; R1 <- **arguments[2]
+0x0004746E       PUSH R1
+0x00047472       LDW R1 [SP + 0]                  ; R1 <- **arguments[2]
+0x00047476       BL parse_kill_pid
+0x0004747E       ADD SP SP 4
+0x00047482       STW R1 [FP -8]                   ; R1 -> 'process_id'
+0x00047486       LDW R1 [FP -8]                   ; R1 <- 'process_id'
+0x0004748A       LI R2 0
+0x00047492       CMP R1 R2                        ; compare <
+0x00047496       BLT if_then_328                  ; true
+0x0004749E       B if_end_329                     ; false
 if_then_328:
-0x000474A6       LI R5 0                          ; load integer literal 0
-0x000474AE       LI R1 1                          ; load integer literal 1
+0x000474A6       LI R5 0
+0x000474AE       LI R1 1
 0x000474B6       SUB R5 R5 R1                     ; calculate - expression
-0x000474BA       MOV R1 R5                        ; move result to target register
-0x000474BE       MOV SP FP                        ; discard local stack frame
-0x000474C2       POP R8                           ; restore caller's R8
-0x000474C6       POP R7                           ; restore caller's R7
-0x000474CA       POP R6                           ; restore caller's R6
-0x000474CE       POP R5                           ; restore caller's R5
-0x000474D2       POP FP                           ; restore caller's frame pointer
-0x000474D6       POP LR                           ; restore return address
-0x000474DA       RET                              ; return to caller
+0x000474BA       MOV R1 R5                        ; result
+0x000474BE       MOV SP FP                        ; release the function's stack frame
+0x000474C2       POP R8
+0x000474C6       POP R7
+0x000474CA       POP R6
+0x000474CE       POP R5
+0x000474D2       POP FP
+0x000474D6       POP LR
+0x000474DA       RET
 if_end_329:
-0x000474DE       LDW R1 [FP -8]                   ; load local variable 'process_id'
-0x000474E2       PUSH R1                          ; save function argument Variable(name='process_id') on stack
-0x000474E6       LI R1 9                          ; load integer literal 9
-0x000474EE       PUSH R1                          ; save function argument IntLiteral(value=9) on stack
-0x000474F2       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x000474F6       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x000474FA       BL kill                          ; call function 'kill'
-0x00047502       ADD SP SP 8                      ; release temporary function arguments
-0x00047506       MOV SP FP                        ; discard local stack frame
-0x0004750A       POP R8                           ; restore caller's R8
-0x0004750E       POP R7                           ; restore caller's R7
-0x00047512       POP R6                           ; restore caller's R6
-0x00047516       POP R5                           ; restore caller's R5
-0x0004751A       POP FP                           ; restore caller's frame pointer
-0x0004751E       POP LR                           ; restore return address
-0x00047522       RET                              ; return to caller
-0x00047526       LI R1 0                          ; default return value
-0x0004752E       MOV SP FP                        ; discard local stack frame
-0x00047532       POP R8                           ; restore caller's R8
-0x00047536       POP R7                           ; restore caller's R7
-0x0004753A       POP R6                           ; restore caller's R6
-0x0004753E       POP R5                           ; restore caller's R5
-0x00047542       POP FP                           ; restore caller's frame pointer
-0x00047546       POP LR                           ; restore return address
-0x0004754A       RET                              ; return to caller
+0x000474DE       LDW R1 [FP -8]                   ; R1 <- 'process_id'
+0x000474E2       PUSH R1
+0x000474E6       LI R1 9
+0x000474EE       PUSH R1
+0x000474F2       LDW R1 [SP + 4]                  ; R1 <- 'process_id'
+0x000474F6       LDW R2 [SP + 0]                  ; R2 <- 9
+0x000474FA       BL kill
+0x00047502       ADD SP SP 8
+0x00047506       MOV SP FP                        ; release the function's stack frame
+0x0004750A       POP R8
+0x0004750E       POP R7
+0x00047512       POP R6
+0x00047516       POP R5
+0x0004751A       POP FP
+0x0004751E       POP LR
+0x00047522       RET
+0x00047526       LI R1 0                          ; default return
+0x0004752E       MOV SP FP                        ; release the function's stack frame
+0x00047532       POP R8
+0x00047536       POP R7
+0x0004753A       POP R6
+0x0004753E       POP R5
+0x00047542       POP FP
+0x00047546       POP LR
+0x0004754A       RET
 
 execute_command_line:
-0x0004754E       PUSH LR                          ; save return address
-0x00047552       PUSH FP                          ; save caller's frame pointer
-0x00047556       PUSH R5                          ; preserve caller's R5
-0x0004755A       PUSH R6                          ; preserve caller's R6
-0x0004755E       PUSH R7                          ; preserve caller's R7
-0x00047562       PUSH R8                          ; preserve caller's R8
-0x00047566       PUSH R9                          ; preserve caller's R9
-0x0004756A       PUSH R12                         ; preserve caller's R12
-0x0004756E       MOV FP SP                        ; set this function's frame pointer
-0x00047572       LI R12 164                       ; load function frame size
-0x0004757A       SUB SP SP R12                    ; reserve 164 bytes for function frame
-0x0004757E       STW R1 [FP -4]                   ; store parameter 'line'
-0x00047582       STW R2 [FP -8]                   ; store parameter 'background'
-0x00047586       STW R3 [FP -12]                  ; store parameter 'background_pids'
-0x0004758A       STW R4 [FP -16]                  ; store parameter 'background_count'
-0x0004758E       LDW R1 [FP -4]                   ; load local variable 'line'
-0x00047592       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x00047596       LI R1 -128                       ; load local variable frame offset
-0x0004759E       ADD R1 FP R1                     ; calculate local variable address
-0x000475A2       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='redirect_path')) on stack
-0x000475A6       LI R1 -160                       ; load local variable frame offset
-0x000475AE       ADD R1 FP R1                     ; calculate local variable address
-0x000475B2       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='append')) on stack
-0x000475B6       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x000475BA       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x000475BE       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x000475C2       BL parse_redirection             ; call function 'parse_redirection'
-0x000475CA       ADD SP SP 12                     ; release temporary function arguments
-0x000475CE       STW R1 [FP -156]                 ; store value in local variable 'redirect_status'
-0x000475D2       LDW R1 [FP -156]                 ; load local variable 'redirect_status'
-0x000475D6       LI R2 0                          ; load integer literal 0
-0x000475DE       CMP R1 R2                        ; compare operands for condition '<'
-0x000475E2       BLT if_then_330                  ; take true branch when condition is true
-0x000475EA       B if_end_331                     ; take false branch when condition is false
+;------------------------------
+; args:
+; char *line
+; bool background
+; int *background_pids
+; int *background_count
+;
+; vars used:
+; char *arguments[9]
+; char *left_arguments[9]
+; char *right_arguments[9]
+; char *redirect_path
+; int pipeline_options[4]
+; int child_pid
+; int pipeline_status
+; int redirect_status
+; bool append
+; int kill_result
+;------------------------------
+; returns: int
+;------------------------------
+0x0004754E       PUSH LR
+0x00047552       PUSH FP
+0x00047556       PUSH R5
+0x0004755A       PUSH R6
+0x0004755E       PUSH R7
+0x00047562       PUSH R8
+0x00047566       PUSH R9
+0x0004756A       PUSH R12
+0x0004756E       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00047572       LI R12 164                       ; function stack frame size in bytes
+0x0004757A       SUB SP SP R12                    ; reserve stack space for local variables
+0x0004757E       STW R1 [FP -4]                   ; R1 -> '*line'
+0x00047582       STW R2 [FP -8]                   ; R2 -> 'background'
+0x00047586       STW R3 [FP -12]                  ; R3 -> '*background_pids'
+0x0004758A       STW R4 [FP -16]                  ; R4 -> '*background_count'
+0x0004758E       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x00047592       PUSH R1
+0x00047596       LI R1 -128                       ; &'*redirect_path'
+0x0004759E       ADD R1 FP R1
+0x000475A2       PUSH R1
+0x000475A6       LI R1 -160                       ; &'append'
+0x000475AE       ADD R1 FP R1
+0x000475B2       PUSH R1
+0x000475B6       LDW R1 [SP + 8]                  ; R1 <- '*line'
+0x000475BA       LDW R2 [SP + 4]                  ; R2 <- &'*redirect_path'
+0x000475BE       LDW R3 [SP + 0]                  ; R3 <- &'append'
+0x000475C2       BL parse_redirection
+0x000475CA       ADD SP SP 12
+0x000475CE       STW R1 [FP -156]                 ; R1 -> 'redirect_status'
+0x000475D2       LDW R1 [FP -156]                 ; R1 <- 'redirect_status'
+0x000475D6       LI R2 0
+0x000475DE       CMP R1 R2                        ; compare <
+0x000475E2       BLT if_then_330                  ; true
+0x000475EA       B if_end_331                     ; false
 if_then_330:
-0x000475F2       LI R1 printf_string_60           ; pass printf format string
-0x000475FA       BL printf                        ; call runtime printf
-0x00047602       LI R1 0                          ; load integer literal 0
-0x0004760A       MOV SP FP                        ; discard local stack frame
-0x0004760E       POP R12                          ; restore caller's R12
-0x00047612       POP R9                           ; restore caller's R9
-0x00047616       POP R8                           ; restore caller's R8
-0x0004761A       POP R7                           ; restore caller's R7
-0x0004761E       POP R6                           ; restore caller's R6
-0x00047622       POP R5                           ; restore caller's R5
-0x00047626       POP FP                           ; restore caller's frame pointer
-0x0004762A       POP LR                           ; restore return address
-0x0004762E       RET                              ; return to caller
+0x000475F2       LI R1 printf_string_60           ; format string
+0x000475FA       BL printf
+0x00047602       LI R1 0
+0x0004760A       MOV SP FP                        ; release the function's stack frame
+0x0004760E       POP R12
+0x00047612       POP R9
+0x00047616       POP R8
+0x0004761A       POP R7
+0x0004761E       POP R6
+0x00047622       POP R5
+0x00047626       POP FP
+0x0004762A       POP LR
+0x0004762E       RET
 if_end_331:
-0x00047632       LDW R1 [FP -4]                   ; load local variable 'line'
-0x00047636       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x0004763A       LI R1 -88                        ; load local array frame offset
-0x00047642       ADD R1 FP R1                     ; calculate local array address
-0x00047646       PUSH R1                          ; save function argument Variable(name='left_arguments') on stack
-0x0004764A       LI R1 -124                       ; load local array frame offset
-0x00047652       ADD R1 FP R1                     ; calculate local array address
-0x00047656       PUSH R1                          ; save function argument Variable(name='right_arguments') on stack
-0x0004765A       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x0004765E       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x00047662       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x00047666       BL parse_pipeline                ; call function 'parse_pipeline'
-0x0004766E       ADD SP SP 12                     ; release temporary function arguments
-0x00047672       STW R1 [FP -152]                 ; store value in local variable 'pipeline_status'
-0x00047676       LDW R1 [FP -152]                 ; load local variable 'pipeline_status'
-0x0004767A       LI R2 0                          ; load integer literal 0
-0x00047682       CMP R1 R2                        ; compare operands for condition '<'
-0x00047686       BLT if_then_332                  ; take true branch when condition is true
-0x0004768E       B if_end_333                     ; take false branch when condition is false
+0x00047632       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x00047636       PUSH R1
+0x0004763A       LI R1 -88                        ; &'&left_arguments'
+0x00047642       ADD R1 FP R1
+0x00047646       PUSH R1
+0x0004764A       LI R1 -124                       ; &'&right_arguments'
+0x00047652       ADD R1 FP R1
+0x00047656       PUSH R1
+0x0004765A       LDW R1 [SP + 8]                  ; R1 <- '*line'
+0x0004765E       LDW R2 [SP + 4]                  ; R2 <- '&left_arguments'
+0x00047662       LDW R3 [SP + 0]                  ; R3 <- '&right_arguments'
+0x00047666       BL parse_pipeline
+0x0004766E       ADD SP SP 12
+0x00047672       STW R1 [FP -152]                 ; R1 -> 'pipeline_status'
+0x00047676       LDW R1 [FP -152]                 ; R1 <- 'pipeline_status'
+0x0004767A       LI R2 0
+0x00047682       CMP R1 R2                        ; compare <
+0x00047686       BLT if_then_332                  ; true
+0x0004768E       B if_end_333                     ; false
 if_then_332:
-0x00047696       LI R1 printf_string_63           ; pass printf format string
-0x0004769E       BL printf                        ; call runtime printf
-0x000476A6       LI R1 0                          ; load integer literal 0
-0x000476AE       MOV SP FP                        ; discard local stack frame
-0x000476B2       POP R12                          ; restore caller's R12
-0x000476B6       POP R9                           ; restore caller's R9
-0x000476BA       POP R8                           ; restore caller's R8
-0x000476BE       POP R7                           ; restore caller's R7
-0x000476C2       POP R6                           ; restore caller's R6
-0x000476C6       POP R5                           ; restore caller's R5
-0x000476CA       POP FP                           ; restore caller's frame pointer
-0x000476CE       POP LR                           ; restore return address
-0x000476D2       RET                              ; return to caller
+0x00047696       LI R1 printf_string_63           ; format string
+0x0004769E       BL printf
+0x000476A6       LI R1 0
+0x000476AE       MOV SP FP                        ; release the function's stack frame
+0x000476B2       POP R12
+0x000476B6       POP R9
+0x000476BA       POP R8
+0x000476BE       POP R7
+0x000476C2       POP R6
+0x000476C6       POP R5
+0x000476CA       POP FP
+0x000476CE       POP LR
+0x000476D2       RET
 if_end_333:
-0x000476D6       LDW R1 [FP -152]                 ; load local variable 'pipeline_status'
-0x000476DA       LI R2 1                          ; load integer literal 1
-0x000476E2       CMP R1 R2                        ; compare operands for condition '=='
-0x000476E6       BEQ if_then_334                  ; take true branch when condition is true
-0x000476EE       B if_end_335                     ; take false branch when condition is false
+0x000476D6       LDW R1 [FP -152]                 ; R1 <- 'pipeline_status'
+0x000476DA       LI R2 1
+0x000476E2       CMP R1 R2                        ; compare ==
+0x000476E6       BEQ if_then_334                  ; true
+0x000476EE       B if_end_335                     ; false
 if_then_334:
-0x000476F6       LI R7 0                          ; load integer literal 0
-0x000476FE       LI R6 -144                       ; load local array frame offset
-0x00047706       ADD R6 FP R6                     ; calculate local array address
-0x0004770A       LI R8 4                          ; load array element size
-0x00047712       MUL R7 R7 R8                     ; scale array index
-0x00047716       ADD R6 R6 R7                     ; calculate array element address
-0x0004771A       MOV R5 R6                        ; move array element address
-0x0004771E       LDW R1 [FP -160]                 ; load local variable 'append'
-0x00047722       STW R1 [R5]                      ; store value in array element
-0x00047726       LI R7 1                          ; load integer literal 1
-0x0004772E       LI R6 -144                       ; load local array frame offset
-0x00047736       ADD R6 FP R6                     ; calculate local array address
-0x0004773A       LI R8 4                          ; load array element size
-0x00047742       MUL R7 R7 R8                     ; scale array index
-0x00047746       ADD R6 R6 R7                     ; calculate array element address
-0x0004774A       MOV R5 R6                        ; move array element address
-0x0004774E       LDW R1 [FP -8]                   ; load local variable 'background'
-0x00047752       STW R1 [R5]                      ; store value in array element
-0x00047756       LI R7 2                          ; load integer literal 2
-0x0004775E       LI R6 -144                       ; load local array frame offset
-0x00047766       ADD R6 FP R6                     ; calculate local array address
-0x0004776A       LI R8 4                          ; load array element size
-0x00047772       MUL R7 R7 R8                     ; scale array index
-0x00047776       ADD R6 R6 R7                     ; calculate array element address
-0x0004777A       MOV R5 R6                        ; move array element address
-0x0004777E       LI R1 0                          ; load integer literal 0
-0x00047786       STW R1 [R5]                      ; store value in array element
-0x0004778A       LI R7 3                          ; load integer literal 3
-0x00047792       LI R6 -144                       ; load local array frame offset
-0x0004779A       ADD R6 FP R6                     ; calculate local array address
-0x0004779E       LI R8 4                          ; load array element size
-0x000477A6       MUL R7 R7 R8                     ; scale array index
-0x000477AA       ADD R6 R6 R7                     ; calculate array element address
-0x000477AE       MOV R5 R6                        ; move array element address
-0x000477B2       LI R1 0                          ; load integer literal 0
-0x000477BA       STW R1 [R5]                      ; store value in array element
-0x000477BE       LI R1 -88                        ; load local array frame offset
-0x000477C6       ADD R1 FP R1                     ; calculate local array address
-0x000477CA       PUSH R1                          ; save function argument Variable(name='left_arguments') on stack
-0x000477CE       LI R1 -124                       ; load local array frame offset
-0x000477D6       ADD R1 FP R1                     ; calculate local array address
-0x000477DA       PUSH R1                          ; save function argument Variable(name='right_arguments') on stack
-0x000477DE       LDW R1 [FP -128]                 ; load local variable 'redirect_path'
-0x000477E2       PUSH R1                          ; save function argument Variable(name='redirect_path') on stack
-0x000477E6       LI R1 -144                       ; load local array frame offset
-0x000477EE       ADD R1 FP R1                     ; calculate local array address
-0x000477F2       PUSH R1                          ; save function argument Variable(name='pipeline_options') on stack
-0x000477F6       LDW R1 [SP + 12]                 ; pass argument 1 in R1
-0x000477FA       LDW R2 [SP + 8]                  ; pass argument 2 in R2
-0x000477FE       LDW R3 [SP + 4]                  ; pass argument 3 in R3
-0x00047802       LDW R4 [SP + 0]                  ; pass argument 4 in R4
-0x00047806       BL execute_pipeline              ; call function 'execute_pipeline'
-0x0004780E       ADD SP SP 16                     ; release temporary function arguments
-0x00047812       LDW R1 [FP -8]                   ; load local variable 'background'
-0x00047816       CMP R1 R0                        ; check whether condition is nonzero
-0x0004781A       BNE if_then_336                  ; take true branch when condition is true
-0x00047822       B if_end_337                     ; take false branch when condition is false
+0x000476F6       LI R7 0
+0x000476FE       LI R6 -144                       ; &'&pipeline_options'
+0x00047706       ADD R6 FP R6
+0x0004770A       LI R8 4
+0x00047712       MUL R7 R7 R8
+0x00047716       ADD R6 R6 R7
+0x0004771A       MOV R5 R6
+0x0004771E       LDW R1 [FP -160]                 ; R1 <- 'append'
+0x00047722       STW R1 [R5]                      ; R1 -> pipeline_options[0]
+0x00047726       LI R7 1
+0x0004772E       LI R6 -144                       ; &'&pipeline_options'
+0x00047736       ADD R6 FP R6
+0x0004773A       LI R8 4
+0x00047742       MUL R7 R7 R8
+0x00047746       ADD R6 R6 R7
+0x0004774A       MOV R5 R6
+0x0004774E       LDW R1 [FP -8]                   ; R1 <- 'background'
+0x00047752       STW R1 [R5]                      ; R1 -> pipeline_options[1]
+0x00047756       LI R7 2
+0x0004775E       LI R6 -144                       ; &'&pipeline_options'
+0x00047766       ADD R6 FP R6
+0x0004776A       LI R8 4
+0x00047772       MUL R7 R7 R8
+0x00047776       ADD R6 R6 R7
+0x0004777A       MOV R5 R6
+0x0004777E       LI R1 0
+0x00047786       STW R1 [R5]                      ; R1 -> pipeline_options[2]
+0x0004778A       LI R7 3
+0x00047792       LI R6 -144                       ; &'&pipeline_options'
+0x0004779A       ADD R6 FP R6
+0x0004779E       LI R8 4
+0x000477A6       MUL R7 R7 R8
+0x000477AA       ADD R6 R6 R7
+0x000477AE       MOV R5 R6
+0x000477B2       LI R1 0
+0x000477BA       STW R1 [R5]                      ; R1 -> pipeline_options[3]
+0x000477BE       LI R1 -88                        ; &'&left_arguments'
+0x000477C6       ADD R1 FP R1
+0x000477CA       PUSH R1
+0x000477CE       LI R1 -124                       ; &'&right_arguments'
+0x000477D6       ADD R1 FP R1
+0x000477DA       PUSH R1
+0x000477DE       LDW R1 [FP -128]                 ; R1 <- 'redirect_path'
+0x000477E2       PUSH R1
+0x000477E6       LI R1 -144                       ; &'&pipeline_options'
+0x000477EE       ADD R1 FP R1
+0x000477F2       PUSH R1
+0x000477F6       LDW R1 [SP + 12]                 ; R1 <- '&left_arguments'
+0x000477FA       LDW R2 [SP + 8]                  ; R2 <- '&right_arguments'
+0x000477FE       LDW R3 [SP + 4]                  ; R3 <- '*redirect_path'
+0x00047802       LDW R4 [SP + 0]                  ; R4 <- '&pipeline_options'
+0x00047806       BL execute_pipeline
+0x0004780E       ADD SP SP 16
+0x00047812       LDW R1 [FP -8]                   ; R1 <- 'background'
+0x00047816       CMP R1 R0                        ; test condition
+0x0004781A       BNE if_then_336                  ; true
+0x00047822       B if_end_337                     ; false
 if_then_336:
-0x0004782A       LI R7 2                          ; load integer literal 2
-0x00047832       LI R6 -144                       ; load local array frame offset
-0x0004783A       ADD R6 FP R6                     ; calculate local array address
-0x0004783E       LI R8 4                          ; load array element size
-0x00047846       MUL R7 R7 R8                     ; scale array index
-0x0004784A       ADD R6 R6 R7                     ; calculate array element address
-0x0004784E       MOV R5 R6                        ; move array element address
-0x00047852       LDW R1 [R5]                      ; load array element
-0x00047856       LI R2 0                          ; load integer literal 0
-0x0004785E       CMP R1 R2                        ; compare operands for condition '>'
-0x00047862       BGT if_then_338                  ; take true branch when condition is true
-0x0004786A       B if_end_339                     ; take false branch when condition is false
+0x0004782A       LI R7 2
+0x00047832       LI R6 -144                       ; &'&pipeline_options'
+0x0004783A       ADD R6 FP R6
+0x0004783E       LI R8 4
+0x00047846       MUL R7 R7 R8
+0x0004784A       ADD R6 R6 R7
+0x0004784E       MOV R5 R6
+0x00047852       LDW R1 [R5]                      ; R1 <- pipeline_options[2]
+0x00047856       LI R2 0
+0x0004785E       CMP R1 R2                        ; compare >
+0x00047862       BGT if_then_338                  ; true
+0x0004786A       B if_end_339                     ; false
 if_then_338:
-0x00047872       LI R7 2                          ; load integer literal 2
-0x0004787A       LI R6 -144                       ; load local array frame offset
-0x00047882       ADD R6 FP R6                     ; calculate local array address
-0x00047886       LI R8 4                          ; load array element size
-0x0004788E       MUL R7 R7 R8                     ; scale array index
-0x00047892       ADD R6 R6 R7                     ; calculate array element address
-0x00047896       MOV R5 R6                        ; move array element address
-0x0004789A       LDW R1 [R5]                      ; load array element
-0x0004789E       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='pipeline_options'), index=IntLiteral(value=2)) on stack
-0x000478A2       LDW R1 [FP -12]                  ; load local variable 'background_pids'
-0x000478A6       PUSH R1                          ; save function argument Variable(name='background_pids') on stack
-0x000478AA       LDW R1 [FP -16]                  ; load local variable 'background_count'
-0x000478AE       PUSH R1                          ; save function argument Variable(name='background_count') on stack
-0x000478B2       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x000478B6       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x000478BA       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x000478BE       BL track_background_pid          ; call function 'track_background_pid'
-0x000478C6       ADD SP SP 12                     ; release temporary function arguments
-0x000478CA       LI R7 0                          ; load integer literal 0
-0x000478D2       LI R6 -88                        ; load local array frame offset
-0x000478DA       ADD R6 FP R6                     ; calculate local array address
-0x000478DE       LI R8 4                          ; load array element size
-0x000478E6       MUL R7 R7 R8                     ; scale array index
-0x000478EA       ADD R6 R6 R7                     ; calculate array element address
-0x000478EE       MOV R5 R6                        ; move array element address
-0x000478F2       LDW R1 [R5]                      ; load array element
-0x000478F6       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='left_arguments'), index=IntLiteral(value=0)) on stack
-0x000478FA       LI R7 2                          ; load integer literal 2
-0x00047902       LI R6 -144                       ; load local array frame offset
-0x0004790A       ADD R6 FP R6                     ; calculate local array address
-0x0004790E       LI R8 4                          ; load array element size
-0x00047916       MUL R7 R7 R8                     ; scale array index
-0x0004791A       ADD R6 R6 R7                     ; calculate array element address
-0x0004791E       MOV R5 R6                        ; move array element address
-0x00047922       LDW R1 [R5]                      ; load array element
-0x00047926       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='pipeline_options'), index=IntLiteral(value=2)) on stack
-0x0004792A       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x0004792E       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00047932       BL print_background_pid          ; call function 'print_background_pid'
-0x0004793A       ADD SP SP 8                      ; release temporary function arguments
+0x00047872       LI R7 2
+0x0004787A       LI R6 -144                       ; &'&pipeline_options'
+0x00047882       ADD R6 FP R6
+0x00047886       LI R8 4
+0x0004788E       MUL R7 R7 R8
+0x00047892       ADD R6 R6 R7
+0x00047896       MOV R5 R6
+0x0004789A       LDW R1 [R5]                      ; R1 <- pipeline_options[2]
+0x0004789E       PUSH R1
+0x000478A2       LDW R1 [FP -12]                  ; R1 <- 'background_pids'
+0x000478A6       PUSH R1
+0x000478AA       LDW R1 [FP -16]                  ; R1 <- 'background_count'
+0x000478AE       PUSH R1
+0x000478B2       LDW R1 [SP + 8]                  ; R1 <- pipeline_options[2]
+0x000478B6       LDW R2 [SP + 4]                  ; R2 <- '*background_pids'
+0x000478BA       LDW R3 [SP + 0]                  ; R3 <- '*background_count'
+0x000478BE       BL track_background_pid
+0x000478C6       ADD SP SP 12
+0x000478CA       LI R7 0
+0x000478D2       LI R6 -88                        ; &'&left_arguments'
+0x000478DA       ADD R6 FP R6
+0x000478DE       LI R8 4
+0x000478E6       MUL R7 R7 R8
+0x000478EA       ADD R6 R6 R7
+0x000478EE       MOV R5 R6
+0x000478F2       LDW R1 [R5]                      ; R1 <- *left_arguments[0]
+0x000478F6       PUSH R1
+0x000478FA       LI R7 2
+0x00047902       LI R6 -144                       ; &'&pipeline_options'
+0x0004790A       ADD R6 FP R6
+0x0004790E       LI R8 4
+0x00047916       MUL R7 R7 R8
+0x0004791A       ADD R6 R6 R7
+0x0004791E       MOV R5 R6
+0x00047922       LDW R1 [R5]                      ; R1 <- pipeline_options[2]
+0x00047926       PUSH R1
+0x0004792A       LDW R1 [SP + 4]                  ; R1 <- *left_arguments[0]
+0x0004792E       LDW R2 [SP + 0]                  ; R2 <- pipeline_options[2]
+0x00047932       BL print_background_pid
+0x0004793A       ADD SP SP 8
 if_end_339:
-0x0004793E       LI R7 3                          ; load integer literal 3
-0x00047946       LI R6 -144                       ; load local array frame offset
-0x0004794E       ADD R6 FP R6                     ; calculate local array address
-0x00047952       LI R8 4                          ; load array element size
-0x0004795A       MUL R7 R7 R8                     ; scale array index
-0x0004795E       ADD R6 R6 R7                     ; calculate array element address
-0x00047962       MOV R5 R6                        ; move array element address
-0x00047966       LDW R1 [R5]                      ; load array element
-0x0004796A       LI R2 0                          ; load integer literal 0
-0x00047972       CMP R1 R2                        ; compare operands for condition '>'
-0x00047976       BGT if_then_340                  ; take true branch when condition is true
-0x0004797E       B if_end_341                     ; take false branch when condition is false
+0x0004793E       LI R7 3
+0x00047946       LI R6 -144                       ; &'&pipeline_options'
+0x0004794E       ADD R6 FP R6
+0x00047952       LI R8 4
+0x0004795A       MUL R7 R7 R8
+0x0004795E       ADD R6 R6 R7
+0x00047962       MOV R5 R6
+0x00047966       LDW R1 [R5]                      ; R1 <- pipeline_options[3]
+0x0004796A       LI R2 0
+0x00047972       CMP R1 R2                        ; compare >
+0x00047976       BGT if_then_340                  ; true
+0x0004797E       B if_end_341                     ; false
 if_then_340:
-0x00047986       LI R7 3                          ; load integer literal 3
-0x0004798E       LI R6 -144                       ; load local array frame offset
-0x00047996       ADD R6 FP R6                     ; calculate local array address
-0x0004799A       LI R8 4                          ; load array element size
-0x000479A2       MUL R7 R7 R8                     ; scale array index
-0x000479A6       ADD R6 R6 R7                     ; calculate array element address
-0x000479AA       MOV R5 R6                        ; move array element address
-0x000479AE       LDW R1 [R5]                      ; load array element
-0x000479B2       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='pipeline_options'), index=IntLiteral(value=3)) on stack
-0x000479B6       LDW R1 [FP -12]                  ; load local variable 'background_pids'
-0x000479BA       PUSH R1                          ; save function argument Variable(name='background_pids') on stack
-0x000479BE       LDW R1 [FP -16]                  ; load local variable 'background_count'
-0x000479C2       PUSH R1                          ; save function argument Variable(name='background_count') on stack
-0x000479C6       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x000479CA       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x000479CE       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x000479D2       BL track_background_pid          ; call function 'track_background_pid'
-0x000479DA       ADD SP SP 12                     ; release temporary function arguments
-0x000479DE       LI R7 0                          ; load integer literal 0
-0x000479E6       LI R6 -124                       ; load local array frame offset
-0x000479EE       ADD R6 FP R6                     ; calculate local array address
-0x000479F2       LI R8 4                          ; load array element size
-0x000479FA       MUL R7 R7 R8                     ; scale array index
-0x000479FE       ADD R6 R6 R7                     ; calculate array element address
-0x00047A02       MOV R5 R6                        ; move array element address
-0x00047A06       LDW R1 [R5]                      ; load array element
-0x00047A0A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='right_arguments'), index=IntLiteral(value=0)) on stack
-0x00047A0E       LI R7 3                          ; load integer literal 3
-0x00047A16       LI R6 -144                       ; load local array frame offset
-0x00047A1E       ADD R6 FP R6                     ; calculate local array address
-0x00047A22       LI R8 4                          ; load array element size
-0x00047A2A       MUL R7 R7 R8                     ; scale array index
-0x00047A2E       ADD R6 R6 R7                     ; calculate array element address
-0x00047A32       MOV R5 R6                        ; move array element address
-0x00047A36       LDW R1 [R5]                      ; load array element
-0x00047A3A       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='pipeline_options'), index=IntLiteral(value=3)) on stack
-0x00047A3E       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00047A42       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00047A46       BL print_background_pid          ; call function 'print_background_pid'
-0x00047A4E       ADD SP SP 8                      ; release temporary function arguments
+0x00047986       LI R7 3
+0x0004798E       LI R6 -144                       ; &'&pipeline_options'
+0x00047996       ADD R6 FP R6
+0x0004799A       LI R8 4
+0x000479A2       MUL R7 R7 R8
+0x000479A6       ADD R6 R6 R7
+0x000479AA       MOV R5 R6
+0x000479AE       LDW R1 [R5]                      ; R1 <- pipeline_options[3]
+0x000479B2       PUSH R1
+0x000479B6       LDW R1 [FP -12]                  ; R1 <- 'background_pids'
+0x000479BA       PUSH R1
+0x000479BE       LDW R1 [FP -16]                  ; R1 <- 'background_count'
+0x000479C2       PUSH R1
+0x000479C6       LDW R1 [SP + 8]                  ; R1 <- pipeline_options[3]
+0x000479CA       LDW R2 [SP + 4]                  ; R2 <- '*background_pids'
+0x000479CE       LDW R3 [SP + 0]                  ; R3 <- '*background_count'
+0x000479D2       BL track_background_pid
+0x000479DA       ADD SP SP 12
+0x000479DE       LI R7 0
+0x000479E6       LI R6 -124                       ; &'&right_arguments'
+0x000479EE       ADD R6 FP R6
+0x000479F2       LI R8 4
+0x000479FA       MUL R7 R7 R8
+0x000479FE       ADD R6 R6 R7
+0x00047A02       MOV R5 R6
+0x00047A06       LDW R1 [R5]                      ; R1 <- *right_arguments[0]
+0x00047A0A       PUSH R1
+0x00047A0E       LI R7 3
+0x00047A16       LI R6 -144                       ; &'&pipeline_options'
+0x00047A1E       ADD R6 FP R6
+0x00047A22       LI R8 4
+0x00047A2A       MUL R7 R7 R8
+0x00047A2E       ADD R6 R6 R7
+0x00047A32       MOV R5 R6
+0x00047A36       LDW R1 [R5]                      ; R1 <- pipeline_options[3]
+0x00047A3A       PUSH R1
+0x00047A3E       LDW R1 [SP + 4]                  ; R1 <- *right_arguments[0]
+0x00047A42       LDW R2 [SP + 0]                  ; R2 <- pipeline_options[3]
+0x00047A46       BL print_background_pid
+0x00047A4E       ADD SP SP 8
 if_end_341:
 if_end_337:
-0x00047A52       LI R1 0                          ; load integer literal 0
-0x00047A5A       MOV SP FP                        ; discard local stack frame
-0x00047A5E       POP R12                          ; restore caller's R12
-0x00047A62       POP R9                           ; restore caller's R9
-0x00047A66       POP R8                           ; restore caller's R8
-0x00047A6A       POP R7                           ; restore caller's R7
-0x00047A6E       POP R6                           ; restore caller's R6
-0x00047A72       POP R5                           ; restore caller's R5
-0x00047A76       POP FP                           ; restore caller's frame pointer
-0x00047A7A       POP LR                           ; restore return address
-0x00047A7E       RET                              ; return to caller
+0x00047A52       LI R1 0
+0x00047A5A       MOV SP FP                        ; release the function's stack frame
+0x00047A5E       POP R12
+0x00047A62       POP R9
+0x00047A66       POP R8
+0x00047A6A       POP R7
+0x00047A6E       POP R6
+0x00047A72       POP R5
+0x00047A76       POP FP
+0x00047A7A       POP LR
+0x00047A7E       RET
 if_end_335:
-0x00047A82       LDW R1 [FP -4]                   ; load local variable 'line'
-0x00047A86       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x00047A8A       LI R1 -52                        ; load local array frame offset
-0x00047A92       ADD R1 FP R1                     ; calculate local array address
-0x00047A96       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x00047A9A       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00047A9E       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00047AA2       BL parse_command                 ; call function 'parse_command'
-0x00047AAA       ADD SP SP 8                      ; release temporary function arguments
-0x00047AAE       LI R7 0                          ; load integer literal 0
-0x00047AB6       LI R6 -52                        ; load local array frame offset
-0x00047ABE       ADD R6 FP R6                     ; calculate local array address
-0x00047AC2       LI R8 4                          ; load array element size
-0x00047ACA       MUL R7 R7 R8                     ; scale array index
-0x00047ACE       ADD R6 R6 R7                     ; calculate array element address
-0x00047AD2       MOV R5 R6                        ; move array element address
-0x00047AD6       LDW R1 [R5]                      ; load array element
-0x00047ADA       LI R2 0                          ; load integer literal 0
-0x00047AE2       CMP R1 R2                        ; compare operands for condition '=='
-0x00047AE6       BEQ if_then_342                  ; take true branch when condition is true
-0x00047AEE       B if_end_343                     ; take false branch when condition is false
+0x00047A82       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x00047A86       PUSH R1
+0x00047A8A       LI R1 -52                        ; &'&arguments'
+0x00047A92       ADD R1 FP R1
+0x00047A96       PUSH R1
+0x00047A9A       LDW R1 [SP + 4]                  ; R1 <- '*line'
+0x00047A9E       LDW R2 [SP + 0]                  ; R2 <- '&arguments'
+0x00047AA2       BL parse_command
+0x00047AAA       ADD SP SP 8
+0x00047AAE       LI R7 0
+0x00047AB6       LI R6 -52                        ; &'&arguments'
+0x00047ABE       ADD R6 FP R6
+0x00047AC2       LI R8 4
+0x00047ACA       MUL R7 R7 R8
+0x00047ACE       ADD R6 R6 R7
+0x00047AD2       MOV R5 R6
+0x00047AD6       LDW R1 [R5]                      ; R1 <- *arguments[0]
+0x00047ADA       LI R2 0
+0x00047AE2       CMP R1 R2                        ; compare ==
+0x00047AE6       BEQ if_then_342                  ; true
+0x00047AEE       B if_end_343                     ; false
 if_then_342:
-0x00047AF6       LDW R1 [FP -156]                 ; load local variable 'redirect_status'
-0x00047AFA       LI R2 0                          ; load integer literal 0
-0x00047B02       CMP R1 R2                        ; compare operands for condition '>'
-0x00047B06       BGT if_then_344                  ; take true branch when condition is true
-0x00047B0E       B if_end_345                     ; take false branch when condition is false
+0x00047AF6       LDW R1 [FP -156]                 ; R1 <- 'redirect_status'
+0x00047AFA       LI R2 0
+0x00047B02       CMP R1 R2                        ; compare >
+0x00047B06       BGT if_then_344                  ; true
+0x00047B0E       B if_end_345                     ; false
 if_then_344:
-0x00047B16       LI R1 printf_string_66           ; pass printf format string
-0x00047B1E       BL printf                        ; call runtime printf
+0x00047B16       LI R1 printf_string_66           ; format string
+0x00047B1E       BL printf
 if_end_345:
-0x00047B26       LI R1 0                          ; load integer literal 0
-0x00047B2E       MOV SP FP                        ; discard local stack frame
-0x00047B32       POP R12                          ; restore caller's R12
-0x00047B36       POP R9                           ; restore caller's R9
-0x00047B3A       POP R8                           ; restore caller's R8
-0x00047B3E       POP R7                           ; restore caller's R7
-0x00047B42       POP R6                           ; restore caller's R6
-0x00047B46       POP R5                           ; restore caller's R5
-0x00047B4A       POP FP                           ; restore caller's frame pointer
-0x00047B4E       POP LR                           ; restore return address
-0x00047B52       RET                              ; return to caller
+0x00047B26       LI R1 0
+0x00047B2E       MOV SP FP                        ; release the function's stack frame
+0x00047B32       POP R12
+0x00047B36       POP R9
+0x00047B3A       POP R8
+0x00047B3E       POP R7
+0x00047B42       POP R6
+0x00047B46       POP R5
+0x00047B4A       POP FP
+0x00047B4E       POP LR
+0x00047B52       RET
 if_end_343:
-0x00047B56       LDW R5 [FP -128]                 ; load local variable 'redirect_path'
-0x00047B5A       LI R1 0                          ; load integer literal 0
-0x00047B62       CMP R5 R1                        ; compare for '=='
-0x00047B66       BEQ compare_true_351             ; comparison is true
-0x00047B6E       LI R1 0                          ; comparison is false
+0x00047B56       LDW R5 [FP -128]                 ; R5 <- 'redirect_path'
+0x00047B5A       LI R1 0
+0x00047B62       CMP R5 R1                        ; compare ==
+0x00047B66       BEQ compare_true_351             ; true
+0x00047B6E       LI R1 0                          ; false
 0x00047B76       B compare_end_352
 compare_true_351:
-0x00047B7E       LI R1 1                          ; comparison is true
+0x00047B7E       LI R1 1                          ; true
 compare_end_352:
 0x00047B86       CMP R1 R0                        ; test left logical operand
-0x00047B8A       BEQ logical_false_349            ; false AND is false
-0x00047B92       LDW R1 [FP -4]                   ; load local variable 'line'
-0x00047B96       PUSH R1                          ; save function argument Variable(name='line') on stack
-0x00047B9A       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00047B9E       BL is_quit                       ; call function 'is_quit'
-0x00047BA6       ADD SP SP 4                      ; release temporary function arguments
-0x00047BAA       CMP R1 R0                        ; test right logical operand
-0x00047BAE       BEQ logical_false_349            ; false AND is false
-0x00047BB6       B logical_true_348               ; true AND is true
+0x00047B8A       BEQ logical_false_349            ; false
+0x00047B92       LDW R1 [FP -4]                   ; R1 <- 'line'
+0x00047B96       PUSH R1
+0x00047B9A       LDW R1 [SP + 0]                  ; R1 <- '*line'
+0x00047B9E       BL is_quit
+0x00047BA6       ADD SP SP 4
+0x00047BAA       CMP R1 R0                        ; test
+0x00047BAE       BEQ logical_false_349            ; false
+0x00047BB6       B logical_true_348               ; true
 logical_false_349:
-0x00047BBE       LI R1 0                          ; logical result is false
+0x00047BBE       LI R1 0                          ; false
 0x00047BC6       B logical_end_350
 logical_true_348:
-0x00047BCE       LI R1 1                          ; logical result is true
+0x00047BCE       LI R1 1                          ; true
 logical_end_350:
-0x00047BD6       CMP R1 R0                        ; check whether condition is nonzero
-0x00047BDA       BNE if_then_346                  ; take true branch when condition is true
-0x00047BE2       B if_end_347                     ; take false branch when condition is false
+0x00047BD6       CMP R1 R0                        ; test condition
+0x00047BDA       BNE if_then_346                  ; true
+0x00047BE2       B if_end_347                     ; false
 if_then_346:
-0x00047BEA       LDW R1 [FP -8]                   ; load local variable 'background'
-0x00047BEE       CMP R1 R0                        ; check whether condition is nonzero
-0x00047BF2       BNE if_then_353                  ; take true branch when condition is true
-0x00047BFA       B if_end_354                     ; take false branch when condition is false
+0x00047BEA       LDW R1 [FP -8]                   ; R1 <- 'background'
+0x00047BEE       CMP R1 R0                        ; test condition
+0x00047BF2       BNE if_then_353                  ; true
+0x00047BFA       B if_end_354                     ; false
 if_then_353:
-0x00047C02       LI R1 printf_string_69           ; pass printf format string
-0x00047C0A       BL printf                        ; call runtime printf
-0x00047C12       LI R1 0                          ; load integer literal 0
-0x00047C1A       MOV SP FP                        ; discard local stack frame
-0x00047C1E       POP R12                          ; restore caller's R12
-0x00047C22       POP R9                           ; restore caller's R9
-0x00047C26       POP R8                           ; restore caller's R8
-0x00047C2A       POP R7                           ; restore caller's R7
-0x00047C2E       POP R6                           ; restore caller's R6
-0x00047C32       POP R5                           ; restore caller's R5
-0x00047C36       POP FP                           ; restore caller's frame pointer
-0x00047C3A       POP LR                           ; restore return address
-0x00047C3E       RET                              ; return to caller
+0x00047C02       LI R1 printf_string_69           ; format string
+0x00047C0A       BL printf
+0x00047C12       LI R1 0
+0x00047C1A       MOV SP FP                        ; release the function's stack frame
+0x00047C1E       POP R12
+0x00047C22       POP R9
+0x00047C26       POP R8
+0x00047C2A       POP R7
+0x00047C2E       POP R6
+0x00047C32       POP R5
+0x00047C36       POP FP
+0x00047C3A       POP LR
+0x00047C3E       RET
 if_end_354:
-0x00047C42       LI R1 1                          ; load integer literal 1
-0x00047C4A       MOV SP FP                        ; discard local stack frame
-0x00047C4E       POP R12                          ; restore caller's R12
-0x00047C52       POP R9                           ; restore caller's R9
-0x00047C56       POP R8                           ; restore caller's R8
-0x00047C5A       POP R7                           ; restore caller's R7
-0x00047C5E       POP R6                           ; restore caller's R6
-0x00047C62       POP R5                           ; restore caller's R5
-0x00047C66       POP FP                           ; restore caller's frame pointer
-0x00047C6A       POP LR                           ; restore return address
-0x00047C6E       RET                              ; return to caller
+0x00047C42       LI R1 1
+0x00047C4A       MOV SP FP                        ; release the function's stack frame
+0x00047C4E       POP R12
+0x00047C52       POP R9
+0x00047C56       POP R8
+0x00047C5A       POP R7
+0x00047C5E       POP R6
+0x00047C62       POP R5
+0x00047C66       POP FP
+0x00047C6A       POP LR
+0x00047C6E       RET
 if_end_347:
-0x00047C72       LDW R5 [FP -128]                 ; load local variable 'redirect_path'
-0x00047C76       LI R1 0                          ; load integer literal 0
-0x00047C7E       CMP R5 R1                        ; compare for '=='
-0x00047C82       BEQ compare_true_360             ; comparison is true
-0x00047C8A       LI R1 0                          ; comparison is false
+0x00047C72       LDW R5 [FP -128]                 ; R5 <- 'redirect_path'
+0x00047C76       LI R1 0
+0x00047C7E       CMP R5 R1                        ; compare ==
+0x00047C82       BEQ compare_true_360             ; true
+0x00047C8A       LI R1 0                          ; false
 0x00047C92       B compare_end_361
 compare_true_360:
-0x00047C9A       LI R1 1                          ; comparison is true
+0x00047C9A       LI R1 1                          ; true
 compare_end_361:
 0x00047CA2       CMP R1 R0                        ; test left logical operand
-0x00047CA6       BEQ logical_false_358            ; false AND is false
-0x00047CAE       LI R8 0                          ; load integer literal 0
-0x00047CB6       LI R7 -52                        ; load local array frame offset
-0x00047CBE       ADD R7 FP R7                     ; calculate local array address
-0x00047CC2       LI R9 4                          ; load array element size
-0x00047CCA       MUL R8 R8 R9                     ; scale array index
-0x00047CCE       ADD R7 R7 R8                     ; calculate array element address
-0x00047CD2       MOV R6 R7                        ; move array element address
-0x00047CD6       LDW R1 [R6]                      ; load array element
-0x00047CDA       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='arguments'), index=IntLiteral(value=0)) on stack
-0x00047CDE       LI R1 string_literal_72          ; load string literal address
-0x00047CE6       PUSH R1                          ; save function argument StringLiteral(value='kill') on stack
-0x00047CEA       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00047CEE       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00047CF2       BL strcmp                        ; call function 'strcmp'
-0x00047CFA       ADD SP SP 8                      ; release temporary function arguments
-0x00047CFE       MOV R5 R1                        ; move function result to target register
-0x00047D02       LI R1 0                          ; load integer literal 0
-0x00047D0A       CMP R5 R1                        ; compare for '=='
-0x00047D0E       BEQ compare_true_362             ; comparison is true
-0x00047D16       LI R1 0                          ; comparison is false
+0x00047CA6       BEQ logical_false_358            ; false
+0x00047CAE       LI R8 0
+0x00047CB6       LI R7 -52                        ; &'&arguments'
+0x00047CBE       ADD R7 FP R7
+0x00047CC2       LI R9 4
+0x00047CCA       MUL R8 R8 R9
+0x00047CCE       ADD R7 R7 R8
+0x00047CD2       MOV R6 R7
+0x00047CD6       LDW R1 [R6]                      ; R1 <- *arguments[0]
+0x00047CDA       PUSH R1
+0x00047CDE       LI R1 string_literal_72          ; string
+0x00047CE6       PUSH R1
+0x00047CEA       LDW R1 [SP + 4]                  ; R1 <- *arguments[0]
+0x00047CEE       LDW R2 [SP + 0]                  ; R2 <- 'kill'
+0x00047CF2       BL strcmp
+0x00047CFA       ADD SP SP 8
+0x00047CFE       MOV R5 R1
+0x00047D02       LI R1 0
+0x00047D0A       CMP R5 R1                        ; compare ==
+0x00047D0E       BEQ compare_true_362             ; true
+0x00047D16       LI R1 0                          ; false
 0x00047D1E       B compare_end_363
 compare_true_362:
-0x00047D26       LI R1 1                          ; comparison is true
+0x00047D26       LI R1 1                          ; true
 compare_end_363:
-0x00047D2E       CMP R1 R0                        ; test right logical operand
-0x00047D32       BEQ logical_false_358            ; false AND is false
-0x00047D3A       B logical_true_357               ; true AND is true
+0x00047D2E       CMP R1 R0                        ; test
+0x00047D32       BEQ logical_false_358            ; false
+0x00047D3A       B logical_true_357               ; true
 logical_false_358:
-0x00047D42       LI R1 0                          ; logical result is false
+0x00047D42       LI R1 0                          ; false
 0x00047D4A       B logical_end_359
 logical_true_357:
-0x00047D52       LI R1 1                          ; logical result is true
+0x00047D52       LI R1 1                          ; true
 logical_end_359:
-0x00047D5A       CMP R1 R0                        ; check whether condition is nonzero
-0x00047D5E       BNE if_then_355                  ; take true branch when condition is true
-0x00047D66       B if_end_356                     ; take false branch when condition is false
+0x00047D5A       CMP R1 R0                        ; test condition
+0x00047D5E       BNE if_then_355                  ; true
+0x00047D66       B if_end_356                     ; false
 if_then_355:
-0x00047D6E       LI R1 -52                        ; load local array frame offset
-0x00047D76       ADD R1 FP R1                     ; calculate local array address
-0x00047D7A       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x00047D7E       LDW R1 [SP + 0]                  ; pass argument 1 in R1
-0x00047D82       BL run_kill_command              ; call function 'run_kill_command'
-0x00047D8A       ADD SP SP 4                      ; release temporary function arguments
-0x00047D8E       STW R1 [FP -164]                 ; store value in local variable 'kill_result'
-0x00047D92       LDW R1 [FP -164]                 ; load local variable 'kill_result'
-0x00047D96       LI R2 0                          ; load integer literal 0
-0x00047D9E       CMP R1 R2                        ; compare operands for condition '<'
-0x00047DA2       BLT if_then_364                  ; take true branch when condition is true
-0x00047DAA       B if_end_365                     ; take false branch when condition is false
+0x00047D6E       LI R1 -52                        ; &'&arguments'
+0x00047D76       ADD R1 FP R1
+0x00047D7A       PUSH R1
+0x00047D7E       LDW R1 [SP + 0]                  ; R1 <- '&arguments'
+0x00047D82       BL run_kill_command
+0x00047D8A       ADD SP SP 4
+0x00047D8E       STW R1 [FP -164]                 ; R1 -> 'kill_result'
+0x00047D92       LDW R1 [FP -164]                 ; R1 <- 'kill_result'
+0x00047D96       LI R2 0
+0x00047D9E       CMP R1 R2                        ; compare <
+0x00047DA2       BLT if_then_364                  ; true
+0x00047DAA       B if_end_365                     ; false
 if_then_364:
-0x00047DB2       LI R1 printf_string_75           ; pass printf format string
-0x00047DBA       BL printf                        ; call runtime printf
+0x00047DB2       LI R1 printf_string_75           ; format string
+0x00047DBA       BL printf
 if_end_365:
-0x00047DC2       LI R1 0                          ; load integer literal 0
-0x00047DCA       MOV SP FP                        ; discard local stack frame
-0x00047DCE       POP R12                          ; restore caller's R12
-0x00047DD2       POP R9                           ; restore caller's R9
-0x00047DD6       POP R8                           ; restore caller's R8
-0x00047DDA       POP R7                           ; restore caller's R7
-0x00047DDE       POP R6                           ; restore caller's R6
-0x00047DE2       POP R5                           ; restore caller's R5
-0x00047DE6       POP FP                           ; restore caller's frame pointer
-0x00047DEA       POP LR                           ; restore return address
-0x00047DEE       RET                              ; return to caller
+0x00047DC2       LI R1 0
+0x00047DCA       MOV SP FP                        ; release the function's stack frame
+0x00047DCE       POP R12
+0x00047DD2       POP R9
+0x00047DD6       POP R8
+0x00047DDA       POP R7
+0x00047DDE       POP R6
+0x00047DE2       POP R5
+0x00047DE6       POP FP
+0x00047DEA       POP LR
+0x00047DEE       RET
 if_end_356:
-0x00047DF2       LI R1 -52                        ; load local array frame offset
-0x00047DFA       ADD R1 FP R1                     ; calculate local array address
-0x00047DFE       PUSH R1                          ; save function argument Variable(name='arguments') on stack
-0x00047E02       LDW R1 [FP -128]                 ; load local variable 'redirect_path'
-0x00047E06       PUSH R1                          ; save function argument Variable(name='redirect_path') on stack
-0x00047E0A       LDW R1 [FP -160]                 ; load local variable 'append'
-0x00047E0E       PUSH R1                          ; save function argument Variable(name='append') on stack
-0x00047E12       LDW R1 [FP -8]                   ; load local variable 'background'
-0x00047E16       PUSH R1                          ; save function argument Variable(name='background') on stack
-0x00047E1A       LDW R1 [SP + 12]                 ; pass argument 1 in R1
-0x00047E1E       LDW R2 [SP + 8]                  ; pass argument 2 in R2
-0x00047E22       LDW R3 [SP + 4]                  ; pass argument 3 in R3
-0x00047E26       LDW R4 [SP + 0]                  ; pass argument 4 in R4
-0x00047E2A       BL execute_command               ; call function 'execute_command'
-0x00047E32       ADD SP SP 16                     ; release temporary function arguments
-0x00047E36       STW R1 [FP -148]                 ; store value in local variable 'child_pid'
-0x00047E3A       LDW R1 [FP -8]                   ; load local variable 'background'
+0x00047DF2       LI R1 -52                        ; &'&arguments'
+0x00047DFA       ADD R1 FP R1
+0x00047DFE       PUSH R1
+0x00047E02       LDW R1 [FP -128]                 ; R1 <- 'redirect_path'
+0x00047E06       PUSH R1
+0x00047E0A       LDW R1 [FP -160]                 ; R1 <- 'append'
+0x00047E0E       PUSH R1
+0x00047E12       LDW R1 [FP -8]                   ; R1 <- 'background'
+0x00047E16       PUSH R1
+0x00047E1A       LDW R1 [SP + 12]                 ; R1 <- '&arguments'
+0x00047E1E       LDW R2 [SP + 8]                  ; R2 <- '*redirect_path'
+0x00047E22       LDW R3 [SP + 4]                  ; R3 <- 'append'
+0x00047E26       LDW R4 [SP + 0]                  ; R4 <- 'background'
+0x00047E2A       BL execute_command
+0x00047E32       ADD SP SP 16
+0x00047E36       STW R1 [FP -148]                 ; R1 -> 'child_pid'
+0x00047E3A       LDW R1 [FP -8]                   ; R1 <- 'background'
 0x00047E3E       CMP R1 R0                        ; test left logical operand
-0x00047E42       BEQ logical_false_369            ; false AND is false
-0x00047E4A       LDW R5 [FP -148]                 ; load local variable 'child_pid'
-0x00047E4E       LI R1 0                          ; load integer literal 0
-0x00047E56       CMP R5 R1                        ; compare for '>'
-0x00047E5A       BGT compare_true_371             ; comparison is true
-0x00047E62       LI R1 0                          ; comparison is false
+0x00047E42       BEQ logical_false_369            ; false
+0x00047E4A       LDW R5 [FP -148]                 ; R5 <- 'child_pid'
+0x00047E4E       LI R1 0
+0x00047E56       CMP R5 R1                        ; compare >
+0x00047E5A       BGT compare_true_371             ; true
+0x00047E62       LI R1 0                          ; false
 0x00047E6A       B compare_end_372
 compare_true_371:
-0x00047E72       LI R1 1                          ; comparison is true
+0x00047E72       LI R1 1                          ; true
 compare_end_372:
-0x00047E7A       CMP R1 R0                        ; test right logical operand
-0x00047E7E       BEQ logical_false_369            ; false AND is false
-0x00047E86       B logical_true_368               ; true AND is true
+0x00047E7A       CMP R1 R0                        ; test
+0x00047E7E       BEQ logical_false_369            ; false
+0x00047E86       B logical_true_368               ; true
 logical_false_369:
-0x00047E8E       LI R1 0                          ; logical result is false
+0x00047E8E       LI R1 0                          ; false
 0x00047E96       B logical_end_370
 logical_true_368:
-0x00047E9E       LI R1 1                          ; logical result is true
+0x00047E9E       LI R1 1                          ; true
 logical_end_370:
-0x00047EA6       CMP R1 R0                        ; check whether condition is nonzero
-0x00047EAA       BNE if_then_366                  ; take true branch when condition is true
-0x00047EB2       B if_end_367                     ; take false branch when condition is false
+0x00047EA6       CMP R1 R0                        ; test condition
+0x00047EAA       BNE if_then_366                  ; true
+0x00047EB2       B if_end_367                     ; false
 if_then_366:
-0x00047EBA       LDW R1 [FP -148]                 ; load local variable 'child_pid'
-0x00047EBE       PUSH R1                          ; save function argument Variable(name='child_pid') on stack
-0x00047EC2       LDW R1 [FP -12]                  ; load local variable 'background_pids'
-0x00047EC6       PUSH R1                          ; save function argument Variable(name='background_pids') on stack
-0x00047ECA       LDW R1 [FP -16]                  ; load local variable 'background_count'
-0x00047ECE       PUSH R1                          ; save function argument Variable(name='background_count') on stack
-0x00047ED2       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x00047ED6       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x00047EDA       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x00047EDE       BL track_background_pid          ; call function 'track_background_pid'
-0x00047EE6       ADD SP SP 12                     ; release temporary function arguments
-0x00047EEA       LI R7 0                          ; load integer literal 0
-0x00047EF2       LI R6 -52                        ; load local array frame offset
-0x00047EFA       ADD R6 FP R6                     ; calculate local array address
-0x00047EFE       LI R8 4                          ; load array element size
-0x00047F06       MUL R7 R7 R8                     ; scale array index
-0x00047F0A       ADD R6 R6 R7                     ; calculate array element address
-0x00047F0E       MOV R5 R6                        ; move array element address
-0x00047F12       LDW R1 [R5]                      ; load array element
-0x00047F16       PUSH R1                          ; save function argument ArraySubscript(base=Variable(name='arguments'), index=IntLiteral(value=0)) on stack
-0x00047F1A       LDW R1 [FP -148]                 ; load local variable 'child_pid'
-0x00047F1E       PUSH R1                          ; save function argument Variable(name='child_pid') on stack
-0x00047F22       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00047F26       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x00047F2A       BL print_background_pid          ; call function 'print_background_pid'
-0x00047F32       ADD SP SP 8                      ; release temporary function arguments
+0x00047EBA       LDW R1 [FP -148]                 ; R1 <- 'child_pid'
+0x00047EBE       PUSH R1
+0x00047EC2       LDW R1 [FP -12]                  ; R1 <- 'background_pids'
+0x00047EC6       PUSH R1
+0x00047ECA       LDW R1 [FP -16]                  ; R1 <- 'background_count'
+0x00047ECE       PUSH R1
+0x00047ED2       LDW R1 [SP + 8]                  ; R1 <- 'child_pid'
+0x00047ED6       LDW R2 [SP + 4]                  ; R2 <- '*background_pids'
+0x00047EDA       LDW R3 [SP + 0]                  ; R3 <- '*background_count'
+0x00047EDE       BL track_background_pid
+0x00047EE6       ADD SP SP 12
+0x00047EEA       LI R7 0
+0x00047EF2       LI R6 -52                        ; &'&arguments'
+0x00047EFA       ADD R6 FP R6
+0x00047EFE       LI R8 4
+0x00047F06       MUL R7 R7 R8
+0x00047F0A       ADD R6 R6 R7
+0x00047F0E       MOV R5 R6
+0x00047F12       LDW R1 [R5]                      ; R1 <- *arguments[0]
+0x00047F16       PUSH R1
+0x00047F1A       LDW R1 [FP -148]                 ; R1 <- 'child_pid'
+0x00047F1E       PUSH R1
+0x00047F22       LDW R1 [SP + 4]                  ; R1 <- *arguments[0]
+0x00047F26       LDW R2 [SP + 0]                  ; R2 <- 'child_pid'
+0x00047F2A       BL print_background_pid
+0x00047F32       ADD SP SP 8
 if_end_367:
-0x00047F36       LI R1 0                          ; load integer literal 0
-0x00047F3E       MOV SP FP                        ; discard local stack frame
-0x00047F42       POP R12                          ; restore caller's R12
-0x00047F46       POP R9                           ; restore caller's R9
-0x00047F4A       POP R8                           ; restore caller's R8
-0x00047F4E       POP R7                           ; restore caller's R7
-0x00047F52       POP R6                           ; restore caller's R6
-0x00047F56       POP R5                           ; restore caller's R5
-0x00047F5A       POP FP                           ; restore caller's frame pointer
-0x00047F5E       POP LR                           ; restore return address
-0x00047F62       RET                              ; return to caller
-0x00047F66       LI R1 0                          ; default return value
-0x00047F6E       MOV SP FP                        ; discard local stack frame
-0x00047F72       POP R12                          ; restore caller's R12
-0x00047F76       POP R9                           ; restore caller's R9
-0x00047F7A       POP R8                           ; restore caller's R8
-0x00047F7E       POP R7                           ; restore caller's R7
-0x00047F82       POP R6                           ; restore caller's R6
-0x00047F86       POP R5                           ; restore caller's R5
-0x00047F8A       POP FP                           ; restore caller's frame pointer
-0x00047F8E       POP LR                           ; restore return address
-0x00047F92       RET                              ; return to caller
+0x00047F36       LI R1 0
+0x00047F3E       MOV SP FP                        ; release the function's stack frame
+0x00047F42       POP R12
+0x00047F46       POP R9
+0x00047F4A       POP R8
+0x00047F4E       POP R7
+0x00047F52       POP R6
+0x00047F56       POP R5
+0x00047F5A       POP FP
+0x00047F5E       POP LR
+0x00047F62       RET
+0x00047F66       LI R1 0                          ; default return
+0x00047F6E       MOV SP FP                        ; release the function's stack frame
+0x00047F72       POP R12
+0x00047F76       POP R9
+0x00047F7A       POP R8
+0x00047F7E       POP R7
+0x00047F82       POP R6
+0x00047F86       POP R5
+0x00047F8A       POP FP
+0x00047F8E       POP LR
+0x00047F92       RET
 
 main:
-0x00047F96       PUSH LR                          ; save return address
-0x00047F9A       PUSH FP                          ; save caller's frame pointer
-0x00047F9E       PUSH R5                          ; preserve caller's R5
-0x00047FA2       PUSH R6                          ; preserve caller's R6
-0x00047FA6       PUSH R7                          ; preserve caller's R7
-0x00047FAA       PUSH R8                          ; preserve caller's R8
-0x00047FAE       PUSH R12                         ; preserve caller's R12
-0x00047FB2       MOV FP SP                        ; set this function's frame pointer
-0x00047FB6       LI R12 228                       ; load function frame size
-0x00047FBE       SUB SP SP R12                    ; reserve 228 bytes for function frame
-0x00047FC2       LI R1 1                          ; load boolean literal 1
-0x00047FCA       CMP R1 R0                        ; normalize boolean value
-0x00047FCE       BNE bool_true_373                ; nonzero boolean becomes true
-0x00047FD6       LI R1 0                          ; store false
+;------------------------------
+; args:
+; none
+;
+; vars used:
+; char input[128]
+; int bytes_read
+; int command_position
+; int separator_position
+; int separator_status
+; int segment_status
+; int background_pids[16]
+; int background_count
+; bool background
+; bool running
+; bool processing_commands
+;------------------------------
+; returns: int
+;------------------------------
+0x00047F96       PUSH LR
+0x00047F9A       PUSH FP
+0x00047F9E       PUSH R5
+0x00047FA2       PUSH R6
+0x00047FA6       PUSH R7
+0x00047FAA       PUSH R8
+0x00047FAE       PUSH R12
+0x00047FB2       MOV FP SP                        ; set frame pointer to the stack frame base
+0x00047FB6       LI R12 228                       ; function stack frame size in bytes
+0x00047FBE       SUB SP SP R12                    ; reserve stack space for local variables
+0x00047FC2       LI R1 1                          ; true
+0x00047FCA       CMP R1 R0                        ; test bool
+0x00047FCE       BNE bool_true_373                ; true
+0x00047FD6       LI R1 0
 0x00047FDE       B bool_end_374
 bool_true_373:
-0x00047FE6       LI R1 1                          ; store true
+0x00047FE6       LI R1 1
 bool_end_374:
-0x00047FEE       STW R1 [FP -224]                 ; store value in local variable 'running'
-0x00047FF2       LI R1 0                          ; load integer literal 0
-0x00047FFA       STW R1 [FP -216]                 ; store value in local variable 'background_count'
+0x00047FEE       STW R1 [FP -224]                 ; R1 -> 'running'
+0x00047FF2       LI R1 0
+0x00047FFA       STW R1 [FP -216]                 ; R1 -> 'background_count'
+; while running
 while_start_375:
-0x00047FFE       LDW R1 [FP -224]                 ; load local variable 'running'
-0x00048002       CMP R1 R0                        ; check whether condition is nonzero
-0x00048006       BNE while_body_376               ; take true branch when condition is true
-0x0004800E       B while_end_377                  ; take false branch when condition is false
+0x00047FFE       LDW R1 [FP -224]                 ; R1 <- 'running'
+0x00048002       CMP R1 R0                        ; running
+0x00048006       BNE while_body_376               ; true
+0x0004800E       B while_end_377                  ; false
 while_body_376:
-0x00048016       LI R1 -212                       ; load local array frame offset
-0x0004801E       ADD R1 FP R1                     ; calculate local array address
-0x00048022       PUSH R1                          ; save function argument Variable(name='background_pids') on stack
-0x00048026       LI R1 -216                       ; load local variable frame offset
-0x0004802E       ADD R1 FP R1                     ; calculate local variable address
-0x00048032       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='background_count')) on stack
-0x00048036       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x0004803A       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x0004803E       BL reap_background               ; call function 'reap_background'
-0x00048046       ADD SP SP 8                      ; release temporary function arguments
-0x0004804A       LI R1 printf_string_78           ; pass printf format string
-0x00048052       BL printf                        ; call runtime printf
-0x0004805A       LI R1 0                          ; load integer literal 0
-0x00048062       PUSH R1                          ; save function argument IntLiteral(value=0) on stack
-0x00048066       LI R1 -128                       ; load local array frame offset
-0x0004806E       ADD R1 FP R1                     ; calculate local array address
-0x00048072       PUSH R1                          ; save function argument Variable(name='input') on stack
-0x00048076       LI R1 127                        ; load integer literal 127
-0x0004807E       PUSH R1                          ; save function argument IntLiteral(value=127) on stack
-0x00048082       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x00048086       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x0004808A       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x0004808E       BL read                          ; call function 'read'
-0x00048096       ADD SP SP 12                     ; release temporary function arguments
-0x0004809A       STW R1 [FP -132]                 ; store value in local variable 'bytes_read'
-0x0004809E       LDW R1 [FP -132]                 ; load local variable 'bytes_read'
-0x000480A2       LI R2 0                          ; load integer literal 0
-0x000480AA       CMP R1 R2                        ; compare operands for condition '<='
-0x000480AE       BLE if_then_378                  ; take true branch when condition is true
-0x000480B6       B if_else_380                    ; take false branch when condition is false
+0x00048016       LI R1 -212                       ; &'&background_pids'
+0x0004801E       ADD R1 FP R1
+0x00048022       PUSH R1
+0x00048026       LI R1 -216                       ; &'background_count'
+0x0004802E       ADD R1 FP R1
+0x00048032       PUSH R1
+0x00048036       LDW R1 [SP + 4]                  ; R1 <- '&background_pids'
+0x0004803A       LDW R2 [SP + 0]                  ; R2 <- &'background_count'
+0x0004803E       BL reap_background
+0x00048046       ADD SP SP 8
+0x0004804A       LI R1 printf_string_78           ; format string
+0x00048052       BL printf
+0x0004805A       LI R1 0
+0x00048062       PUSH R1
+0x00048066       LI R1 -128                       ; &'&input'
+0x0004806E       ADD R1 FP R1
+0x00048072       PUSH R1
+0x00048076       LI R1 127
+0x0004807E       PUSH R1
+0x00048082       LDW R1 [SP + 8]                  ; R1 <- 0
+0x00048086       LDW R2 [SP + 4]                  ; R2 <- '&input'
+0x0004808A       LDW R3 [SP + 0]                  ; R3 <- 127
+0x0004808E       BL read
+0x00048096       ADD SP SP 12
+0x0004809A       STW R1 [FP -132]                 ; R1 -> 'bytes_read'
+0x0004809E       LDW R1 [FP -132]                 ; R1 <- 'bytes_read'
+0x000480A2       LI R2 0
+0x000480AA       CMP R1 R2                        ; compare <=
+0x000480AE       BLE if_then_378                  ; true
+0x000480B6       B if_else_380                    ; false
 if_then_378:
-0x000480BE       LI R1 0                          ; load boolean literal 0
-0x000480C6       CMP R1 R0                        ; normalize boolean value
-0x000480CA       BNE bool_true_381                ; nonzero boolean becomes true
-0x000480D2       LI R1 0                          ; store false
+0x000480BE       LI R1 0                          ; false
+0x000480C6       CMP R1 R0                        ; test bool
+0x000480CA       BNE bool_true_381                ; true
+0x000480D2       LI R1 0
 0x000480DA       B bool_end_382
 bool_true_381:
-0x000480E2       LI R1 1                          ; store true
+0x000480E2       LI R1 1
 bool_end_382:
-0x000480EA       STW R1 [FP -224]                 ; store value in local variable 'running'
+0x000480EA       STW R1 [FP -224]                 ; R1 -> 'running'
 0x000480EE       B if_end_379                     ; skip the else branch
 if_else_380:
-0x000480F6       LDW R7 [FP -132]                 ; load local variable 'bytes_read'
-0x000480FA       LI R6 -128                       ; load local array frame offset
-0x00048102       ADD R6 FP R6                     ; calculate local array address
-0x00048106       ADD R6 R6 R7                     ; calculate array element address
-0x0004810A       MOV R5 R6                        ; move array element address
-0x0004810E       LI R1 0                          ; load integer literal 0
-0x00048116       STB R1 [R5]                      ; store value in array element
-0x0004811A       LI R1 -128                       ; load local array frame offset
-0x00048122       ADD R1 FP R1                     ; calculate local array address
-0x00048126       PUSH R1                          ; save function argument Variable(name='input') on stack
-0x0004812A       LDW R1 [FP -132]                 ; load local variable 'bytes_read'
-0x0004812E       PUSH R1                          ; save function argument Variable(name='bytes_read') on stack
-0x00048132       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x00048136       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x0004813A       BL normalize_input               ; call function 'normalize_input'
-0x00048142       ADD SP SP 8                      ; release temporary function arguments
-0x00048146       LI R7 0                          ; load integer literal 0
-0x0004814E       LI R6 -128                       ; load local array frame offset
-0x00048156       ADD R6 FP R6                     ; calculate local array address
-0x0004815A       ADD R6 R6 R7                     ; calculate array element address
-0x0004815E       MOV R5 R6                        ; move array element address
-0x00048162       LDBS R1 [R5]                     ; load array element
-0x00048166       LI R2 0                          ; load integer literal 0
-0x0004816E       CMP R1 R2                        ; compare operands for condition '!='
-0x00048172       BNE if_then_383                  ; take true branch when condition is true
-0x0004817A       B if_end_384                     ; take false branch when condition is false
+0x000480F6       LDW R7 [FP -132]                 ; R7 <- 'bytes_read'
+0x000480FA       LI R6 -128                       ; &'&input'
+0x00048102       ADD R6 FP R6
+0x00048106       ADD R6 R6 R7
+0x0004810A       MOV R5 R6
+0x0004810E       LI R1 0
+0x00048116       STB R1 [R5]                      ; R1 -> input[bytes_read]
+0x0004811A       LI R1 -128                       ; &'&input'
+0x00048122       ADD R1 FP R1
+0x00048126       PUSH R1
+0x0004812A       LDW R1 [FP -132]                 ; R1 <- 'bytes_read'
+0x0004812E       PUSH R1
+0x00048132       LDW R1 [SP + 4]                  ; R1 <- '&input'
+0x00048136       LDW R2 [SP + 0]                  ; R2 <- 'bytes_read'
+0x0004813A       BL normalize_input
+0x00048142       ADD SP SP 8
+0x00048146       LI R7 0
+0x0004814E       LI R6 -128                       ; &'&input'
+0x00048156       ADD R6 FP R6
+0x0004815A       ADD R6 R6 R7
+0x0004815E       MOV R5 R6
+0x00048162       LDBS R1 [R5]                     ; R1 <- input[0]
+0x00048166       LI R2 0
+0x0004816E       CMP R1 R2                        ; compare !=
+0x00048172       BNE if_then_383                  ; true
+0x0004817A       B if_end_384                     ; false
 if_then_383:
-0x00048182       LI R1 0                          ; load integer literal 0
-0x0004818A       STW R1 [FP -136]                 ; store value in local variable 'command_position'
-0x0004818E       LI R1 1                          ; load boolean literal 1
-0x00048196       CMP R1 R0                        ; normalize boolean value
-0x0004819A       BNE bool_true_385                ; nonzero boolean becomes true
-0x000481A2       LI R1 0                          ; store false
+0x00048182       LI R1 0
+0x0004818A       STW R1 [FP -136]                 ; R1 -> 'command_position'
+0x0004818E       LI R1 1                          ; true
+0x00048196       CMP R1 R0                        ; test bool
+0x0004819A       BNE bool_true_385                ; true
+0x000481A2       LI R1 0
 0x000481AA       B bool_end_386
 bool_true_385:
-0x000481B2       LI R1 1                          ; store true
+0x000481B2       LI R1 1
 bool_end_386:
-0x000481BA       STW R1 [FP -228]                 ; store value in local variable 'processing_commands'
+0x000481BA       STW R1 [FP -228]                 ; R1 -> 'processing_commands'
+; while ((running && processing_commands) && (input[command_posit...
 while_start_387:
-0x000481BE       LDW R1 [FP -224]                 ; load local variable 'running'
+0x000481BE       LDW R1 [FP -224]                 ; R1 <- 'running'
 0x000481C2       CMP R1 R0                        ; test left logical operand
-0x000481C6       BEQ logical_false_394            ; false AND is false
-0x000481CE       LDW R1 [FP -228]                 ; load local variable 'processing_commands'
-0x000481D2       CMP R1 R0                        ; test right logical operand
-0x000481D6       BEQ logical_false_394            ; false AND is false
-0x000481DE       B logical_true_393               ; true AND is true
+0x000481C6       BEQ logical_false_394            ; false
+0x000481CE       LDW R1 [FP -228]                 ; R1 <- 'processing_commands'
+0x000481D2       CMP R1 R0                        ; test
+0x000481D6       BEQ logical_false_394            ; false
+0x000481DE       B logical_true_393               ; true
 logical_false_394:
-0x000481E6       LI R1 0                          ; logical result is false
+0x000481E6       LI R1 0                          ; false
 0x000481EE       B logical_end_395
 logical_true_393:
-0x000481F6       LI R1 1                          ; logical result is true
+0x000481F6       LI R1 1                          ; true
 logical_end_395:
 0x000481FE       CMP R1 R0                        ; test left logical operand
-0x00048202       BEQ logical_false_391            ; false AND is false
-0x0004820A       LDW R8 [FP -136]                 ; load local variable 'command_position'
-0x0004820E       LI R7 -128                       ; load local array frame offset
-0x00048216       ADD R7 FP R7                     ; calculate local array address
-0x0004821A       ADD R7 R7 R8                     ; calculate array element address
-0x0004821E       MOV R6 R7                        ; move array element address
-0x00048222       LDBS R5 [R6]                     ; load array element
-0x00048226       LI R1 0                          ; load integer literal 0
-0x0004822E       CMP R5 R1                        ; compare for '!='
-0x00048232       BNE compare_true_396             ; comparison is true
-0x0004823A       LI R1 0                          ; comparison is false
+0x00048202       BEQ logical_false_391            ; false
+0x0004820A       LDW R8 [FP -136]                 ; R8 <- 'command_position'
+0x0004820E       LI R7 -128                       ; &'&input'
+0x00048216       ADD R7 FP R7
+0x0004821A       ADD R7 R7 R8
+0x0004821E       MOV R6 R7
+0x00048222       LDBS R5 [R6]                     ; R5 <- input[command_position]
+0x00048226       LI R1 0
+0x0004822E       CMP R5 R1                        ; compare !=
+0x00048232       BNE compare_true_396             ; true
+0x0004823A       LI R1 0                          ; false
 0x00048242       B compare_end_397
 compare_true_396:
-0x0004824A       LI R1 1                          ; comparison is true
+0x0004824A       LI R1 1                          ; true
 compare_end_397:
-0x00048252       CMP R1 R0                        ; test right logical operand
-0x00048256       BEQ logical_false_391            ; false AND is false
-0x0004825E       B logical_true_390               ; true AND is true
+0x00048252       CMP R1 R0                        ; test
+0x00048256       BEQ logical_false_391            ; false
+0x0004825E       B logical_true_390               ; true
 logical_false_391:
-0x00048266       LI R1 0                          ; logical result is false
+0x00048266       LI R1 0                          ; false
 0x0004826E       B logical_end_392
 logical_true_390:
-0x00048276       LI R1 1                          ; logical result is true
+0x00048276       LI R1 1                          ; true
 logical_end_392:
-0x0004827E       CMP R1 R0                        ; check whether condition is nonzero
-0x00048282       BNE while_body_388               ; take true branch when condition is true
-0x0004828A       B while_end_389                  ; take false branch when condition is false
+0x0004827E       CMP R1 R0                        ; ((running && processing_commands) && (inp...
+0x00048282       BNE while_body_388               ; true
+0x0004828A       B while_end_389                  ; false
 while_body_388:
-0x00048292       LI R1 -212                       ; load local array frame offset
-0x0004829A       ADD R1 FP R1                     ; calculate local array address
-0x0004829E       PUSH R1                          ; save function argument Variable(name='background_pids') on stack
-0x000482A2       LI R1 -216                       ; load local variable frame offset
-0x000482AA       ADD R1 FP R1                     ; calculate local variable address
-0x000482AE       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='background_count')) on stack
-0x000482B2       LDW R1 [SP + 4]                  ; pass argument 1 in R1
-0x000482B6       LDW R2 [SP + 0]                  ; pass argument 2 in R2
-0x000482BA       BL reap_background               ; call function 'reap_background'
-0x000482C2       ADD SP SP 8                      ; release temporary function arguments
-0x000482C6       LDW R6 [FP -136]                 ; load local variable 'command_position'
-0x000482CA       LI R5 -128                       ; load local array frame offset
-0x000482D2       ADD R5 FP R5                     ; calculate local array address
-0x000482D6       ADD R5 R5 R6                     ; calculate array element address
-0x000482DA       MOV R1 R5                        ; move array element address
-0x000482DE       PUSH R1                          ; save function argument AddressOf(operand=ArraySubscript(base=Variable(name='input'), index=Variable(name='command_position'))) on stack
-0x000482E2       LI R1 -140                       ; load local variable frame offset
-0x000482EA       ADD R1 FP R1                     ; calculate local variable address
-0x000482EE       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='separator_position')) on stack
-0x000482F2       LI R1 -220                       ; load local variable frame offset
-0x000482FA       ADD R1 FP R1                     ; calculate local variable address
-0x000482FE       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='background')) on stack
-0x00048302       LDW R1 [SP + 8]                  ; pass argument 1 in R1
-0x00048306       LDW R2 [SP + 4]                  ; pass argument 2 in R2
-0x0004830A       LDW R3 [SP + 0]                  ; pass argument 3 in R3
-0x0004830E       BL scan_command_separator        ; call function 'scan_command_separator'
-0x00048316       ADD SP SP 12                     ; release temporary function arguments
-0x0004831A       STW R1 [FP -144]                 ; store value in local variable 'separator_status'
-0x0004831E       LDW R1 [FP -144]                 ; load local variable 'separator_status'
-0x00048322       LI R2 0                          ; load integer literal 0
-0x0004832A       CMP R1 R2                        ; compare operands for condition '<'
-0x0004832E       BLT if_then_398                  ; take true branch when condition is true
-0x00048336       B if_else_400                    ; take false branch when condition is false
+0x00048292       LI R1 -212                       ; &'&background_pids'
+0x0004829A       ADD R1 FP R1
+0x0004829E       PUSH R1
+0x000482A2       LI R1 -216                       ; &'background_count'
+0x000482AA       ADD R1 FP R1
+0x000482AE       PUSH R1
+0x000482B2       LDW R1 [SP + 4]                  ; R1 <- '&background_pids'
+0x000482B6       LDW R2 [SP + 0]                  ; R2 <- &'background_count'
+0x000482BA       BL reap_background
+0x000482C2       ADD SP SP 8
+0x000482C6       LDW R6 [FP -136]                 ; R6 <- 'command_position'
+0x000482CA       LI R5 -128                       ; &'&input'
+0x000482D2       ADD R5 FP R5
+0x000482D6       ADD R5 R5 R6
+0x000482DA       MOV R1 R5
+0x000482DE       PUSH R1
+0x000482E2       LI R1 -140                       ; &'separator_position'
+0x000482EA       ADD R1 FP R1
+0x000482EE       PUSH R1
+0x000482F2       LI R1 -220                       ; &'background'
+0x000482FA       ADD R1 FP R1
+0x000482FE       PUSH R1
+0x00048302       LDW R1 [SP + 8]                  ; R1 <- &input[command_position]
+0x00048306       LDW R2 [SP + 4]                  ; R2 <- &'separator_position'
+0x0004830A       LDW R3 [SP + 0]                  ; R3 <- &'background'
+0x0004830E       BL scan_command_separator
+0x00048316       ADD SP SP 12
+0x0004831A       STW R1 [FP -144]                 ; R1 -> 'separator_status'
+0x0004831E       LDW R1 [FP -144]                 ; R1 <- 'separator_status'
+0x00048322       LI R2 0
+0x0004832A       CMP R1 R2                        ; compare <
+0x0004832E       BLT if_then_398                  ; true
+0x00048336       B if_else_400                    ; false
 if_then_398:
-0x0004833E       LI R1 printf_string_81           ; pass printf format string
-0x00048346       BL printf                        ; call runtime printf
-0x0004834E       LI R1 0                          ; load boolean literal 0
-0x00048356       CMP R1 R0                        ; normalize boolean value
-0x0004835A       BNE bool_true_401                ; nonzero boolean becomes true
-0x00048362       LI R1 0                          ; store false
+0x0004833E       LI R1 printf_string_81           ; format string
+0x00048346       BL printf
+0x0004834E       LI R1 0                          ; false
+0x00048356       CMP R1 R0                        ; test bool
+0x0004835A       BNE bool_true_401                ; true
+0x00048362       LI R1 0
 0x0004836A       B bool_end_402
 bool_true_401:
-0x00048372       LI R1 1                          ; store true
+0x00048372       LI R1 1
 bool_end_402:
-0x0004837A       STW R1 [FP -228]                 ; store value in local variable 'processing_commands'
+0x0004837A       STW R1 [FP -228]                 ; R1 -> 'processing_commands'
 0x0004837E       B if_end_399                     ; skip the else branch
 if_else_400:
-0x00048386       LDW R1 [FP -144]                 ; load local variable 'separator_status'
-0x0004838A       LI R2 0                          ; load integer literal 0
-0x00048392       CMP R1 R2                        ; compare operands for condition '>'
-0x00048396       BGT if_then_403                  ; take true branch when condition is true
-0x0004839E       B if_end_404                     ; take false branch when condition is false
+0x00048386       LDW R1 [FP -144]                 ; R1 <- 'separator_status'
+0x0004838A       LI R2 0
+0x00048392       CMP R1 R2                        ; compare >
+0x00048396       BGT if_then_403                  ; true
+0x0004839E       B if_end_404                     ; false
 if_then_403:
-0x000483A6       LDW R8 [FP -136]                 ; load local variable 'command_position'
-0x000483AA       LDW R1 [FP -140]                 ; load local variable 'separator_position'
+0x000483A6       LDW R8 [FP -136]                 ; R8 <- 'command_position'
+0x000483AA       LDW R1 [FP -140]                 ; R1 <- 'separator_position'
 0x000483AE       ADD R8 R8 R1                     ; calculate + expression
-0x000483B2       MOV R7 R8                        ; move result to target register
-0x000483B6       LI R6 -128                       ; load local array frame offset
-0x000483BE       ADD R6 FP R6                     ; calculate local array address
-0x000483C2       ADD R6 R6 R7                     ; calculate array element address
-0x000483C6       MOV R5 R6                        ; move array element address
-0x000483CA       LI R1 0                          ; load integer literal 0
-0x000483D2       STB R1 [R5]                      ; store value in array element
+0x000483B2       MOV R7 R8                        ; result
+0x000483B6       LI R6 -128                       ; &'&input'
+0x000483BE       ADD R6 FP R6
+0x000483C2       ADD R6 R6 R7
+0x000483C6       MOV R5 R6
+0x000483CA       LI R1 0
+0x000483D2       STB R1 [R5]                      ; R1 -> input[index]
 if_end_404:
-0x000483D6       LDW R6 [FP -136]                 ; load local variable 'command_position'
-0x000483DA       LI R5 -128                       ; load local array frame offset
-0x000483E2       ADD R5 FP R5                     ; calculate local array address
-0x000483E6       ADD R5 R5 R6                     ; calculate array element address
-0x000483EA       MOV R1 R5                        ; move array element address
-0x000483EE       PUSH R1                          ; save function argument AddressOf(operand=ArraySubscript(base=Variable(name='input'), index=Variable(name='command_position'))) on stack
-0x000483F2       LDW R1 [FP -220]                 ; load local variable 'background'
-0x000483F6       PUSH R1                          ; save function argument Variable(name='background') on stack
-0x000483FA       LI R1 -212                       ; load local array frame offset
-0x00048402       ADD R1 FP R1                     ; calculate local array address
-0x00048406       PUSH R1                          ; save function argument Variable(name='background_pids') on stack
-0x0004840A       LI R1 -216                       ; load local variable frame offset
-0x00048412       ADD R1 FP R1                     ; calculate local variable address
-0x00048416       PUSH R1                          ; save function argument AddressOf(operand=Variable(name='background_count')) on stack
-0x0004841A       LDW R1 [SP + 12]                 ; pass argument 1 in R1
-0x0004841E       LDW R2 [SP + 8]                  ; pass argument 2 in R2
-0x00048422       LDW R3 [SP + 4]                  ; pass argument 3 in R3
-0x00048426       LDW R4 [SP + 0]                  ; pass argument 4 in R4
-0x0004842A       BL execute_command_line          ; call function 'execute_command_line'
-0x00048432       ADD SP SP 16                     ; release temporary function arguments
-0x00048436       STW R1 [FP -148]                 ; store value in local variable 'segment_status'
-0x0004843A       LDW R1 [FP -148]                 ; load local variable 'segment_status'
-0x0004843E       LI R2 0                          ; load integer literal 0
-0x00048446       CMP R1 R2                        ; compare operands for condition '>'
-0x0004844A       BGT if_then_405                  ; take true branch when condition is true
-0x00048452       B if_end_406                     ; take false branch when condition is false
+0x000483D6       LDW R6 [FP -136]                 ; R6 <- 'command_position'
+0x000483DA       LI R5 -128                       ; &'&input'
+0x000483E2       ADD R5 FP R5
+0x000483E6       ADD R5 R5 R6
+0x000483EA       MOV R1 R5
+0x000483EE       PUSH R1
+0x000483F2       LDW R1 [FP -220]                 ; R1 <- 'background'
+0x000483F6       PUSH R1
+0x000483FA       LI R1 -212                       ; &'&background_pids'
+0x00048402       ADD R1 FP R1
+0x00048406       PUSH R1
+0x0004840A       LI R1 -216                       ; &'background_count'
+0x00048412       ADD R1 FP R1
+0x00048416       PUSH R1
+0x0004841A       LDW R1 [SP + 12]                 ; R1 <- &input[command_position]
+0x0004841E       LDW R2 [SP + 8]                  ; R2 <- 'background'
+0x00048422       LDW R3 [SP + 4]                  ; R3 <- '&background_pids'
+0x00048426       LDW R4 [SP + 0]                  ; R4 <- &'background_count'
+0x0004842A       BL execute_command_line
+0x00048432       ADD SP SP 16
+0x00048436       STW R1 [FP -148]                 ; R1 -> 'segment_status'
+0x0004843A       LDW R1 [FP -148]                 ; R1 <- 'segment_status'
+0x0004843E       LI R2 0
+0x00048446       CMP R1 R2                        ; compare >
+0x0004844A       BGT if_then_405                  ; true
+0x00048452       B if_end_406                     ; false
 if_then_405:
-0x0004845A       LI R1 0                          ; load boolean literal 0
-0x00048462       CMP R1 R0                        ; normalize boolean value
-0x00048466       BNE bool_true_407                ; nonzero boolean becomes true
-0x0004846E       LI R1 0                          ; store false
+0x0004845A       LI R1 0                          ; false
+0x00048462       CMP R1 R0                        ; test bool
+0x00048466       BNE bool_true_407                ; true
+0x0004846E       LI R1 0
 0x00048476       B bool_end_408
 bool_true_407:
-0x0004847E       LI R1 1                          ; store true
+0x0004847E       LI R1 1
 bool_end_408:
-0x00048486       STW R1 [FP -224]                 ; store value in local variable 'running'
+0x00048486       STW R1 [FP -224]                 ; R1 -> 'running'
 if_end_406:
-0x0004848A       LDW R1 [FP -144]                 ; load local variable 'separator_status'
-0x0004848E       LI R2 0                          ; load integer literal 0
-0x00048496       CMP R1 R2                        ; compare operands for condition '=='
-0x0004849A       BEQ if_then_409                  ; take true branch when condition is true
-0x000484A2       B if_else_411                    ; take false branch when condition is false
+0x0004848A       LDW R1 [FP -144]                 ; R1 <- 'separator_status'
+0x0004848E       LI R2 0
+0x00048496       CMP R1 R2                        ; compare ==
+0x0004849A       BEQ if_then_409                  ; true
+0x000484A2       B if_else_411                    ; false
 if_then_409:
-0x000484AA       LI R1 0                          ; load boolean literal 0
-0x000484B2       CMP R1 R0                        ; normalize boolean value
-0x000484B6       BNE bool_true_412                ; nonzero boolean becomes true
-0x000484BE       LI R1 0                          ; store false
+0x000484AA       LI R1 0                          ; false
+0x000484B2       CMP R1 R0                        ; test bool
+0x000484B6       BNE bool_true_412                ; true
+0x000484BE       LI R1 0
 0x000484C6       B bool_end_413
 bool_true_412:
-0x000484CE       LI R1 1                          ; store true
+0x000484CE       LI R1 1
 bool_end_413:
-0x000484D6       STW R1 [FP -228]                 ; store value in local variable 'processing_commands'
+0x000484D6       STW R1 [FP -228]                 ; R1 -> 'processing_commands'
 0x000484DA       B if_end_410                     ; skip the else branch
 if_else_411:
-0x000484E2       LDW R6 [FP -136]                 ; load local variable 'command_position'
-0x000484E6       LDW R1 [FP -140]                 ; load local variable 'separator_position'
+0x000484E2       LDW R6 [FP -136]                 ; R6 <- 'command_position'
+0x000484E6       LDW R1 [FP -140]                 ; R1 <- 'separator_position'
 0x000484EA       ADD R6 R6 R1                     ; calculate + expression
-0x000484EE       MOV R5 R6                        ; move result to target register
-0x000484F2       LI R1 1                          ; load integer literal 1
+0x000484EE       MOV R5 R6                        ; result
+0x000484F2       LI R1 1
 0x000484FA       ADD R5 R5 R1                     ; calculate + expression
-0x000484FE       MOV R1 R5                        ; move result to target register
-0x00048502       STW R1 [FP -136]                 ; store value in local variable 'command_position'
+0x000484FE       MOV R1 R5                        ; result
+0x00048502       STW R1 [FP -136]                 ; R1 -> 'command_position'
 if_end_410:
 if_end_399:
-0x00048506       B while_start_387                ; repeat the while condition
+0x00048506       B while_start_387                ; loop
 while_end_389:
 if_end_384:
 if_end_379:
-0x0004850E       B while_start_375                ; repeat the while condition
+0x0004850E       B while_start_375                ; loop
 while_end_377:
-0x00048516       LI R1 0                          ; load integer literal 0
-0x0004851E       MOV SP FP                        ; discard local stack frame
-0x00048522       POP R12                          ; restore caller's R12
-0x00048526       POP R8                           ; restore caller's R8
-0x0004852A       POP R7                           ; restore caller's R7
-0x0004852E       POP R6                           ; restore caller's R6
-0x00048532       POP R5                           ; restore caller's R5
-0x00048536       POP FP                           ; restore caller's frame pointer
-0x0004853A       POP LR                           ; restore return address
-0x0004853E       RET                              ; return to caller
-0x00048542       LI R1 0                          ; default return value
-0x0004854A       MOV SP FP                        ; discard local stack frame
-0x0004854E       POP R12                          ; restore caller's R12
-0x00048552       POP R8                           ; restore caller's R8
-0x00048556       POP R7                           ; restore caller's R7
-0x0004855A       POP R6                           ; restore caller's R6
-0x0004855E       POP R5                           ; restore caller's R5
-0x00048562       POP FP                           ; restore caller's frame pointer
-0x00048566       POP LR                           ; restore return address
-0x0004856A       RET                              ; return to caller
+0x00048516       LI R1 0
+0x0004851E       MOV SP FP                        ; release the function's stack frame
+0x00048522       POP R12
+0x00048526       POP R8
+0x0004852A       POP R7
+0x0004852E       POP R6
+0x00048532       POP R5
+0x00048536       POP FP
+0x0004853A       POP LR
+0x0004853E       RET
+0x00048542       LI R1 0                          ; default return
+0x0004854A       MOV SP FP                        ; release the function's stack frame
+0x0004854E       POP R12
+0x00048552       POP R8
+0x00048556       POP R7
+0x0004855A       POP R6
+0x0004855E       POP R5
+0x00048562       POP FP
+0x00048566       POP LR
+0x0004856A       RET
 
 ; string literal
 string_literal_0:

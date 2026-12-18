@@ -1,0 +1,12 @@
+int write(int descriptor, const char *buffer, int length);
+int read(int descriptor, char *buffer, int length);
+int sys_pipe(int *descriptors);
+int close(int descriptor);
+int dup2(int old_descriptor, int new_descriptor);
+int fork(void);
+int execve(char *path, char **arguments, char **environment);
+int waitpid(int process_id, int *status);
+int kill(int process_id, int signal_number);
+int getprocs(int *process_ids, int capacity);
+int sleep(int milliseconds);
+void exit(int status);

@@ -488,6 +488,12 @@ map_common_dynamic_done:
 
     LI R12 tarfs_start
     LI R7  tarfs_end
+    ; tarfs_end is exclusive and may fall inside its last page. Round up so
+    ; every byte in the embedded archive remains mapped for TARFS reads.
+    LI R6 PAGE_MASK
+    ADD R7 R7 R6
+    SHR R7 R7 12
+    SHL R7 R7 12
 map_tarfs_loop:
     CMP R12 R7
     BGE map_tarfs_done
@@ -1594,10 +1600,32 @@ exec_load_binary:
 load_read:
     MOV R1 R10                  ; file* with program
     LI  R2 USER_CODE_VA
-    LDW R3 [R9 + INODE_SIZE]    ; file size
+    LDW R8 [R9 + INODE_SIZE]    ; remaining file size
+    LI R7 0                     ; offset within USER_CODE_VA image
+load_read_loop:
+    CMP R8 0
+    BEQ load_read_done
+    LI R3 PAGE_SIZE             ; read one destination page at a time
+    CMP R8 R3
+    BLEU load_read_chunk_ready
+    MOV R3 R8
+load_read_chunk_ready:
+    PUSH R7
+    PUSH R8
+    MOV R1 R10                  ; file*
+    LI R2 USER_CODE_VA
+    ADD R2 R2 R7
     BL file_read
+    POP R8
+    POP R7
     CMP R1 0
     BLT load_read_fail
+    CMP R1 0
+    BEQ load_read_fail          ; unexpected EOF before inode size
+    SUB R8 R8 R1
+    ADD R7 R7 R1
+    B load_read_loop
+load_read_done:
 
     MOV R1 R10                  ;loaded release file*
     BL file_put
@@ -9681,11 +9709,17 @@ vfs_open:
     ;out: R1 new inited inode ptr
     MOV R8 R1            ; save inode ptr
 
+    ; O_DIRECTORY is an opt-in type check used by utilities such as cat.
+    LI R2 O_DIRECTORY
+    AND R2 R10 R2
+    CMP R2 0
+    BEQ vfs_open_type_checked
     LDW R2 [R8 + INODE_TYPE]
     LI R3 INODE_DIR
     CMP R2 R3
-    
-    ;BEQ fail_isdir            ; if pathname is a dir -implemented readdir
+    BNE fail_notdir
+
+vfs_open_type_checked:
 
     BL file_alloc        ; out: R1 = pointer to new FILE object in file_pool
     CMP R1 0
@@ -9751,6 +9785,9 @@ fail_nfile:
     B  vfs_exit
 fail_isdir:
     LI R1 ERR_ISDIR
+    B  vfs_exit
+fail_notdir:
+    LI R1 ERR_INVAL
     B  vfs_exit
 fail_acces:
     LI R1 ERR_ACCES
@@ -12079,6 +12116,7 @@ bmi_call_error:
 .EQU O_EXCL,    0x02
 .EQU O_TRUNC,   0x04
 .EQU O_APPEND,  0x08
+.EQU O_DIRECTORY, 0x100
 
 
 ;===================================================

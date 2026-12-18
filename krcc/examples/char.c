@@ -1,3 +1,5 @@
+#include <stdio.h>
+
 void write_char(char *destination, char value)
 {
     *destination = value;

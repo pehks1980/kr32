@@ -153,7 +153,8 @@ def main():
         if p.is_file()
     )
 
-    lines = [".ORG 0x000D0000", "tarfs_start:"]
+    # Keep the built-in archive above the MMIO window at 0x00100000-0x00102FFF.
+    lines = [".ORG 0x00110000", "tarfs_start:"]
 
     for d in dirs:
         lines.extend(emit_dir(normalize_path(d)))

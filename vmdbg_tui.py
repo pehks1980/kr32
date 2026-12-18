@@ -120,7 +120,7 @@ def parse_watch_mem(value):
 
 
 class KM32TUI:
-    HELP_TEXT = "Enter/s=step n=next r=run restart=reset t=toggle b=break cb=clear c=continue d=disasm m=mem i=info w=watch u=unwatch cw=unwatch v=toggle-view regs=regs h=help q=quit"
+    HELP_TEXT = "Enter/s=step n=next r=run restart=reset t=toggle b=break cb=clear c=continue d=disasm m=mem i=info w=watch (w sp VALUE) u=unwatch cw=unwatch v=toggle-view regs=regs h=help q=quit"
     TUI_RUN_STEP_BUDGET = 500_000
     HELP_LINES = [
         "Commands:",
@@ -141,6 +141,7 @@ class KM32TUI:
         "  i watchpoints - show watchpoints",
         "  v             - toggle listing pane layout",
         "  w reg N       - watch register N",
+        "  w sp VALUE   - stop when SP equals VALUE",
         "  w mem ADDR[:SIZE] - watch memory range",
         "  u INDEX       - remove watchpoint by index",
         "  cw INDEX      - remove watchpoint by index",
@@ -651,7 +652,15 @@ class KM32TUI:
 
     def _format_watchpoint(self, watch):
         if watch["type"] == "reg":
-            return f"reg R{watch['reg']}"
+            name = {self.cpu.SP_REG: "SP", self.cpu.FP_REG: "FP", self.cpu.LR_REG: "LR"}.get(
+                watch["reg"], f"R{watch['reg']}"
+            )
+            return f"reg {name}"
+        if watch["type"] == "reg_value":
+            name = {self.cpu.SP_REG: "SP", self.cpu.FP_REG: "FP", self.cpu.LR_REG: "LR"}.get(
+                watch["reg"], f"R{watch['reg']}"
+            )
+            return f"{name} == 0x{watch['value']:08X}"
         return f"mem 0x{watch['addr']:08X}:{watch['size']}"
 
     def _draw_info(self):
@@ -807,6 +816,9 @@ class KM32TUI:
                 return f"breakpoint @ 0x{reason[1]:08X}"
             if reason[0] == "max_steps":
                 return f"step budget reached ({reason[1]})"
+            if reason[0] == "watchpoint":
+                watch = (self.cpu.stop_info or {}).get("watch", {})
+                return f"watchpoint {reason[1]}: {self._format_watchpoint(watch)}"
             return f"{reason[0]} @ 0x{reason[1]:08X}"
         return str(reason)
 
@@ -946,18 +958,24 @@ class KM32TUI:
                 self._show_disasm_block(addr, count)
                 return False
             if op in ("w", "watch") and len(parts) >= 3:
-                kind = parts[1]
+                kind = parts[1].lower()
                 if kind == "reg":
                     idx = parse_int(parts[2])
                     self.cpu.add_watchpoint_reg(idx)
                     self.status = f"watch reg R{idx}"
+                    return False
+                if kind in ("sp", "stack"):
+                    value = parse_int(parts[2])
+                    index = self.cpu.add_watchpoint_reg_value(self.cpu.SP_REG, value)
+                    self.status = f"watchpoint {index}: SP == 0x{value:08X}"
+                    self.output_lines = [self.status]
                     return False
                 if kind == "mem":
                     addr, size = parse_watch_mem(parts[2])
                     self.cpu.add_watchpoint_mem(addr, size)
                     self.status = f"watch mem 0x{addr:08X}:{size}"
                     return False
-                raise ValueError("watch reg N | watch mem ADDR[:SIZE]")
+                raise ValueError("watch reg N | watch sp VALUE | watch mem ADDR[:SIZE]")
             if op in ("u", "unwatch", "cw") and len(parts) == 2:
                 idx = parse_int(parts[1])
                 self.cpu.clear_watchpoint(idx)
@@ -986,7 +1004,9 @@ class KM32TUI:
             if not cont:
                 break
         self._refresh_mem_view()
-        if not self.status.startswith("execve "):
+        if self.cpu.stop_reason and self.cpu.stop_reason[0] == "watchpoint":
+            self.status = f"stopped: {self._format_stop_reason()}"
+        elif not self.status.startswith("execve "):
             self.status = f"stepped {count} instr{'s' if count != 1 else ''}, PC=0x{self.cpu.pc:08X}"
         if self.mem_view is None:
             self.output_lines = [self.status]
@@ -1022,7 +1042,9 @@ class KM32TUI:
             self.cpu.run(self.cpu.pc, trace=self.trace, max_steps=self.TUI_RUN_STEP_BUDGET)
             self._sync_execve_listing()
             self._refresh_mem_view()
-            if not self.status.startswith("execve "):
+            if self.cpu.stop_reason and self.cpu.stop_reason[0] == "watchpoint":
+                self.status = f"stopped: {self._format_stop_reason()}"
+            elif not self.status.startswith("execve "):
                 self.status = f"stepped over BL, PC=0x{self.cpu.pc:08X}"
             if self.mem_view is None:
                 self.output_lines = [self.status]

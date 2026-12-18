@@ -1,3 +1,5 @@
+#include <stdio.h>
+
 void multiply_and_add(int *value)
 {
     *value = (2 + 3) * (4 + 5) + *value;

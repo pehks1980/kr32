@@ -72,6 +72,7 @@
 .EQU O_EXCL,    0x02
 .EQU O_TRUNC,   0x04
 .EQU O_APPEND,  0x08
+.EQU O_DIRECTORY, 0x100
 
 
 ;==============================================================================
@@ -1805,83 +1806,113 @@ file_loop:
 0x000440EE       CMP R10 R8              ; if index >= argc, done
 0x000440F2       BGE file_done
 
-    ; open(argv[index], O_RDONLY)
+    ; Probe for a directory first. O_DIRECTORY makes the kernel reject
+    ; regular files, while allowing directory descriptors to be closed here.
 0x000440FA       MOV R2 R10               ; R2 = index * 4 (since argv is an array of pointers)
 0x000440FE       SHL R2 R2 2
 0x00044102       ADD R2 R9 R2            ; R2 = address of argv[index]
 0x00044106       LDW R1 [R2]             ; R1 = filename
-0x0004410A       mov R2 O_RDONLY          ; O_RDONLY
-0x0004410E       BL open
-0x00044116       MOV R11 R1              ; R11 = fd
+0x0004410A       LI R2 O_DIRECTORY
+0x00044112       BL open
+0x0004411A       CMP R1 0
+0x0004411E       BLT open_regular_file
 
-0x0004411A       CMP R11 0               ; if fd < 0, error
-0x0004411E       BLT open_failed
+0x00044126       MOV R11 R1              ; directory fd
+0x0004412A       MOV R1 R11
+0x0004412E       BL close
+0x00044136       LI R1 dir_error_prefix
+0x0004413E       BL puts
+0x00044146       MOV R2 R10
+0x0004414A       SHL R2 R2 2
+0x0004414E       ADD R2 R9 R2
+0x00044152       LDW R1 [R2]
+0x00044156       BL puts
+0x0004415E       LI R1 newline_str
+0x00044166       BL puts
+0x0004416E       LI R6 1
+0x00044176       ADD R10 R10 1
+0x0004417A       B file_loop
+
+open_regular_file:
+    ; open(argv[index], O_RDONLY)
+0x00044182       MOV R2 R10
+0x00044186       SHL R2 R2 2
+0x0004418A       ADD R2 R9 R2
+0x0004418E       LDW R1 [R2]
+0x00044192       LI R2 O_RDONLY
+0x0004419A       BL open
+0x000441A2       MOV R11 R1              ; R11 = fd
+
+0x000441A6       CMP R11 0               ; if fd < 0, error
+0x000441AA       BLT open_failed
 
 read_loop:
     ; read(fd, buf, 256)
-0x00044126       MOV R1 R11
-0x0004412A       MOV R2 R12
-0x0004412E       LI R3 256
-0x00044136       BL read
-0x0004413E       MOV R7 R1               ; R7 = bytes read (or -1 on error)
+0x000441B2       MOV R1 R11
+0x000441B6       MOV R2 R12
+0x000441BA       LI R3 256
+0x000441C2       BL read
+0x000441CA       MOV R7 R1               ; R7 = bytes read (or -1 on error)
 
-0x00044142       CMP R7 0
-0x00044146       BLE read_done           ; if <= 0, done (EOF or error)
+0x000441CE       CMP R7 0
+0x000441D2       BLE read_done           ; if <= 0, done (EOF or error)
 
     ; write(1, buf, n)
-0x0004414E       LI R1 1                 ; stdout
-0x00044156       MOV R2 R12
-0x0004415A       MOV R3 R7
-0x0004415E       BL write
+0x000441DA       LI R1 1                 ; stdout
+0x000441E2       MOV R2 R12
+0x000441E6       MOV R3 R7
+0x000441EA       BL write
 
-0x00044166       B read_loop
+0x000441F2       B read_loop
 
 read_done:
     ; close(fd)
-0x0004416E       MOV R1 R11
-0x00044172       BL close
+0x000441FA       MOV R1 R11
+0x000441FE       BL close
 
-0x0004417A       CMP R10 0
-0x0004417E       BEQ file_done
-0x00044186       ADD R10 R10 1           ; next file
-0x0004418A       B file_loop
+0x00044206       CMP R10 0
+0x0004420A       BEQ file_done
+0x00044212       ADD R10 R10 1           ; next file
+0x00044216       B file_loop
 
 open_failed:
     ; print error message for this file
-0x00044192       LI R1 error_prefix
-0x0004419A       BL puts
+0x0004421E       LI R1 error_prefix
+0x00044226       BL puts
     ; print the filename
-0x000441A2       MOV R2 R10
-0x000441A6       SHL R2 R2 2
-0x000441AA       ADD R2 R9 R2
-0x000441AE       LDW R1 [R2]
-0x000441B2       BL puts
-0x000441BA       LI R1 newline_str
-0x000441C2       BL puts
+0x0004422E       MOV R2 R10
+0x00044232       SHL R2 R2 2
+0x00044236       ADD R2 R9 R2
+0x0004423A       LDW R1 [R2]
+0x0004423E       BL puts
+0x00044246       LI R1 newline_str
+0x0004424E       BL puts
 
-0x000441CA       LI R6 1                 ; set return code to error
-0x000441D2       ADD R10 R10 1           ; next file
-0x000441D6       B file_loop
+0x00044256       LI R6 1                 ; set return code to error
+0x0004425E       ADD R10 R10 1           ; next file
+0x00044262       B file_loop
 
 file_done:
     ; free buffer
-0x000441DE       LI  R2 256
-0x000441E6       ADD SP SP R2
-0x000441EA       MOV R1 R6               ; return code
-0x000441EE       POP R12
-0x000441F2       POP R11
-0x000441F6       POP R10
-0x000441FA       POP R9
-0x000441FE       POP R8
-0x00044202       POP R7
-0x00044206       POP R6
-0x0004420A       POP LR
-0x0004420E       RET
+0x0004426A       LI  R2 256
+0x00044272       ADD SP SP R2
+0x00044276       MOV R1 R6               ; return code
+0x0004427A       POP R12
+0x0004427E       POP R11
+0x00044282       POP R10
+0x00044286       POP R9
+0x0004428A       POP R8
+0x0004428E       POP R7
+0x00044292       POP R6
+0x00044296       POP LR
+0x0004429A       RET
 
 ;==============================================================================
 ; Data Section
 ;==============================================================================
 error_prefix:
     .ASCIIZ "cat: cannot open "
+dir_error_prefix:
+    .ASCIIZ "cat: is a directory: "
 newline_str_cat:
     .ASCIIZ "\n"
